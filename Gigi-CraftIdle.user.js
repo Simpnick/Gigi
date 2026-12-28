@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.1
+// @version      2.4.2
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.1';
+    host.dataset.version = '2.4.2';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -6858,6 +6858,103 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
       
         let live;
+        // Estimativa de reposição sem catalisador. O bônus individual não aparece na vitrine.
+        const tiers='Madeira Pedra Cobre Ferro Ouro Diamante Esmeralda Obsidiana Ametista Rubi Abissal Celestial Primordial'.split(' ');
+        const parts={Espada:[2,1,1.5,.45],Machado:[3,2,2,.3],Maça:[4,1,1.5,.45],Lança:[2,3,1.5,.45],Arco:[1,4,1.75,.38],Grimório:[2,3,1.6,.42],Picareta:[3,2],Capacete:[5,0],Peitoral:[8,0],Calças:[7,0],Botas:[4,0],Amuleto:[3,0]};
+        const priceMemo=new Map();
+        function replacementOdds(tier,crit,ivCrit,n,q,minF){
+          const key=[tier,crit,ivCrit,n,q,minF].join('/');
+          if(priceMemo.has(key))return priceMemo.get(key);
+          const weights=[8,10,38,18,9,9,5.5,2,0,.38,.12];
+          const mean=p=>weights.reduce((v,w,i)=>v+w*(i===10?1.8**p:(((9+i)/10)**(p+1)-((8+i)/10)**(p+1))*10/(p+1)),0);
+          const d=[31,33.98077,36.45529,82.07692,62.84835,103.3751,114.61572,157.10209,294.98265,219.49091,355.11112,550.09751,504.68527][tier];
+          const attack=([20,30,45,65,80,110,145,190,250,330,430,560,730][tier]+33)*mean(.8)/mean(.4);
+          const norm=v=>(v-16.5)/15.5;
+          const speed=(y,z)=>(1+.078*norm(y))*(1+(.05+.1*z/32)*(crit-1+ivCrit*norm(z)));
+          function anchor(v,quality,f){
+            const a=attack*f*(1+.063*norm(v))*quality**.4;
+            return a*a/(a+d)*speed(v,v);
+          }
+          const low=anchor(1,.8,1),mid=anchor(23,1.526,1),high=anchor(32,1.8,2);
+          const target=n<3.5?low*(mid/low)**(n/3.5):mid*(high/mid)**((n-3.5)/2.874);
+          const tail=new Float64Array(1802);
+          weights.forEach((w,i)=>{
+            const p=w*(i<5?1+17*.175/83:.825)/100;
+            if(i===10)tail[1800]+=p;
+            else for(let j=0;j<=100;j++)tail[800+i*100+j]+=p*(j===0||j===100?.005:.01);
+          });
+          for(let i=1799;i>=0;i--)tail[i]+=tail[i+1];
+          const gradeOdds=[1-.25505*.825,.165,.04125,.004125,.00004125];
+          const minQ=Math.max(800,Math.round(q*1000)-5);
+          let success=0;
+          for(let j=minF-1;j<5;j++){
+            let rejectable=0,above=0,below=0;
+            const base=attack*[1,1.05,1.1,1.25,2][j];
+            for(let y=1;y<=32;y++)for(let z=1;z<=32;z++){
+              const factor=speed(y,z);
+              const need=v=>{const t=v/factor;return (t+Math.sqrt(t*t+4*t*d))/(2*base)};
+              const a=need(mid),b=need(target);
+              for(let x=1;x<=32;x++){
+                const k=1+.063*norm(x);
+                const u=a/k,v=b/k;
+                const boundary=Math.min(1801,Math.ceil(1000*u*u*Math.sqrt(u)-1e-8));
+                const level=Math.min(1801,Math.max(minQ,Math.ceil(1000*v*v*Math.sqrt(v)-1e-8)));
+                const rare=tail[Math.max(boundary,level)];
+                rejectable+=tail[boundary];above+=rare;below+=tail[level]-rare;
+              }
+            }
+            const reject=j===4?0:.961*rejectable/32768;
+            const repeats=(1-reject**60)/(1-reject);
+            success+=gradeOdds[j]*(below*(repeats+reject**60)+above*((j===4?1:.039)*repeats+reject**60))/32768;
+          }
+          const attempts=1.17077283654/(success*(1-1/24000));
+          if(priceMemo.size>=800)priceMemo.clear();
+          priceMemo.set(key,attempts);
+          return attempts;
+        }
+        function materialPrice(name){
+          const h=state.globalBook;
+          if(h?.rows&&Date.now()-h.at<3600000){
+            const group=groupedMarket(h,86400).find(x=>x.name===name&&x.cur==='ouro'&&x.material);
+            if(group?.unitMedian>0)return {price:group.unitMedian,source:'vendas 24 h'};
+          }
+          const bids=cache.get(JSON.stringify(['ofertas',name,'ouro']));
+          if(bids?.prices.length)return {price:Math.min(...bids.prices),source:'oferta'};
+          return null;
+        }
+        function craftLabel(card,ask){
+          const name=txt(one(card,'.mc-nm'));
+          const [kind,metal]=name.split(' de '),part=Object.hasOwn(parts,kind)&&parts[kind];
+          const i=metal==='Couro'?0:tiers.indexOf(metal);
+          if(!part||i<0||name!==kind+' de '+metal)return ['Receita não identificada',''];
+          const lv=[1,5,15,40,80,200,500,1000,2500,6000,15000,40000,100000][i];
+          const fee=Math.round(Math.round(15*(lv+4)**1.05)*10*(i>=11?.85:1));
+          const inputs=new Map([[i>1?'Lingote de '+metal:metal==='Madeira'?'Tábua':metal,part[0]]]);
+          if(part[1])inputs.set('Tábua',(inputs.get('Tábua')||0)+part[1]);
+          let cost=fee,missing=[];
+          const detail=['Por tentativa · '+gold(fee)];
+          for(const [mat,count] of inputs){
+            const r=materialPrice(mat);
+            if(r)cost+=r.price*count;else missing.push(mat);
+            detail.push(count+' × '+mat+(r?' · '+gold(r.price)+'/un. ('+r.source+')':' · sem preço'));
+          }
+          const label=txt(one(card,'.mc-n')),tags=txt(one(card,'.mc-bd'));
+          const n=Number(label.match(/^N\s*(\d+(?:[,.]\d+)?)/)?.[1]?.replace(',','.'));
+          const q=Number(tags.match(/Q\s*(\d+[,.]\d+)/)?.[1]?.replace(',','.'));
+          const f=['','I','II','III','IV','V'].indexOf(tags.match(/Forja\s*([IV]+)/)?.[1]);
+          const compact=v=>v.toLocaleString('pt-BR',{notation:'compact',maximumFractionDigits:2});
+          if(!part[2]||!(n>=0&&n<=6.37&&q>=.8&&q<=1.8&&f>0)||/Brilhante|Relíquia/.test(tags)||card.matches('.shine'))
+            return ['Tentativa '+(missing.length?'≥ ':'≈ ')+compact(cost)+' ouro · chance indisponível',detail.join('\n')];
+          const tries=replacementOdds(i,part[2],part[3],n,q,f),avg=cost*tries;
+          if(!Number.isFinite(avg))return ['Sem estimativa confiável',detail.join('\n')];
+          detail.push('Mesmo tipo e material. Nota, Q exibida e Forja iguais ou maiores.',
+            'Média de '+fmt(Math.round(tries))+' tentativas, com quebras. Sem bônus ou catalisador.',
+            'Sem exigir IVs idênticos. Sem refino, encantamento ou revenda das sobras.',
+            (missing.length?'Falta preço de '+missing.join(', '):'Custo médio bruto · '+gold(Math.round(avg))));
+          const cmp=missing.length?'Falta preço de '+missing.join(', '):ask>0?(ask<avg?'Anúncio abaixo da média':ask>avg?'Anúncio acima da média':'Na média'):'';
+          return ['Forjar similar '+(missing.length?'≥ ':'≈ ')+compact(avg)+' ouro\n'+(cmp||'~'+compact(tries)+' tentativas'),detail.join('\n')];
+        }
+
         function paint() {
           if (!live || signal?.aborted) return;
           const { rows, ref } = live,
@@ -6935,14 +7032,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               val(cur, s.net) +
               (qty > 1 ? ' no lote' : '') +
               (cur === 'brl' && pix == null ? ' antes do Pix' : '');
-            if (chip.textContent !== line) chip.textContent = line;
+            const card=place.closest('.mc-card');
+            const craft=card&&one(card,'.mc-ped[data-a=lficha]')?craftLabel(card,cur==='ouro'?each:0):null;
+            const label=craft?line+'\n'+craft[0]:line;
+            chip.style.whiteSpace='pre-line';
+            if (chip.textContent !== label) chip.textContent = label;
             chip.title =
               'Venda integral de ' +
               as(cur, total) +
               ' · Comissão de ' +
               val(cur, s.fee) +
               (cur === 'brl' && pix != null ? ' · Pix estimado em ' + money(s.tariff) : '') +
-              ' · Sem descontar vitrine nem produção';
+              ' · Sem descontar vitrine nem produção'+(craft?'\n'+craft[1]:'');
           }
           for (const c of owned) if (!c.isConnected) owned.delete(c);
           const form = one(panel, '.lform [data-ch="acur"]')?.closest('.lform');
