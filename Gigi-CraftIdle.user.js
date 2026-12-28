@@ -1,0 +1,8843 @@
+// ==UserScript==
+// @name         Gigi • Assistente de CraftIdle
+// @namespace    local.gigi.craftidle
+// @version      2.3.2
+// @description  Build adaptativa, catálogo local, banca e oficina por personagem
+// @match        https://craftidle.io/*
+// @noframes
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @run-at       document-idle
+// @updateURL    https://raw.githubusercontent.com/Simpnick/Gigi-CraftIdle/main/Gigi-CraftIdle.user.js
+// @downloadURL  https://raw.githubusercontent.com/Simpnick/Gigi-CraftIdle/main/Gigi-CraftIdle.user.js
+// ==/UserScript==
+(() => {
+  'use strict';
+  if (document.getElementById('gigi-craft-panel')) return;
+
+  function activeName() {
+    const who = document.querySelector('.prof #rWho');
+    const name =
+      who?.querySelector('b[title]')?.title ||
+      who?.querySelector('.nt')?.textContent ||
+      who?.querySelector('b')?.textContent;
+    return name?.trim() || '';
+  }
+  let mounted = '',
+    lifecycle;
+  function bindProfile() {
+    const name = activeName();
+    if (name === mounted && (!name || document.getElementById('gigi-craft-panel'))) return;
+    lifecycle?.abort();
+    document.getElementById('gigi-craft-panel')?.remove();
+    document.querySelector('.gigi-sug')?.remove();
+    mounted = name;
+    if (!name) return;
+    lifecycle = new AbortController();
+    mount(name, lifecycle.signal);
+  }
+  bindProfile();
+  setInterval(bindProfile, 500);
+
+  function mount(account, signal) {
+    const host = document.createElement('aside');
+    host.id = 'gigi-craft-panel';
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML =
+      '<style>:host{all:initial;position:fixed;bottom:12px;right:12px;z-index:2147483646;' +
+      'container-type:inline-size;width:min(510px,96vw);pointer-events:none} ' +
+      '.sheet{pointer-events:auto;overflow:auto;overscroll-behavior:contain;height:min(780px,82vh);' +
+      'border-radius:16px;border:1px solid #35566b;box-shadow:0 10px 45px #0009;padding:15px!important}' +
+      ' .sheet[hidden]{display:none} #toggle{pointer-events:auto;display:block;margin:6px 0 0 auto;' +
+      'font:bold 14px Segoe UI;padding:10px 16px}*{box-sizing:border-box;min-width:0}' +
+      '.sheet{background:#0c141e;color:#e9f1fb;max-width:1060px;margin:auto;' +
+      "padding:clamp(12px,3vw,30px);font:15px/1.5 'Segoe UI',sans-serif}h1,h2,h3,p{margin:0 0 10px}" +
+      'h1{font-size:23px;line-height:1.15;margin:0}h2{font-size:21px}h3{font-size:17px}' +
+      'small,.good,summary{color:#80e5bd}small{font:bold 11px monospace;letter-spacing:1px}' +
+      'nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:9px}nav{margin:22px 0;gap:5px;' +
+      'border-bottom:1px solid #344256;padding-bottom:13px}button,input,select{background:#111e2d;' +
+      'color:inherit;border:1px solid #3b5068;border-radius:8px;padding:9px;font:inherit;' +
+      'max-width:100%}button,summary{cursor:pointer;font-weight:600}button:hover{border-color:#80e5bd}' +
+      'button.primary,nav button.on{background:#83e8bb;color:#092522;border-color:transparent}nav ' +
+      'button{font-size:14px}button:disabled{opacity:.55}label{display:block;color:#c6d5e5;' +
+      'font-size:14px}input:not([type=checkbox]),select{width:100%;display:block;margin-top:4px;' +
+      'color:white}input[type=checkbox]{accent-color:#67dfb6}.grid{display:grid;' +
+      'grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:12px}' +
+      '.card,details{background:#152233;border:1px solid #283c51;border-radius:13px;padding:16px;' +
+      'margin-bottom:12px;overflow-wrap:anywhere}.card .card{background:#101c29}' +
+      '.card>.row,.card>.grid,details p{margin-top:12px}.muted,footer{color:#a9bdd1;font-size:14px}' +
+      '.warn{color:#ffcb79}footer{margin:25px 0;font-size:12px}strong.metric{font-size:24px;' +
+      'display:block;font-variant-numeric:tabular-nums}table{width:100%;border-collapse:collapse;' +
+      'font-size:14px}td,th{padding:7px;border-bottom:1px solid #314458;text-align:left}' +
+      'main{overflow-wrap:anywhere}li{margin-bottom:7px}.accent{border-left:4px solid #80e5bd}header ' +
+      '.row{gap:14px}summary{padding:3px} @container (max-width:550px){.card,details{padding:12px}nav ' +
+      'button{padding:7px}td,th{padding:4px;font-size:12px}' +
+      '.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}\r\n</style><div class="sheet" hidden>' +
+      '<header><div class="row"><svg width="42" height="42" viewBox="0 0 40 40" aria-hidden="true">' +
+      '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
+      '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
+      '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      'class="primary">◆ Gigi</button>';
+    const sheet = shadow.querySelector('.sheet'),
+      toggle = shadow.querySelector('#toggle');
+    for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown', 'pointerup', 'wheel'])
+      shadow.addEventListener(ev, (e) => e.stopPropagation());
+    document.documentElement.append(host);
+
+    const num = (t) => Number(t.replace(/\./g, ''));
+    function read() {
+      const heroTab = document.querySelector('.tab[data-k=heroi]');
+      if (!heroTab) return null;
+      const text = document.body.innerText;
+      const hud = text.split(/\nChat\n/)[0];
+      const block =
+        [...document.querySelectorAll('#cSess .kv > *')]
+          .map((e) => e.textContent.trim())
+          .join('\n') || hud.split('Sessão\n').pop().split('Zerar sessão')[0];
+      const pick = (s, re) => {
+        const m = s.match(re);
+        return m ? num(m[1]) : undefined;
+      };
+      const region = hud.match(/Nv ([\d.]+) · ([^\n]+)/);
+      const data = {
+        xp: pick(block, /XP\/h\n([\d.]+)/),
+        gold: pick(block, /Ouro\/h\n([\d.]+)/),
+        kills: pick(block, /Abates\/h\n([\d.]+)/),
+        blocks: pick(block, /Blocos\/h\n([\d.]+)/),
+        deaths: pick(block, /Mortes\n([\d.]+)/),
+        pots: pick(hud, /Poções: ([\d.]+)/),
+        zone: region?.[0],
+        layer: hud.match(/Mina · (.+)/)?.[1],
+        time: Date.now(),
+      };
+      for (const [k, label] of [
+        ['xp', 'XP/h'],
+        ['gold', 'Ouro/h'],
+        ['kills', 'Abates/h'],
+        ['blocks', 'Blocos/h'],
+      ]) {
+        const raw = block
+          .split(label + '\n')[1]
+          ?.split('\n')[0]
+          ?.trim();
+        const m = raw?.match(/^([\d.]+(?:,\d+)?)\s*(mil|mi|bi)?$/i);
+        if (m)
+          data[k] = Math.round(
+            Number(m[1].replace(/\./g, '').replace(',', '.')) *
+              ({ mil: 1e3, mi: 1e6, bi: 1e9 }[m[2]?.toLowerCase()] || 1),
+          );
+      }
+      const prof = document.querySelector('.prof');
+      const nums = prof?.querySelectorAll('.lvn');
+      if (nums?.length) {
+        data.hero = num(nums[0].textContent);
+        if (nums[1]) data.mine = num(nums[1].textContent);
+      }
+      const progress = prof?.textContent.match(/%([\d.]+)\s*\/\s*([\d.]+) XP/);
+      if (progress) data.left = num(progress[2]) - num(progress[1]);
+      if (data.kills === undefined) return null;
+      const panel = text.slice(text.lastIndexOf('\n✕\n') + 3);
+      if (
+        document.querySelector('.tab[data-k=heroi][aria-pressed=true]') &&
+        panel.includes('Poder do herói')
+      ) {
+        data.hero = pick(panel, /Nível\n([\d.]+)/);
+        data.mine = pick(panel, /Mineração ([\d.]+)/);
+        data.left = pick(panel, /Faltam ([\d.]+) XP/);
+        data.gear = [...document.querySelectorAll('[title],[aria-label]')]
+          .filter((b) => b.getClientRects().length)
+          .map((b) => (b.title || b.ariaLabel || '').match(/^(.{2,55}) · N (\d+,\d+)$/))
+          .filter(Boolean)
+          .map((m) => [m[1], Number(m[2].replace(',', '.'))])
+          .slice(0, 7);
+      }
+      if (document.querySelector('.tab[data-k=fornalha][aria-pressed=true]'))
+        data.coal = pick(panel, /Fornalha\n([\d.]+)\nCarvão/);
+      return data;
+    }
+
+    function scanBag(fillCatalog) {
+      const one = (s) => document.querySelector(s),
+        tab = one('.tab[data-a=tab][data-k=mochila]'),
+        modal = one('#modal');
+      if (
+        !tab ||
+        !modal ||
+        modal.offsetWidth ||
+        one('.tab[aria-pressed=true]') ||
+        one('.side')?.offsetWidth ||
+        one('dialog[open]') ||
+        document.activeElement?.matches('input,textarea,select,[contenteditable=true]')
+      )
+        return;
+      const panel = one('#panel'),
+        sub = (k) => panel.querySelector('[data-a=sub][data-g=moc][data-k=' + k + ']');
+      if (!panel) return;
+      let orig,
+        opened = false,
+        items = [],
+        materials = {},
+        consumables = {},
+        count;
+      const number = (t) => Number(t.replace(/\./g, ''));
+      const before = document.activeElement;
+      try {
+        tab.click();
+        opened = true;
+        const active = panel.querySelector('[data-a=sub][data-g=moc][aria-pressed=true]');
+        if (!active || !sub('eq')) return;
+        orig = active.dataset.k;
+        if (!['mat', 'eq', 'rar', 'bst', 'baus', 'altar'].includes(orig)) return;
+        if (orig !== 'eq') sub('eq').click();
+        count = Number(sub('eq').textContent.match(/\((\d+)\)/)?.[1]);
+        const grid = [...panel.querySelectorAll('.msl[data-a=ficha]')].map((b) => ({
+          id: b.dataset.id,
+          title: b.title,
+        }));
+        for (const [s, slot] of Object.entries({
+          arma: 'Arma',
+          picareta: 'Picareta',
+          capacete: 'Capacete',
+          peitoral: 'Peitoral',
+          calcas: 'Calças',
+          botas: 'Botas',
+          amuleto: 'Amuleto',
+        })) {
+          const b = panel.querySelector('[data-a=tpick][data-h="-1"][data-s=' + s + ']');
+          if (!b || modal.offsetWidth) return;
+          b.click();
+          const box = one('#mbody'),
+            close = box?.querySelector('[data-a=mclose]');
+          if (!close) return;
+          try {
+            for (const el of box.querySelectorAll('.icard[data-id]')) {
+              const txt = el.innerText,
+                id = el.dataset.id,
+                name = txt.split('\n')[0].trim(),
+                power = txt.match(/⚔\s*([\d.]+)/),
+                grade = txt.match(/\bN\s*(\d+,\d+)/);
+              if (!name || !id || !power || items.some((i) => i.id === id)) continue;
+              items.push({
+                id,
+                name,
+                slot,
+                material: name.split(' de ').pop(),
+                equipped: el.dataset.a === 'ficha',
+                quality: txt.match(/\bQ\s+([\d,]+)/)?.[1],
+                roll: txt.match(/\bIV\s+([\d·]+)/)?.[1],
+                forge: txt.match(/Forja [IVX]+/)?.[0],
+
+                power: number(power[1]),
+                grade: grade ? Number(grade[1].replace(',', '.')) : null,
+                rare: /Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(txt),
+              });
+            }
+          } finally {
+            close.click();
+          }
+        }
+        for (const g of grid)
+          if (!items.some((t) => t.id === g.id)) {
+            const m = g.title.match(/^(.+?) · N (\d+,\d+)$/);
+            if (m)
+              items.push({
+                id: g.id,
+                name: m[1],
+                grade: Number(m[2].replace(',', '.')),
+                material: m[1].split(' de ').pop(),
+                slot:
+                  ['Picareta', 'Capacete', 'Peitoral', 'Calças', 'Botas', 'Amuleto'].find((s) =>
+                    m[1].startsWith(s),
+                  ) || 'Arma',
+                locked: true,
+              });
+          }
+        if (Number.isInteger(count) && items.filter((t) => !t.equipped).length === count)
+          fillCatalog(items);
+        sub('mat')?.click();
+        for (const line of panel.innerText.split('\n')) {
+          const m = line.match(/^\s*([^\t]+)\t([\d.]+)\t[\d.]+\t/);
+          if (m) materials[m[1].trim()] = number(m[2]);
+        }
+        sub('rar')?.click();
+        for (const line of panel.innerText.split('\n')) {
+          const m = line.match(/^(.{1,65}) ×([\d.]+)$/);
+          if (m) consumables[m[1]] = number(m[2]);
+        }
+        if (!Number.isFinite(count) || items.filter((i) => !i.equipped).length !== count) return;
+        return { items, materials, consumables, count };
+      } finally {
+        if (
+          orig &&
+          ['mat', 'eq', 'rar', 'bst', 'baus', 'altar'].includes(orig) &&
+          sub(orig)?.getAttribute('aria-pressed') === 'false'
+        )
+          sub(orig).click();
+        if (opened && panel.querySelector('.moc') && panel.offsetWidth)
+          one('.side [data-a=pclose]')?.click();
+        if (
+          before &&
+          before !== document.body &&
+          before.isConnected &&
+          before !== document.activeElement
+        )
+          before.focus({ preventScroll: true });
+      }
+    }
+
+    function dockGigi(host) {
+      const shadow = host.shadowRoot,
+        sheet = shadow.querySelector('.sheet'),
+        toggle = shadow.querySelector('#toggle');
+      const style = document.createElement('style');
+      style.textContent = `
+ :host{position:fixed!important;right:auto!important;bottom:auto!important;display:flex;flex-direction:column;gap:5px;z-index:15!important}
+ #toggle{order:-1;margin:0;width:100%;max-width:100%;box-sizing:border-box;white-space:normal;font: bold 13px/1.25 CIDig,"Pixelify Sans",monospace;text-align:center;min-height:38px;padding:7px 4px;box-shadow:inset 3px 3px #ffffff24,inset -3px -3px #0006,0 2px 0 #0008}
+ .sheet{width:100%;margin:0;height:auto;max-height:calc(100dvh - var(--docktop) - 60px)}
+ :host([data-expanded]) #toggle{width:auto;align-self:flex-end;padding:6px 14px}
+ `;
+      shadow.append(style);
+      let key = '';
+      function place() {
+        if (!host.isConnected) {
+          clearInterval(interval);
+          watch.disconnect();
+          window.removeEventListener('resize', place);
+          return;
+        }
+        const rail = document.querySelector('.rail'),
+          r = rail?.getBoundingClientRect();
+        const cards = rail
+          ? [...rail.children]
+              .map((b) => b.getBoundingClientRect())
+              .filter((b) => b.height > 0 && b.width > 0)
+          : [];
+        const top = Math.max(
+          6,
+          Math.ceil(document.querySelector('header.top')?.getBoundingClientRect().bottom || 0) + 8,
+        );
+        const wide =
+          r && r.width >= 180 && r.width < innerWidth * 0.55 && r.left >= 0 && cards.length;
+        const below = wide ? Math.ceil(Math.max(...cards.map((b) => b.bottom))) + 8 : top;
+        const expanded = !sheet.hidden;
+        let x = wide ? Math.round(r.left) : 8,
+          y = expanded ? top : below,
+          w = expanded
+            ? Math.min(510, innerWidth - 16)
+            : wide
+              ? Math.round(r.width)
+              : Math.min(290, innerWidth - 16);
+        if (!expanded && y + toggle.offsetHeight + 112 > innerHeight - 10) y = top;
+        const visible = !(
+          document.querySelector('#modal')?.offsetWidth ||
+          document.querySelector('.side')?.offsetWidth
+        );
+        const k = [x, y, w, visible, expanded].join(',');
+        if (key === k) return;
+        key = k;
+        host.toggleAttribute('data-expanded', expanded);
+        Object.assign(host.style, {
+          left: x + 'px',
+          top: y + 'px',
+          width: w + 'px',
+          visibility: visible ? 'visible' : 'hidden',
+        });
+        host.style.setProperty('--docktop', y + 'px');
+      }
+      const watch = new MutationObserver(place);
+      watch.observe(sheet, { attributes: true, attributeFilter: ['hidden'] });
+      const interval = setInterval(place, 350);
+      window.addEventListener('resize', place);
+      place();
+    }
+
+    dockGigi(host);
+    const mods = {};
+    host.dataset.version = '2.3.2';
+    const skin = document.createElement('style');
+    skin.textContent = `
+.sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
+.sheet header svg{display:none}.sheet h1{color:#ffda71;font-size:20px}
+nav{margin:10px 0;border-color:#615447}.card,details,.card .card{background:#2b2926;border-radius:0;border:3px solid #1a1410;box-shadow:inset 3px 3px #121110,inset -3px -3px #6e6961;padding:12px}
+button,input,select,#toggle{font:inherit;box-shadow:inset 3px 3px #ffffff24,inset -3px -3px #0005;background:#625344;border:2px solid #100e0c;color:white;border-radius:0}
+button.primary,nav button.on,#toggle{background:#4a732f;color:#fff;border:2px solid #17130f;text-shadow:1px 2px #19200e}
+#toggle{font: bold 14px CIDig,"Pixelify Sans",monospace;padding:8px;max-width:90%}
+small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,label{color:#d4cab6}input,select{background:#191614}th,td{border-color:#766550}
+`;
+    shadow.append(skin);
+
+    (() => {
+      'use strict';
+      const mats =
+        'Madeira Pedra Cobre Ferro Ouro Diamante Esmeralda Obsidiana Ametista Rubi Abissal Celestial Primordial'.split(
+          ' ',
+        );
+      const levels = [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000];
+      const time = [0, 0, 3, 4, 6, 9, 13, 18, 25, 34, 45, 60, 80];
+      const value = [0, 0, 10, 25, 60, 150, 400, 1000, 2500, 6500, 16000, 40000, 100000];
+      const layers = [
+        'Superfície',
+        'Rocha Rasa',
+        'Veios de Ferro',
+        'Galerias de Ouro',
+        'Gruta Cristalina',
+        'Veio Esmeraldino',
+        'Basalto Negro',
+        'Geodo Violeta',
+        'Coração Rubro',
+        'Fossa Abissal',
+        'Fenda Celeste',
+        'Núcleo Primordial',
+      ];
+      const unlock = [1, 10, 25, 60, 150, 400, 900, 2200, 5000, 12000, 30000, 75000];
+      const pieces = [
+        'Espada',
+        'Machado',
+        'Maça',
+        'Lança',
+        'Arco',
+        'Grimório',
+        'Picareta',
+        'Capacete',
+        'Peitoral',
+        'Calças',
+        'Botas',
+        'Amuleto',
+      ];
+      const flux = ['Nenhum', 'Bronze', 'Prata', 'Ouro', 'Estelar'];
+      const fmt = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+      const pos = (x, max = 1e10) => Math.min(max, Math.max(0, Math.trunc(Number(x) || 0)));
+      const missing = (a, b) => Math.max(0, a - b);
+      const dur = (s) =>
+        [
+          Math.floor(s / 86400) + 'd',
+          (Math.floor(s / 3600) % 24) + 'h',
+          (Math.floor(s / 60) % 60) + 'min',
+          (s % 60) + 's',
+        ]
+          .filter((t) => !t.startsWith('0'))
+          .join(' ') || '0s';
+      const modes = { forge: 'Forja', smelt: 'Fornalha', refine: 'Refino' };
+      const fields = { furnaces: 3, failures: 5, from: 10000, to: 10000, tries: 100000 };
+      const min = (k) => (['furnaces', 'to', 'tries', 'amount', 'need'].includes(k) ? 1 : 0);
+      function priority(state) {
+        const pick = (state.items || []).find((i) => i.equipped && i.slot === 'Picareta');
+        const rank = mats.findIndex(
+          (m) => m === pick?.material || pick?.name?.endsWith(' de ' + m),
+        );
+        const n = pos(state.mine);
+        const best = unlock.reduce((p, x, i) => (n >= x ? i : p), 0),
+          need = Math.max(0, best - 1);
+        if (rank < 0)
+          return (
+            'No nível ' +
+            fmt(n) +
+            ' de mineração, confira a picareta antes de trocar de camada. ' +
+            layers[best] +
+            ' pede pelo menos ' +
+            mats[need] +
+            '.'
+          );
+        if (rank < need)
+          return (
+            'Priorize a Picareta de ' +
+            mats[need] +
+            '. Você já tem nível de mineração para ' +
+            layers[best] +
+            ', mas a de ' +
+            mats[rank] +
+            ' ainda não libera essa camada. Confira a receita na Forja.'
+          );
+        return (
+          'Com a Picareta de ' +
+          mats[rank] +
+          ', você já pode testar ' +
+          layers[best] +
+          '. Compare o minério útil por hora antes de mudar em definitivo.'
+        );
+      }
+      mods.oficina = (root, state) => {
+        const s = (state.oficina = Object.assign(
+          {
+            mode: 'forge',
+            mat: 2,
+            piece: 0,
+            coal: 6200,
+            planks: 467,
+            gold: 731000,
+            furnaces: 1,
+            tries: 1,
+            failures: 0,
+            flux: 0,
+            from: 0,
+            to: 1,
+            stock: {},
+            recipes: {},
+            held: [0, 3, 0, 0, 0],
+          },
+          state.oficina || {},
+        ));
+        if (!Object.hasOwn(modes, s.mode)) s.mode = 'forge';
+        s.mat = pos(s.mat, 12);
+        s.piece = pos(s.piece, 11);
+        s.flux = pos(s.flux, 4);
+        function render() {
+          const forge = s.mode === 'forge',
+            refine = s.mode === 'refine';
+          if (!forge && s.mat < 2) s.mat = 2;
+          const m = s.mat,
+            c = s.flux,
+            metal = m >= 2,
+            material = m === 0 && s.piece >= 7 && s.piece <= 10 ? 'Couro' : mats[m];
+          const recKey = m + '-' + s.piece;
+          const stock = (s.stock[material] ||= { ore: 0, bars: 0, amount: 2 });
+          const recipe = (s.recipes[recKey] ||=
+            recKey === '2-0' ? { need: 2, handle: 1 } : { need: null, handle: null });
+          const holders = { ore: stock, bars: stock, amount: stock, need: recipe, handle: recipe };
+          function get(k) {
+            return k === 'held' ? s.held[c] : (holders[k] || s)[k];
+          }
+          function num(k, label) {
+            return (
+              '<label>' +
+              label +
+              '<input data-field="' +
+              k +
+              '" type="number" inputmode="numeric" min="' +
+              min(k) +
+              '" max="' +
+              (fields[k] || 1e10) +
+              '" step="1" placeholder="Informar" value="' +
+              (get(k) == null ? '' : pos(get(k))) +
+              '"></label>'
+            );
+          }
+          const select = (k, label, opts) =>
+            '<label>' +
+            label +
+            '<select data-field="' +
+            k +
+            '">' +
+            opts
+              .map((t, i) =>
+                t
+                  ? '<option value="' +
+                    i +
+                    '" ' +
+                    (s[k] === i ? 'selected' : '') +
+                    '>' +
+                    t +
+                    '</option>'
+                  : '',
+              )
+              .join('') +
+            '</select></label>';
+          const grid = (body) =>
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px">' +
+            body +
+            '</div>';
+          root.innerHTML =
+            '<details><summary>Minha mineração</summary><p>' +
+            priority(state) +
+            '</p></details>' +
+            '<section class="card"><h3>' +
+            modes[s.mode] +
+            '</h3>' +
+            grid(
+              (forge ? select('piece', 'Peça', pieces) : '') +
+                select(
+                  'mat',
+                  'Material',
+                  mats.map((t, i) =>
+                    i < 2 && !forge
+                      ? null
+                      : (!i
+                          ? material === 'Couro' || (s.piece >= 7 && s.piece <= 10)
+                            ? 'Couro'
+                            : 'Madeira'
+                          : t) + (forge ? ' · nv ' + fmt(levels[i]) : ''),
+                  ),
+                ) +
+                (forge
+                  ? num('tries', 'Tentativas') +
+                    num('failures', 'Quebras seguidas') +
+                    select('flux', 'Fluxo', flux) +
+                    (c ? num('held', 'Fluxos disponíveis') : '')
+                  : refine
+                    ? num('from', 'Refino total atual') + num('to', 'Refino total desejado')
+                    : num('amount', 'Lingotes a produzir')),
+            ) +
+            (forge
+              ? '<details><summary>Materiais por tentativa</summary>' +
+                grid(
+                  num(
+                    'need',
+                    metal ? 'Lingotes' : material === 'Madeira' ? 'Tábuas totais' : material,
+                  ) + (material === 'Madeira' ? '' : num('handle', 'Tábuas extras')),
+                ) +
+                '<p class="muted">' +
+                (recKey === '2-0'
+                  ? 'Receita inicial conferida na bancada.'
+                  : 'Confira os valores na bancada. Informe 0 se não houver tábuas extras.') +
+                '</p></details>'
+              : '') +
+            '<details><summary>Ajustar meu estoque</summary>' +
+            grid(
+              (forge ? num('gold', 'Ouro para gastar') + num('planks', 'Tábuas') : '') +
+                (metal
+                  ? num('ore', 'Minério de ' + material) +
+                    num('coal', 'Carvão') +
+                    num('furnaces', 'Fornalhas livres')
+                  : '') +
+                (s.mode !== 'smelt' && material !== 'Madeira'
+                  ? num('bars', metal ? 'Lingotes prontos' : material)
+                  : ''),
+            ) +
+            ('<p class="muted">Ajuste os saldos antes de planejar. Os valores iniciais da sessão são ' +
+              'aproximados.</p></details></section>') +
+            '<section class="card" data-report aria-live="polite"></section>';
+          const report = root.querySelector('[data-report]');
+          function calculate() {
+            const invalid = [...root.querySelectorAll('input')].find(
+              (el) => !el.value || !el.validity.valid,
+            );
+            const a = (k) => pos(get(k), fields[k]);
+            let out = '',
+              units = 0;
+            const line = (t, cls = '') => {
+              out += '<p class="' + cls + '">' + t + '</p>';
+            };
+            const gap = (want, have, what) => {
+              const d = missing(want, have);
+              line(
+                what + ' · meta ' + fmt(want) + (d ? ' · déficit de ' + fmt(d) : ' · disponível'),
+                d ? 'warn' : 'good',
+              );
+            };
+            if (invalid && !['need', 'handle'].includes(invalid.dataset.field)) {
+              report.innerHTML =
+                '<p class="warn">Preencha os valores dentro dos limites indicados.</p>';
+              return;
+            }
+            if (forge) {
+              const lvl = s.piece === 6 ? pos(state.mine) : pos(state.hero);
+              if (lvl < levels[m])
+                line(
+                  'Bloqueado até o nível ' +
+                    fmt(levels[m]) +
+                    ' de ' +
+                    (s.piece === 6 ? 'mineração' : 'herói') +
+                    '.',
+                  'warn',
+                );
+              const n = a('tries'),
+                base =
+                  m === 2
+                    ? 3300
+                    : Math.round(
+                        150 * (levels[m] + 4) ** 1.05 * (m === 12 ? 0.6 : m === 11 ? 0.85 : 1),
+                      );
+              const fee = Math.round(base * [1, 1.5, 2, 3, 1][c]),
+                buy = c ? missing(n, a('held')) : 0;
+              const risk = (i) => Math.max(0.025, 0.15 - 0.025 * (a('failures') + i));
+              out += '<h3>' + pieces[s.piece] + ' de ' + material + '</h3>';
+              line(
+                'Risco de quebra na próxima tentativa <b>' +
+                  fmt(100 * risk(0)) +
+                  '%</b>. A quebra consome todos os insumos. Cada sucesso restaura o risco de 15%.',
+              );
+              if (n > 1) {
+                let allFail = 1;
+                for (let i = 0; i < n && allFail > 0; i++) allFail *= risk(i);
+                line(
+                  'Chance de sair ao menos uma peça no lote <b>' +
+                    (allFail < 0.00001 ? '&gt; 99,999' : fmt(100 * (1 - allFail))) +
+                    '%</b>. A qualidade é aleatória.',
+                );
+              }
+              line('Custo estimado por tentativa · ' + fmt(fee) + ' de ouro, sem comprar o fluxo.');
+              if (c)
+                line(
+                  'Forja III ou superior ×' +
+                    ['', '1,5', '2', '5', '5'][c] +
+                    '. ' +
+                    [
+                      '',
+                      'Sem bônus de qualidade.',
+                      'Melhor de 2 qualidades.',
+                      'Melhor de 3 qualidades e chance de Brilhante ×2.',
+                      'Melhor de 3 qualidades e chance de Brilhante ×2.',
+                    ][c],
+                );
+              if (buy)
+                line(
+                  'Faltam ' +
+                    fmt(buy) +
+                    ' fluxos. ' +
+                    (c === 4
+                      ? 'A compra usa Diamantes, fora do total.'
+                      : 'Compra incluída abaixo.'),
+                  'warn',
+                );
+              gap(n * fee + buy * [0, 200, 1500, 12000, 0][c], a('gold'), 'Ouro para o lote');
+              if (!invalid) {
+                units = n * a('need');
+                gap(material === 'Madeira' ? units : n * a('handle'), a('planks'), 'Tábuas');
+                if (material !== 'Madeira')
+                  gap(units, a('bars'), metal ? 'Lingotes de ' + material : material);
+                units = missing(units, a('bars'));
+              }
+            } else if (refine) {
+              const from = a('from'),
+                to = a('to');
+              if (to <= from) {
+                report.innerHTML = '<p class="warn">A meta deve superar o refino atual.</p>';
+                return;
+              }
+              const cost = 500 * (to ** 3 - from ** 3);
+              out += '<h3>Refino de +' + fmt(from) + ' a +' + fmt(to) + '</h3>';
+              line(
+                'Some os três atributos ao informar o refino. O próximo degrau custa ' +
+                  fmt(500 * ((from + 1) ** 3 - from ** 3)) +
+                  ' lingotes. O refino não altera a nota.',
+              );
+              gap(cost, a('bars'), 'Lingotes de ' + material);
+              units = missing(cost, a('bars'));
+            } else units = a('amount');
+            if (invalid)
+              line(
+                'Complete os campos com números inteiros válidos para fechar a conta de materiais.',
+                'warn',
+              );
+            else if (metal && units > 0) {
+              const furnaces = a('furnaces'),
+                now = Math.min(units, a('ore'), 2 * a('coal'));
+              const eta = (count) => dur(Math.ceil(count / furnaces) * time[m]);
+              out += '<h3>Fundir ' + fmt(units) + ' de ' + material + '</h3>';
+              gap(units, a('ore'), 'Minérios');
+              gap(Math.ceil(units / 2), a('coal'), 'Carvões');
+              line(
+                'Pode fundir agora <b>' + fmt(now) + '</b>' + (now ? ' em ' + eta(now) : '') + '.',
+                now === units ? 'good' : 'warn',
+              );
+              line(
+                'Lote completo em ' +
+                  eta(units) +
+                  ' com divisão uniforme. Cada lingote leva ' +
+                  time[m] +
+                  ' s. A fundição continua offline.',
+                'muted',
+              );
+              if (!forge && !refine)
+                line(
+                  'Venda de ' +
+                    fmt(now) +
+                    ' ao NPC · ' +
+                    fmt(now * value[m]) +
+                    ' de ouro bruto. Reserve antes o que vai usar na forja.',
+                );
+              const layer = Math.max(0, m - 2);
+              line(
+                'Primeira camada com esse minério · ' +
+                  layers[layer] +
+                  ' (mineração ' +
+                  fmt(unlock[layer]) +
+                  '). Confira a picareta. Blocos acima do limite dela levam o triplo do tempo e não rendem minério.',
+                'muted',
+              );
+            } else if (metal) line('Os lingotes em estoque já cobrem o plano.', 'good');
+            report.innerHTML = out;
+          }
+          root.querySelectorAll('[data-mode]').forEach(
+            (btn) =>
+              (btn.onclick = () => {
+                s.mode = btn.dataset.mode;
+                render();
+                mods.save();
+              }),
+          );
+          root.querySelectorAll('[data-field]').forEach((el) => {
+            const k = el.dataset.field;
+            if (el.tagName === 'SELECT') {
+              el.onchange = () => {
+                s[k] = Number(el.value);
+                render();
+                mods.save();
+              };
+              return;
+            }
+            el.oninput = () => {
+              if (el.validity.valid && el.value !== '') {
+                if (k === 'held') s.held[c] = Number(el.value);
+                else (holders[k] || s)[k] = Number(el.value);
+              } else if (!el.value && holders[k] === recipe) recipe[k] = null;
+              calculate();
+              mods.save();
+            };
+          });
+          calculate();
+        }
+        render();
+      };
+    })();
+
+    (() => {
+      'use strict';
+      const roman = ['Sem nível', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+      // Pontos percentuais. A quebra é condicional a uma falha.
+      const rates = [
+        null,
+        [50, 100, 5, 0],
+        [30, 55, 5, 0],
+        [25, 35, 5, 0],
+        [15, 20, 5, 0],
+        [10, 14, 5, 0],
+        [10, 13, 2, 2],
+        [5, 7.5, 5, 5],
+        [5, 7, 2, 10],
+        [5, 6.5, 1, 15],
+        [1, 2, 1, 20],
+      ];
+      const names = ['Sem catalisador', 'Menor', 'Maior'];
+      const prices = [1000000, 1200000, 1500000];
+      const tips = {
+        'Lança':
+          'Investida atravessa a fila. Perfuração reforça o dano no segundo inimigo. Raio Cortante ajuda a ' +
+          'conter grupos por 3 s, mas chefes ignoram a paralisia.',
+        'Espada':
+          'Sede de Sangue ajuda se as poções estão acabando. Corte Duplo atinge grupos. Lâmina Repulsora não empurra chefes.',
+        'Machado':
+          'Golpe Giratório atinge grupos. Executor dobra o dano do golpe abaixo de 30% da vida do alvo. ' +
+          'Fúria acumula até cinco bônus com críticos.',
+        'Maça':
+          'Peso Pesado atinge uma área. Contra alvos com defesa alta, considere Esmagador. Chefes são ' +
+          'imunes ao atordoamento de Abalo.',
+        'Arco':
+          'Chuva de Setas atinge concentrações de inimigos. Flecha Ígnea queima por 3 s e Flecha Gélida ' +
+          'pode desacelerar o alvo.',
+        'Grimório':
+          'Escolha o ramo antes de gastar. O primeiro encantamento bloqueia o outro ramo nessa peça. ' +
+          'Suporte oferece cura, velocidade, dano e resistência para o grupo. DPS tem ataques em área, ' +
+          'congelamento e redução de resistência.',
+        'Armadura': 'Proteção diminui o dano recebido. Priorize a linha de frente da equipe.',
+        'Picareta':
+          'Eficiência acelera a mineração. Fortuna aumenta o minério por bloco, sem alterar as chances dos ' +
+          'drops raros. Inquebrável aumenta a durabilidade.',
+      };
+      function plan(current, target, fails, cat) {
+        let reach = 1,
+          tries = 0,
+          loss = 0;
+        const steps = [];
+        for (let lv = current + 1; lv <= target; lv++) {
+          const [base, major, bonus, risk] = rates[lv];
+          const start = Math.min(
+            100,
+            base + ((major - base) * cat) / 2 + (lv === current + 1 ? fails * bonus : 0),
+          );
+          let alive = 1,
+            ok = 0,
+            broken = 0,
+            attempts = 0;
+          // Cada rodada só recebe a massa de tentativas que falharam sem quebrar.
+          for (let pct = start; alive > 0; pct = Math.min(100, pct + bonus)) {
+            attempts += alive;
+            ok += alive * (pct / 100);
+            const missed = alive * (1 - pct / 100);
+            broken += missed * (risk / 100);
+            alive = missed * (1 - risk / 100);
+          }
+          steps.push({ lv, start, bonus, risk, attempts, broken, ok });
+          tries += attempts * reach;
+          loss += broken * reach;
+          reach *= ok;
+        }
+        return { cat, steps, tries, loss, reach, gold: tries * prices[cat] };
+      }
+      const num = (v, d = 0) => v.toLocaleString('pt-BR', { maximumFractionDigits: d });
+      const pct = (v) =>
+        v > 0 && v < 0.0001
+          ? '&lt;0,01%'
+          : v < 1 - 1e-12 && v > 0.9999
+            ? '&gt;99,99%'
+            : num(v * 100, 2) + '%';
+      const bound = (v, low, high) => Math.min(high, Math.max(low, Math.floor(Number(v) || 0)));
+      const options = (a, v, first = 0) =>
+        a
+          .map((name, i) =>
+            i < first ? '' : `<option value="${i}" ${i === v ? 'selected' : ''}>${name}</option>`,
+          )
+          .join('');
+      mods.encanto = (root, state) => {
+        const old = state.encanto || {};
+        const current = bound(old.current, 0, 9);
+        const form = (state.encanto = {
+          current,
+          target: bound(old.target ?? current + 1, current + 1, 10),
+          fails: bound(old.fails, 0, 99),
+          cat: bound(old.cat, 0, 2),
+          type: bound(old.type, 0, 7),
+        });
+        root.innerHTML = `<section class="card">
+      <h2>Encantamento</h2>
+      <p class="muted">Escolha o nível do encantamento.</p>
+      <div class="grid">
+        <label>Peça<select data-sim="type">${options(Object.keys(tips), form.type)}</select></label>
+        <label>Catalisador<select data-sim="cat">${options(names, form.cat)}</select></label>
+        <label>Nível atual<select data-sim="current">${options(roman.slice(0, -1), form.current)}</select></label>
+        <label>Meta<select data-sim="target">${options(roman, form.target, current + 1)}</select></label>
+        <label>Falhas seguidas<input data-sim="fails" type="number" min="0" max="99" step="1" value="${form.fails}"></label>
+      </div>
+      <p data-advice></p>
+      <small class="muted">Falhas contam só para o mesmo efeito na mesma peça. O amuleto não aceita encantamentos.</small>
+    </section><div data-output aria-live="polite"></div>`;
+        const output = root.querySelector('[data-output]');
+        function draw() {
+          const all = names.map((_, i) => plan(form.current, form.target, form.fails, i));
+          const chosen = all[form.cat],
+            next = chosen.steps[0];
+          root.querySelector('[data-advice]').textContent = Object.values(tips)[form.type];
+          const minimum = Math.min(...all.map((p) => p.gold));
+          output.innerHTML = `<section class="card">
+        <h3>Próxima tentativa · ${roman[next.lv]}</h3>
+        <div class="row"><strong class="good">${num(next.start, 2)}% de acerto</strong>
+        <span class="${next.risk ? 'warn' : 'muted'}">${pct(((1 - next.start / 100) * next.risk) / 100)} de perder a peça</span>
+        <span>${num(prices[form.cat])} de ouro</span></div>
+        <p class="${chosen.loss ? 'warn' : 'good'}">${
+          chosen.loss
+            ? 'Até ' +
+              roman[form.target] +
+              ', o risco acumulado de destruir a peça é de ' +
+              pct(chosen.loss) +
+              '. Guarde uma reserva antes de avançar. A quebra leva todos os encantamentos.'
+            : 'Sem risco de quebra neste plano.'
+        }</p>
+        <p>Até atingir a meta ou perder a peça, o gasto médio é de <strong>${num(chosen.tries, 2)} pedras</strong>${form.cat ? ' e o mesmo número de catalisadores' : ''}, equivalente a <strong>${num(chosen.gold)} de ouro</strong>.</p>
+      </section>
+      <details><summary>Comparar catalisadores</summary>
+        <div style="overflow-x:auto"><table style="width:100%;text-align:left;font-variant-numeric:tabular-nums">
+        <thead><tr><th>Uso</th><th>Chega à meta</th><th>Quebra</th><th>Ouro médio</th></tr></thead>
+        <tbody>${all.map((p) => `<tr class="${p.cat === form.cat ? 'good' : ''}"><td data-title="Uso">${p.cat ? names[p.cat] : 'Sem'}${p.cat === form.cat ? ' ✓' : ''}</td><td data-title="Chega à meta">${pct(p.reach)}</td><td data-title="Quebra">${pct(p.loss)}</td><td data-title="Ouro médio">${num(p.gold)}</td></tr>`).join('')}</tbody></table></div>
+        <p>${chosen.loss ? 'O menor gasto pode refletir uma quebra precoce. Compare também a chance de chegar à meta.' : 'Menor custo médio com esse histórico de falhas → ' + names[all.find((p) => p.gold === minimum).cat] + '.'}</p>
+        <small class="muted">Cada linha usa a mesma opção em todas as tentativas. A pedra custa 1 milhão, o Menor soma 200 mil e o Maior soma 500 mil. A média não inclui reposição da peça nem exige que você tenha esse saldo para começar.</small>
+      </details>
+      <details><summary>Chance em cada nível</summary>
+        <div style="overflow-x:auto"><table style="width:100%;text-align:left">
+        <thead><tr><th>Nível</th><th>Acerto inicial</th><th>Por falha</th><th>Quebra se falhar</th></tr></thead>
+        <tbody>${chosen.steps.map((s) => `<tr><td data-title="Nível">${roman[s.lv]}</td><td data-title="Acerto inicial">${num(s.start, 2)}%</td><td data-title="Por falha">+${s.bonus} p.p.</td><td data-title="Quebra se falhar">${s.risk}%</td></tr>`).join('')}</tbody></table></div>
+        <p class="muted">Cada falha aumenta a chance em pontos percentuais até 100%. Um acerto zera a sequência. O Menor dá metade do bônus do Maior. Estimativas pela Wiki do CraftIdle.</p>
+      </details>`;
+        }
+        root.querySelectorAll('[data-sim]').forEach((el) => {
+          el.addEventListener('change', () => {
+            const key = el.dataset.sim;
+            form[key] = Number(el.value);
+            if (key === 'fails') {
+              form.fails = bound(el.value, 0, 99);
+              el.value = form.fails;
+            }
+            if (key === 'current' || key === 'type') {
+              form.fails = 0;
+              root.querySelector('[data-sim="fails"]').value = 0;
+              form.target = Math.max(form.target, form.current + 1);
+              root.querySelector('[data-sim="target"]').innerHTML = options(
+                roman,
+                form.target,
+                form.current + 1,
+              );
+            }
+            draw();
+            mods.save();
+          });
+        });
+        draw();
+      };
+    })();
+
+    (() => {
+      const $ = (s) => shadow.querySelector(s),
+        root = $('main'),
+        key =
+          GM_getValue('primaryProfile', '') === account ? 'gigi11' : 'gigi11:profile:' + encodeURIComponent(account),
+        fmt = (n) => n.toLocaleString('pt-BR'),
+        ext = true;
+      const slots = ['Arma', 'Picareta', 'Capacete', 'Peitoral', 'Calças', 'Botas', 'Amuleto'];
+      const equip = ([name, grade]) => ({
+        name,
+        grade,
+        material: name.split(' de ').pop(),
+        slot: slots.find((s) => name.startsWith(s)) || 'Arma',
+        equipped: true,
+        locked: grade >= 3.5,
+      });
+      const state = JSON.parse(GM_getValue(key, '') || 'null') || {
+        hero: 1,
+        mine: 1,
+        left: 0,
+        goal: 2,
+        xp: 0,
+        gold: 0,
+        kills: 0,
+        blocks: 0,
+        pots: 0,
+        deaths: 0,
+        items: [],
+      };
+      mods.save = () => GM_setValue(key, JSON.stringify(state));
+      const maxAlerts = 500;
+      const alerts = (state.alerts ??= (state.history || []).map((line) => {
+        const match = line.match(/^(\d\d:\d\d:\d\d) · (.*)$/s);
+        return {
+          at: 0,
+          time: match?.[1] || '',
+          source: 'Gigi',
+          text: (match?.[2] || line).slice(0, 500),
+        };
+      }));
+      let alertsPanel, alertsList, alertsCount, alertsPreview;
+      function alertRow(item) {
+        const row = document.createElement('li'),
+          title = document.createElement('b'),
+          line = document.createElement('div');
+        title.textContent = item.time + ' · ' + item.source;
+        line.textContent = item.text;
+        row.dataset.kind = item.source;
+        row.append(title, line);
+        return row;
+      }
+      function paintAlerts(newItem) {
+        if (!alertsPanel) return;
+        alertsCount.textContent = alerts.length ? ' · ' + alerts.length : '';
+        const last = alerts[0];
+        updateBanner?.(last);
+        alertsPreview.textContent = last
+          ? last.time.split(' ').at(-1) + ' · ' + last.text
+          : 'Nenhum aviso até agora.';
+        if (!alertsPanel.open) return;
+        if (!newItem) {
+          alertsList.replaceChildren(...alerts.map(alertRow));
+          return;
+        }
+        const delta = alertsList.scrollTop,
+          previous = alertsList.firstElementChild,
+          top = previous?.getBoundingClientRect().top;
+        const row = alertRow(newItem);
+        alertsList.prepend(row);
+        if (delta > 1 && previous)
+          alertsList.scrollTop = delta + previous.getBoundingClientRect().top - top;
+        if (alertsList.childElementCount > maxAlerts) alertsList.lastElementChild.remove();
+      }
+      function logAlert(source, message) {
+        const text = String(message || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 500);
+        if (!text || signal.aborted) return false;
+        const now = Date.now();
+        if (alerts.slice(0, 8).some((r) => r.text === text && now - r.at < 1200)) return false;
+        const item = {
+          source,
+          text,
+          at: now,
+          time: new Date(now).toLocaleString('pt-BR', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+          }),
+        };
+        alerts.unshift(item);
+        if (alerts.length > maxAlerts) alerts.length = maxAlerts;
+        paintAlerts(item);
+        return true;
+      }
+      function installBanner() {
+        const banner = document.createElement('button');
+        banner.id = 'gigiLatest';
+        banner.type = 'button';
+        banner.innerHTML = '<b></b><span></span>';
+        banner.title = 'Abrir histórico de notificações';
+        shadow.append(banner);
+        const skin = document.createElement('style');
+        skin.textContent = `
+ :host(:not([data-expanded])) #toggle{width:100%;max-width:100%;margin:0}
+ #gigiLatest{pointer-events:auto;cursor:pointer;width:100%;padding:8px 10px;text-align:left;background:#211e19;border:2px solid #100e0c;box-shadow:inset 0 0 0 2px #685944,2px 3px #0007;font:600 15px/1.32 "Segoe UI",sans-serif;color:#fff;overflow-wrap:anywhere}
+ #gigiLatest b{color:#ffda71;font-size:14px;display:block;margin-bottom:3px}
+ #gigiLatest span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+ #gigiLatest[hidden],:host([data-expanded]) #gigiLatest{display:none}
+ .sheet header nav{margin-bottom:5px;padding-bottom:0}
+ .sheet header #gigiAlerts{margin-top:var(--liveSpace,0px);margin-bottom:8px}
+ .sheet header #alertsList{max-height:min(32dvh,285px)}
+ @media(max-height:680px){.sheet header:has(#gigiAlerts[open]){position:static}}
+ `;
+        shadow.append(skin);
+        const native = document.createElement('style');
+        document.head.append(native);
+        const nav = $('header nav');
+        const dock = () => {
+          if (!host.isConnected || signal.aborted) return;
+          const open = !sheet.hidden;
+          let anchor = (open ? nav : toggle).getBoundingClientRect();
+          if (!anchor.width) return;
+          const width = Math.round(anchor.width),
+            x = Math.round(anchor.left);
+          const y = Math.max(4, Math.round(anchor.bottom) + 5);
+          const limit = Math.max(40, Math.min(open ? 110 : 240, innerHeight - y - 10));
+          const css =
+            '#toasts{position:fixed!important;left:' +
+            x +
+            'px!important;right:auto!important;top:' +
+            y +
+            'px!important;bottom:auto!important;width:' +
+            width +
+            'px!important;max-width:' +
+            width +
+            'px!important;max-height:' +
+            limit +
+            'px!important;overflow:auto;overflow-anchor:none;grid-template-columns:minmax(0,1fr);pointer-events:none;scrollbar-width:none}#toasts .toast{width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;min-width:0;font:600 15px/1.32 "Segoe UI",sans-serif;padding:8px 10px;text-align:left}#toasts button,#toasts a{pointer-events:auto}';
+          if (css !== native.textContent) native.textContent = css;
+          const group = document.querySelector('#toasts'),
+            height = group?.offsetHeight || 0;
+          if (height) group.scrollTop = group.scrollHeight;
+          banner.hidden = open || height > 0 || !alerts.length;
+          const space = open && height ? height + 6 + 'px' : '0px';
+          if (alertsPanel.style.getPropertyValue('--liveSpace') !== space)
+            alertsPanel.style.setProperty('--liveSpace', space);
+        };
+        banner.onclick = () => {
+          if (sheet.hidden) toggle.click();
+          sheet.scrollTop = 0;
+          alertsPanel.open = true;
+          alertsList.scrollTop = 0;
+          dock();
+        };
+        const resize = new ResizeObserver(dock);
+        for (const el of [host, toggle, nav, document.querySelector('#toasts')])
+          if (el) resize.observe(el);
+        const moved = new MutationObserver(dock);
+        moved.observe(host, { attributes: true, attributeFilter: ['style', 'data-expanded'] });
+        sheet.addEventListener('scroll', dock, { passive: true, signal });
+        window.addEventListener('resize', dock, { passive: true, signal });
+        const poll = setInterval(dock, 500);
+        signal.addEventListener(
+          'abort',
+          () => {
+            native.remove();
+            resize.disconnect();
+            moved.disconnect();
+            clearInterval(poll);
+          },
+          { once: true },
+        );
+        dock();
+        return function (last) {
+          if (last) {
+            banner.querySelector('b').textContent =
+              last.time.split(' ').at(-1) + ' · ' + last.source + '  ▸';
+            banner.querySelector('span').textContent = last.text;
+            banner.title = last.text + ' · Abrir histórico';
+          }
+          dock();
+        };
+      }
+      let updateBanner;
+
+      function installAlerts() {
+        alertsPanel = document.createElement('details');
+        alertsPanel.id = 'gigiAlerts';
+        alertsPanel.innerHTML =
+          '<summary>Notificações<span id="alertsCount"></span><span id="alertsPreview"></span></summary><div class="alertsHint">Últimos 500 avisos deste personagem</div><ol id="alertsList" tabindex="0" aria-label="Histórico de notificações"></ol>';
+        $('header').append(alertsPanel);
+        updateBanner = installBanner();
+        alertsList = $('#alertsList');
+        alertsCount = $('#alertsCount');
+        alertsPreview = $('#alertsPreview');
+        alertsPanel.ontoggle = () => {
+          if (alertsPanel.open) {
+            paintAlerts();
+            alertsList.scrollTop = 0;
+          }
+        };
+        paintAlerts();
+        let observed;
+        const observer = new MutationObserver((records) => {
+          if (!player() || !host.isConnected) return;
+          const pending = new Set();
+          for (const record of records) {
+            if (record.target === observed) for (const node of record.addedNodes) pending.add(node);
+            else {
+              let node = record.target;
+              while (node.parentNode && node.parentNode !== observed) node = node.parentNode;
+              if (node.parentNode === observed) pending.add(node);
+            }
+          }
+          let changed = false;
+          for (const node of pending) {
+            if (node.nodeType !== 1 && node.nodeType !== 3) continue;
+            if (
+              node.closest?.('#chat,#cChat,[data-chat]') ||
+              node.querySelector?.('#chat,#cChat,[data-chat]')
+            )
+              continue;
+            const text = node.textContent || '';
+            if (
+              /(?:mensagem privada|código de (?:acesso|verificação)|senha|chave pix|https?:\/\/)/i.test(
+                text,
+              )
+            )
+              continue;
+            if (logAlert('Jogo', text)) changed = true;
+          }
+          if (changed) mods.save();
+        });
+        function bindToasts() {
+          const next = document.querySelector('#toasts');
+          if (observed === next) return;
+          observer.disconnect();
+          observed = next;
+          if (next) observer.observe(next, { childList: true, characterData: true, subtree: true });
+        }
+        bindToasts();
+        const watcher = setInterval(bindToasts, 1200);
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearInterval(watcher);
+            observer.disconnect();
+          },
+          { once: true },
+        );
+      }
+
+      const total = (n) => Math.round((50 / 3) * (n ** 3 - 6 * n * n + 17 * n - 12));
+      const duration = (h) => {
+        let m = Math.ceil(h * 60);
+        return Math.floor(m / 60) + ' h ' + (m % 60) + ' min';
+      };
+      let current = 0,
+        latest;
+      // Leitura pura da mochila já conferida pelo jogo. Cada ficha descreve a troca
+      // contra a peça atual, por isso o chamador deve reler a mochila após cada troca.
+      function rankBuild(items, position, context = {}) {
+        const gear = Array.isArray(items) ? items.filter(Boolean) : [];
+        const ctx = context || {};
+        const blocked = new Set(Array.from(ctx.blockedIds || [], String));
+        const deaths = Number(ctx.deathsPerHour);
+        const kills = Number(ctx.killsPerHour);
+        const front = position === 'Frente',
+          rear = position === 'Atrás';
+        // Critérios de prioridade locais, não fórmulas internas de dano do jogo.
+        const fragile = deaths >= 2 || (deaths >= 1 && kills > 0 && deaths * 500 >= kills);
+        const role = fragile
+          ? 'Sobrevivência'
+          : front
+            ? 'Linha de frente'
+            : rear
+              ? 'Retaguarda'
+              : 'Equilibrado';
+        const factors = ctx.rates || {
+          Frente: { Espada: 100, Machado: 100, Maça: 100, Lança: 100, Arco: 92, Grimório: 92 },
+          'Atrás': { Espada: 70, Machado: 70, Maça: 70, Lança: 100, Arco: 100, Grimório: 100 },
+        };
+        const weapon = (t) => t.name.split(' de ')[0];
+        const metricBySlot = {
+          Arma: 'Dano por segundo',
+          Picareta: 'Rendimento da mina',
+          Capacete: 'Tempo até cair',
+          Peitoral: 'Tempo até cair',
+          'Calças': 'Tempo até cair',
+          Botas: 'Tempo até cair',
+          Amuleto: 'Resistência',
+        };
+        const counts = new Map();
+        for (const t of gear) counts.set(t.id, (counts.get(t.id) || 0) + 1);
+        const valid = (t) =>
+          typeof t.id === 'string' &&
+          t.id.trim().length > 0 &&
+          counts.get(t.id) === 1 &&
+          typeof t.name === 'string' &&
+          t.name.trim().length > 0 &&
+          Number.isSafeInteger(t.power) &&
+          t.power > 0;
+        const ranked = [];
+        let missing = 0;
+        for (const [slot, expected] of Object.entries(metricBySlot)) {
+          const group = gear.filter((t) => t.slot === slot);
+          const equipped = group.filter((t) => t.equipped === true);
+          if (equipped.length !== 1 || !valid(equipped[0])) continue;
+          const worn = equipped[0];
+          const armor = expected === 'Tempo até cair';
+          const weight =
+            slot === 'Picareta'
+              ? 0.7
+              : slot === 'Arma'
+                ? fragile
+                  ? 0.8
+                  : rear
+                    ? 1.6
+                    : 1.1
+                : fragile
+                  ? 2.5
+                  : front
+                    ? 1.5
+                    : 1;
+          let best;
+          for (const item of group) {
+            if (item.equipped !== false || !valid(item) || blocked.has(item.id)) continue;
+            const c = item.comparison;
+            let before, after, metric, detail;
+            if (!c && slot === 'Amuleto') {
+              // Sem uma comparação de resistência, exigir margem no Poder.
+              before = worn.power;
+              after = item.power;
+              metric = 'Poder';
+              detail = 'Poder do amuleto';
+            } else {
+              if (
+                !c ||
+                c.reference !== worn.id ||
+                c.metric !== expected ||
+                !Number.isFinite(c.delta) ||
+                !Number.isFinite(c.estimate) ||
+                c.estimate <= 0 ||
+                c.estimate <= c.delta
+              ) {
+                missing++;
+                continue;
+              }
+              before = c.estimate - c.delta;
+              after = c.estimate;
+              metric = expected;
+              detail = expected;
+              if (slot === 'Arma') {
+                const a = weapon(worn),
+                  b = weapon(item);
+                const oldRate = factors[position]?.[a],
+                  newRate = factors[position]?.[b];
+                const validRate = (v) => Number.isFinite(v) && v > 0 && v <= 300;
+                if (c.includesPosition) {
+                  detail = 'Dano por segundo na caçada · posição incluída';
+                } else if ((front || rear) && validRate(oldRate) && validRate(newRate)) {
+                  before *= oldRate / 100;
+                  after *= newRate / 100;
+                  detail = 'Dano por segundo estimado · ' + position + ' · ' + newRate + '%';
+                } else if (a !== b) {
+                  missing++;
+                  continue;
+                }
+              }
+            }
+            // Evita alternância por arredondamentos ou variações pequenas da prévia.
+            const improvement = (after - before) / before;
+            const threshold = metric === 'Poder' ? 0.03 : armor && fragile ? 0.01 : 0.02;
+            if (!Number.isFinite(improvement) || improvement + 1e-10 < threshold) continue;
+            const gain = Math.round((after - before) * 1000) / 1000;
+            if (!(gain > 0)) continue;
+            const percent = Math.round(improvement * 1000) / 10;
+            const reason = detail + ' +' + percent.toLocaleString('pt-BR') + '%';
+            const score = weight * improvement;
+            if (!best || score > best.score || (score === best.score && item.id < best.id))
+              best = {
+                id: item.id,
+                reference: worn.id,
+                gain,
+                reason,
+                metric,
+                percent,
+                score,
+                name: item.name,
+              };
+          }
+          if (best) ranked.push(best);
+        }
+        ranked.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+        const summary = ranked.length
+          ? ranked[0].name + ' · ' + ranked[0].reason
+          : missing
+            ? 'Aguardando comparação da ficha ou da formação.'
+            : 'Manter o equipamento atual. Nenhuma melhoria acima da margem.';
+        return { choices: ranked.map(({ score, name, ...choice }) => choice), summary, role };
+      }
+
+      function readWikiMeta(panel, previous, now = Date.now()) {
+        const titles = [
+          'Combate',
+          'Equipamentos e rolagens',
+          'Forja, catalisadores e refino',
+          'Encantamentos',
+          'Mina e Fornalha',
+          'Altar, Baús e Mascotes',
+          'Regiões e Ermos',
+          'Níveis e XP',
+        ];
+        const tidy = (x) =>
+          String(x || '')
+            .normalize('NFC')
+            .replace(/[\u200B-\u200D\uFEFF]/g, '')
+            .replace(/[ \u00a0\r]+/g, ' ')
+            .trim();
+        const key = (x) => tidy(x).replace(/\s+/g, ' ').toLowerCase();
+        const buttons = () => Array.from(panel.querySelectorAll('[data-a=wkgo]'));
+        const lookup = (title) => buttons().find((b) => key(b.textContent).endsWith(key(title)));
+        const selected = buttons().find(
+          (b) => b.getAttribute?.('aria-current') === 'true' || b.classList?.contains('on'),
+        )?.dataset?.i;
+        const pages = {},
+          missing = [],
+          changes = [];
+        let count = 0;
+        try {
+          for (const title of titles) {
+            const old = previous?.pages?.[title];
+            let article = '';
+            try {
+              const b = lookup(title);
+              if (b && !b.disabled) {
+                b.click();
+                const text = String(panel.innerText || '').split('Wiki ›');
+                if (text.length > 1) {
+                  const lines = text.at(-1).split('\n').map(tidy).filter(Boolean);
+                  const at = lines.slice(0, 6).findIndex((line) => key(line).endsWith(key(title)));
+                  const end = lines.indexOf('←', at + 1);
+                  if (at >= 0) article = lines.slice(at + 1, end < 0 ? undefined : end).join('\n');
+                }
+              }
+            } catch (_) {
+              /* Retain the last complete page when the panel is rerendered. */
+            }
+            if (
+              article.length < 100 ||
+              article.length > 32000 ||
+              (old && article.length < old.length * 0.35)
+            ) {
+              missing.push(title);
+              if (old) pages[title] = old;
+              continue;
+            }
+            count++;
+            pages[title] = article;
+            if (old && key(old) !== key(article)) changes.push(title);
+          }
+        } finally {
+          if (selected != null)
+            buttons()
+              .find((b) => b.dataset?.i === selected)
+              ?.click();
+        }
+        const fight = pages[titles[0]] || '',
+          gear = pages[titles[1]] || '',
+          forge = pages[titles[2]] || '',
+          enchant = pages[titles[3]] || '',
+          mine = pages[titles[4]] || '';
+        const n = (x) => Number(x.replace(',', '.'));
+        const int = (x) => Number(x.replace(/\./g, ''));
+        const params = { huntPct: {}, formation: {}, materials: [], enchant: [] };
+        function parse(dst, prop, data, pattern, max = 100) {
+          const match = data.match(pattern);
+          if (!match) return;
+          const value = n(match[1]);
+          if (Number.isFinite(value) && value >= 0 && value <= max) dst[prop] = value;
+        }
+        const pos = params.formation;
+        parse(pos, 'solo', fight, /sozinho bate sempre com ([\d,]+)%/i);
+        parse(pos, 'leak', fight, /([\d,]+)% dos golpes passam/i);
+        parse(
+          pos,
+          'frontRanged',
+          fight,
+          /na linha da frente, arco e Grimório batem com ([\d,]+)%/i,
+          200,
+        );
+        parse(pos, 'frontOther', fight, /as outras armas (?:batem )?com ([\d,]+)%/i, 200);
+        parse(pos, 'backReach', fight, /atrás, arco, grimório e lança batem com ([\d,]+)%/i, 200);
+        parse(pos, 'backMelee', fight, /espada, machado e maça batem com ([\d,]+)%/i, 200);
+        const bonuses = fight.match(/Na caçada, a espada bate [^;]{1,300}/i)?.[0] || '';
+        for (const k of ['Espada', 'Machado', 'Maça', 'Grimório', 'Lança', 'Arco'])
+          parse(params.huntPct, k, bonuses, new RegExp(k + ' (?:bate )?\\+([\\d,]+)%', 'i'), 300);
+        parse(params, 'maceResistPct', fight, /maça recebe ([\d,]+)% menos dano/i);
+        parse(params, 'axeCritPoints', fight, /machado soma ([\d,]+) pontos na chance de crítico/i);
+        parse(params, 'forgeBreakPct', forge, /([\d,]+)% das forjas quebram/i);
+        parse(params, 'refineBase', forge, /(\d+) × \(3N² − 3N \+ 1\)/, 1e8);
+        parse(params, 'weaponPointPct', gear, /na arma, cerca de ([\d,]+)% do dano/i);
+        parse(params, 'armorPointPct', gear, /na armadura, cerca de ([\d,]+)% do tempo/i);
+        parse(params, 'pickPointPct', gear, /na picareta, cerca de ([\d,]+)% do rendimento/i);
+        for (const row of mine.split('\n')) {
+          const m = row.match(/^([\p{L} ]+)\s+(\d+) s\s+([\d.]+)$/u);
+          if (m) params.materials.push({ name: m[1].trim(), seconds: int(m[2]), npc: int(m[3]) });
+        }
+        const levels = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+        for (const row of enchant.split('\n')) {
+          const m = row.match(/^([IVX]+)\s+([\d,]+)%\s+([\d,]+)%\s+\+([\d,]+)%\s+(?:([\d,]+)%|—)$/);
+          if (!m) continue;
+          const level = levels.indexOf(m[1]),
+            values = m.slice(2).map((x) => n(x || '0'));
+          if (level > 0 && values.every((x) => x >= 0 && x <= 100)) {
+            const [chance, major, bonus, breakPct] = values;
+            params.enchant.push({ level, chance, major, bonus, breakPct });
+          }
+        }
+        if (params.enchant.length !== 10 || params.enchant.some((v, i) => v.level !== i + 1))
+          params.enchant = [];
+        return {
+          at: now,
+          ok: count === titles.length,
+          changed: changes.length > 0,
+          changes,
+          missing,
+          pages,
+          params,
+        };
+      }
+
+      function evolutionPlan(state = {}, position, meta = {}) {
+        const params = meta?.params ?? {};
+        const fmt = (v) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+        const positive = (v) => Number.isFinite(v) && v > 0;
+        const mats =
+          'Madeira Pedra Cobre Ferro Ouro Diamante Esmeralda Obsidiana Ametista Rubi Abissal Celestial Primordial'.split(
+            ' ',
+          );
+        const levels = [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000];
+        const tier = (n) => levels.reduce((last, lv, i) => (n >= lv ? i : last), -1);
+        const rank = (t) => mats.indexOf(t?.material === 'Couro' ? 'Madeira' : t?.material);
+        const slots = ['Arma', 'Capacete', 'Peitoral', 'Calças', 'Botas', 'Amuleto'];
+        const equipped = (state.items || []).filter(
+          (t) => t?.equipped === true && t.name && positive(t.power) && rank(t) >= 0,
+        );
+        const worn = equipped.filter((t) => slots.includes(t.slot));
+        const waiting = 'Aguardando leitura do equipamento e nível.';
+        if (!worn.length || !Number.isSafeInteger(state.hero) || state.hero < 1)
+          return { next: waiting, refine: waiting, enchant: waiting, forge: waiting, hold: false };
+        const hero = state.hero,
+          current = tier(hero),
+          target = levels[current + 1];
+        const pick = equipped.find((t) => t.slot === 'Picareta');
+        const front = position === 'Frente',
+          danger = positive(state.deathsPerHour ?? state.deaths);
+        const armor = (t) => ['Capacete', 'Peitoral', 'Calças', 'Botas'].includes(t.slot);
+        const priority = (t) => Number(front || danger ? armor(t) : t.slot === 'Arma');
+        const ordered = worn
+          .slice()
+          .sort((a, b) => rank(a) - rank(b) || priority(b) - priority(a) || a.power - b.power);
+        const lacking = ordered.find((t) => rank(t) < current);
+        const total = (n) => Math.round((50 / 3) * (n ** 3 - 6 * n * n + 17 * n - 12));
+        const timing =
+          target &&
+          target <= 1000 &&
+          positive(state.xp) &&
+          positive(state.left) &&
+          state.left <= total(hero + 1) - total(hero);
+        const minutes = timing
+          ? Math.ceil(((total(target) - total(hero + 1) + state.left) * 60) / state.xp)
+          : null;
+        const hold = Boolean(
+          target &&
+          !danger &&
+          (target - hero === 1 || (minutes !== null && minutes <= 30)) &&
+          ordered.every((t) => current - rank(t) < 2),
+        );
+        const eta =
+          minutes === null
+            ? ''
+            : ' · ~' +
+              (minutes < 60 ? fmt(minutes) + ' min' : fmt(minutes / 60) + ' h') +
+              ' no ritmo atual';
+        const next = target
+          ? mats[current + 1] + ' no nível ' + fmt(target) + eta
+          : 'Último material conhecido · ' + mats[current];
+        const mineTier = tier(state.mine);
+        const mine =
+          pick && mineTier >= 2 && rank(pick) < mineTier
+            ? ' Priorize a picareta de ' + mats[mineTier] + '.'
+            : '';
+        const fee = (i) =>
+          [null, 1510, 3300, 7970][i] ??
+          Math.round(150 * (levels[i] + 4) ** 1.05 * (i === 12 ? 0.6 : i === 11 ? 0.85 : 1));
+        const risk = positive(params.forgeBreakPct)
+          ? ' Risco inicial de quebra da receita de ' + fmt(params.forgeBreakPct) + '%.'
+          : '';
+        let forge = hold
+          ? 'Poupar para ' +
+            mats[current + 1] +
+            ' · ~' +
+            fmt(fee(current + 1)) +
+            ' ouro por tentativa.'
+          : lacking
+            ? 'Comparar ' +
+              lacking.name +
+              ' com ' +
+              mats[current] +
+              ' · ~' +
+              fmt(fee(current)) +
+              ' ouro por tentativa sem fluxo.'
+            : 'Sem salto de material para o herói. Priorizar os drops.';
+        forge += mine + (lacking && !hold ? risk : '');
+        const stock = state.supplies || {};
+        const base = positive(params.refineBase) ? params.refineBase : 500;
+        const cost = (t) => {
+          const n =
+            Number.isSafeInteger(t.refineLevel) && t.refineLevel >= 0 ? t.refineLevel + 1 : 1;
+          const material =
+            rank(t) > 1
+              ? 'Lingote de ' + t.material
+              : t.material === 'Madeira'
+                ? 'Tábua'
+                : t.material;
+          return {
+            n,
+            amount: base * (3 * n * n - 3 * n + 1),
+            material,
+            have: stock[material] ?? state.oficina?.stock?.[t.material]?.bars,
+          };
+        };
+        const stable = ordered.filter(
+          (t) => rank(t) === current && rank(t) >= 2 && !t.refined && !t.enchanted,
+        );
+        const candidate = stable.find((t) => cost(t).have >= cost(t).amount) || stable[0];
+        let refine = 'Poupar materiais até equipar uma peça estável de metal.';
+        if (candidate && !hold) {
+          const a =
+            candidate.slot === 'Arma'
+              ? 'Ataque'
+              : candidate.slot === 'Amuleto'
+                ? front || danger
+                  ? 'Resistência'
+                  : 'Crítico'
+                : danger
+                  ? 'Vida'
+                  : 'Defesa';
+          const { n, amount, material, have } = cost(candidate);
+          refine =
+            candidate.name +
+            ' · ' +
+            a +
+            ' +' +
+            n +
+            ' · ' +
+            fmt(amount) +
+            ' × ' +
+            material +
+            (Number.isFinite(have) ? ' (estoque ' + fmt(have) + ')' : '') +
+            '. Confirmar custo na ficha.';
+        }
+        const weapon = worn.find((t) => t.slot === 'Arma');
+        const kind = weapon?.name.split(' de ')[0];
+        const effects = {
+          Espada: danger ? 'Sede de Sangue' : 'Corte Duplo',
+          Machado: 'Golpe Giratório',
+          'Maça': danger ? 'Abalo' : 'Peso Pesado',
+          'Lança': 'Investida',
+          Arco: 'Chuva de Setas',
+        };
+        const effect =
+          danger && worn.some(armor)
+            ? 'Proteção na armadura'
+            : kind === 'Grimório'
+              ? 'Grimório · preservar a escolha de ramo'
+              : effects[kind]
+                ? effects[kind] + ' na arma'
+                : pick
+                  ? 'Fortuna na picareta'
+                  : 'Reavaliar após a troca de arma';
+        const first = params.enchant?.find?.((row) => row.level === 1);
+        let odds = '';
+        if (
+          first &&
+          positive(first.chance) &&
+          first.chance <= 100 &&
+          first.breakPct === 0 &&
+          Number.isFinite(first.bonus) &&
+          first.bonus >= 0
+        ) {
+          let expected = 0,
+            survival = 1;
+          for (let i = 0; i < 100 && survival > 1e-9; i++) {
+            expected += survival;
+            survival *= 1 - Math.min(1, (first.chance + i * first.bonus) / 100);
+          }
+          if (survival < 1e-9)
+            odds = ' · nível I ≈ ' + fmt(expected) + ' pedras em média sem catalisador';
+        }
+        const stones = stock['Pedra de Encantamento'];
+        const save =
+          hold ||
+          !Number.isFinite(stones) ||
+          stones < 1 ||
+          (!danger && rank(weapon) < Math.max(2, current));
+        const enchant = (save ? 'Guardar pedras. ' : 'Avaliar ') + effect + odds + '.';
+        return { next, refine, enchant, forge, hold };
+      }
+
+      const ai = (state.intelligence ??= {
+        memory: [],
+        blocked: {},
+        inventory: [],
+        revision: 0,
+        events: [],
+      });
+      const metaKey = key + ':wiki';
+      let meta = JSON.parse(GM_getValue(metaKey, '') || 'null'),
+        solo = false,
+        build = null,
+        plan = null,
+        wikiNext = 0;
+      const recent = () => Date.now();
+      function recordDecision(message) {
+        logAlert('Decisão', message);
+        ai.events.unshift(new Date().toLocaleString('pt-BR') + ' · ' + message);
+        ai.events.length = Math.min(ai.events.length, 32);
+        mods.save();
+      }
+      function refreshMeta() {
+        const now = recent();
+        if (now < wikiNext || !clearGame() || document.querySelector('#loot')?.children.length)
+          return;
+        const tab = document.querySelector('.tab[data-k=wiki]'),
+          panel = document.querySelector('#panel');
+        if (!tab?.offsetWidth || !panel) return;
+        wikiNext = now + 300000;
+        tab.click();
+        try {
+          if (!panel.querySelector('[data-a=wkgo]') || panel.querySelector('#wkQ')?.value) return;
+          const result = readWikiMeta(panel, meta, now);
+          if (!result.ok) {
+            ai.missing = result.missing;
+            return;
+          }
+          if (result.changed) {
+            ai.revision++;
+            ai.blocked = {};
+            ai.trial = null;
+            ai.anchor = null;
+            policy.skip = null;
+            verifiedAt.clear();
+            ai.lastChange = result.changes.join(', ');
+            recordDecision('Wiki alterada · ' + ai.lastChange);
+          }
+          ai.missing = [];
+          meta = result;
+          GM_setValue(metaKey, JSON.stringify(meta));
+          wikiNext = now + 3600000;
+        } finally {
+          if (panel.querySelector('[data-a=wkgo]'))
+            document.querySelector('.side [data-a=pclose]')?.click();
+        }
+      }
+      function formationRates() {
+        const rates = { Frente: {}, 'Atrás': {} };
+        for (const side of Object.keys(rates))
+          for (const type of ['Arco', 'Grimório', 'Maça', 'Espada', 'Lança', 'Machado'])
+            rates[side][type] = weaponRate({ name: type }, side);
+        return rates;
+      }
+      function sampleHunt(list) {
+        const now = recent(),
+          sess = document.querySelector('#cSess')?.textContent || '';
+        const m = sess.match(/Sessão\s*(?:(\d+)\s*h\s*)?(?:(\d+)\s*min\s*)?(?:(\d+)\s*s)?/);
+        const sec = Number(m?.[1] || 0) * 3600 + Number(m?.[2] || 0) * 60 + Number(m?.[3] || 0);
+        const signature = list
+          .filter((t) => t.equipped)
+          .map((t) => t.id + '@' + t.power)
+          .sort()
+          .join('/');
+        const area = [latest.zone, latest.hero, position, solo, ai.revision].join('|');
+        const valid =
+          sec > 0 &&
+          latest.zone &&
+          latest.hero &&
+          [latest.kills, latest.xp, latest.gold, latest.deaths].every(Number.isFinite);
+        const a = ai.anchor;
+        if (!valid) {
+          ai.anchor = null;
+          return;
+        }
+        const point = {
+          at: now,
+          sec,
+          area,
+          signature,
+          xp: (latest.xp * sec) / 3600,
+          kills: (latest.kills * sec) / 3600,
+          gold: (latest.gold * sec) / 3600,
+          deaths: latest.deaths,
+        };
+        if (
+          !a ||
+          a.area !== area ||
+          a.signature !== signature ||
+          a.sec > sec ||
+          Math.abs((now - a.at) / 1000 - (sec - a.sec)) > 15
+        ) {
+          ai.anchor = point;
+          return;
+        }
+        const dt = sec - a.sec;
+        if (dt < 150) return;
+        ai.anchor = point;
+        const rates = { area, signature, at: now, seconds: dt };
+        for (const k of ['xp', 'kills', 'gold', 'deaths']) {
+          if (point[k] < a[k]) return;
+          rates[k] = Math.round(((point[k] - a[k]) * 3600) / dt);
+        }
+        ai.memory.unshift(rates);
+        ai.memory.length = Math.min(24, ai.memory.length);
+      }
+      function buildCycle(list) {
+        const now = recent();
+        for (const [id, until] of Object.entries(ai.blocked))
+          if (until <= now) delete ai.blocked[id];
+        for (const t of list) {
+          if (!t.id || !t.power) continue;
+          let r = ai.inventory.find((x) => x.id === t.id);
+          if (!r) {
+            r = { id: t.id };
+            ai.inventory.unshift(r);
+          }
+          Object.assign(r, {
+            name: t.name,
+            slot: t.slot,
+            grade: t.grade,
+            power: t.power,
+            seen: now,
+            quality: t.quality,
+            roll: t.roll,
+            forge: t.forge,
+            material: t.material,
+            metric: t.comparison?.metric,
+            delta: t.comparison?.delta,
+          });
+        }
+        ai.inventory.sort((a, b) => b.seen - a.seen);
+        ai.inventory.length = Math.min(400, ai.inventory.length);
+        sampleHunt(list);
+        const current = ai.anchor;
+        const sample = ai.memory.find(
+          (r) =>
+            current &&
+            r.area === current.area &&
+            r.signature === current.signature &&
+            now - r.at < 600000,
+        );
+        const danger = sample?.deaths ?? (latest.deaths > 0 ? 2 : 0);
+        const ctx = {
+          rates: formationRates(),
+          killsPerHour: sample?.kills ?? latest.kills,
+          deathsPerHour: danger,
+          blockedIds: Object.keys(ai.blocked),
+        };
+        if (policy.skip) ctx.blockedIds.push(policy.skip);
+        build = rankBuild(list, position, ctx);
+        plan = evolutionPlan(
+          { ...state, ...latest, items: list, deathsPerHour: danger },
+          position,
+          meta,
+        );
+        changes = build.choices.map((x) => ({ ...list.find((t) => t.id === x.id), ...x }));
+        if (ai.trial) {
+          const trial = ai.trial,
+            old = list.find((x) => x.id === trial.old && !x.equipped),
+            w = list.find((x) => x.id === trial.id && x.equipped);
+          if (
+            !old ||
+            !w ||
+            !current ||
+            current.area !== trial.before.area ||
+            now - trial.at > 900000
+          ) {
+            ai.trial = null;
+          } else {
+            const samples = ai.memory.filter(
+              (r) =>
+                r.at > trial.at && r.signature === current.signature && r.area === current.area,
+            );
+            if (!trial.signature) trial.signature = current.signature;
+            if (trial.signature !== current.signature) ai.trial = null;
+            else if (samples.length >= 2) {
+              const before = trial.before;
+              const lost = samples
+                .slice(0, 2)
+                .every(
+                  (x) =>
+                    x.kills < before.kills * 0.88 &&
+                    x.xp < before.xp * 0.88 &&
+                    x.deaths >= before.deaths,
+                );
+              if (
+                lost &&
+                !old.manualLock &&
+                old.power > 0 &&
+                old.slot === w.slot &&
+                old.comparison?.reference === w.id
+              ) {
+                ai.blocked[w.id] = now + 3600000;
+                changes = [
+                  {
+                    ...old,
+                    reference: w.id,
+                    rollback: true,
+                    gain: 0,
+                    reason: 'Restaurar conjunto anterior · queda de XP e abates em duas janelas',
+                  },
+                ];
+                build.summary = changes[0].reason;
+              }
+              recordDecision(
+                lost
+                  ? 'Desempenho caiu após trocar ' + w.name
+                  : 'Teste encerrado · manter ' + w.name,
+              );
+              ai.trial = null;
+            } else {
+              changes = [];
+              build.summary = 'Medindo ' + w.name + ' · ' + samples.length + '/2 janelas de caça';
+            }
+          }
+        }
+        ai.baseline = sample || null;
+        if (holdGear()) changes = [];
+      }
+      function holdGear() {
+        return !!(bank.trial || state.workshop.craftPending || ai.upgrading);
+      }
+      function preserve(t) {
+        return (
+          ai.trial?.old === t.id ||
+          ai.blocked[t.id] > recent() ||
+          policy.wait?.reference === t.id ||
+          (t.slot !== 'Amuleto' &&
+            (!t.comparison ||
+              t.comparison.reference !==
+                state.items.find((x) => x.slot === t.slot && x.equipped)?.id))
+        );
+      }
+      function buildHome() {
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML =
+          '<h2 id="role2">Build adaptativa</h2><p id="pick2" class="good"></p><p id="next2"></p><p id="forgeWhy" class="warn"></p><button class="grow">Ver plano de melhorias</button>';
+        root.firstElementChild.after(card);
+        card.querySelector('button').onclick = () => show(7);
+      }
+      function forgeWarning() {
+        const c = state.workshop,
+          w = state.items.find((t) => t.equipped && t.slot === 'Arma');
+        const path =
+          w?.id && w.id === c.path?.id && Date.now() - c.path.at < 600000
+            ? w.name +
+              ' · ' +
+              (c.path.direct
+                ? 'Conferindo opção de evolução: ' + c.path.direct
+                : 'Sem conversão direta visível em Melhorar. A forja cria outra peça.')
+            : '';
+        const why = !c.forge
+          ? 'Desligada. ' + (c.status.forge || '')
+          : c.craftPending
+            ? 'Aguardando resultado de ' + c.craftPending.name
+            : ai.trial
+              ? 'Avaliando a troca de equipamento.'
+              : policy.pending
+                ? 'Reposição de poções em andamento.'
+                : policy.wait
+                  ? 'Confirmando equipamento.'
+                  : ai.upgrading
+                    ? 'Confirmando melhoria.'
+                    : state.mapAdvance?.pending
+                      ? 'Aguardando troca de área.'
+                      : c.status.forge || 'Aguardando análise da mochila.';
+        return [
+          'Forja · ' + why,
+          c.weaponLevel && w && c.weaponLevel.startsWith(w.name) ? c.weaponLevel : '',
+          path,
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
+      function renderBrain() {
+        const set = (id, v) => {
+          const el = $('#' + id);
+          if (el && el.textContent !== v) el.textContent = v;
+        };
+        set('role2', (solo ? 'Solo' : position || 'Build') + ' · ' + (build?.role || 'Analisando'));
+        set('pick2', build?.summary || 'Lendo as fichas da mochila…');
+        set('next2', plan?.next || 'Aguardando nível e ritmo de caça.');
+        set('formation2', buildText);
+        set('forge2', (plan?.forge || '') + ' ' + forgeWarning());
+        set('forgeWhy', forgeWarning());
+        set('refine2', state.workshop.status.refine || plan?.refine);
+        set('enchant2', state.workshop.status.ench || plan?.enchant);
+        set(
+          'finance2',
+          'Reserva ' + fmt(finances().reserve) + ' · Livre ' + fmt(finances().available) + ' ouro',
+        );
+        set(
+          'wiki2',
+          meta?.ok
+            ? 'Wiki · ' +
+                Object.keys(meta.pages).length +
+                ' páginas · ' +
+                new Date(meta.at).toLocaleString('pt-BR') +
+                (ai.lastChange ? ' · Última alteração em ' + ai.lastChange : '')
+            : 'Aguardando leitura da Wiki do jogo',
+        );
+        set(
+          'sample2',
+          ai.memory
+            .slice(0, 4)
+            .map(
+              (x) =>
+                new Date(x.at).toLocaleTimeString('pt-BR') +
+                ' · ' +
+                x.area.split('|')[0] +
+                ' · ' +
+                fmt(x.xp) +
+                ' XP/h · ' +
+                fmt(x.kills) +
+                ' abates/h · ' +
+                fmt(x.gold) +
+                ' ouro/h · ' +
+                fmt(x.deaths) +
+                ' mortes/h',
+            )
+            .join('\n') || 'Aguardando 150 s de caça com a mesma build, nível e mapa.',
+        );
+        set('decision2', ai.events.slice(0, 8).join('\n') || 'Aguardando a primeira decisão.');
+      }
+      function brainPage() {
+        root.innerHTML =
+          '<button id="back2">‹ Início</button><section class="card"><h2 id="role2"></h2><p id="formation2"></p><p id="pick2" class="good"></p><p id="finance2"></p></section><section class="card"><h2>Próximo material</h2><p id="next2"></p><p id="forge2"></p><h2>Refino</h2><p id="refine2"></p><h2>Encantamento</h2><p id="enchant2"></p></section><details><summary>Caça e decisões</summary><p style="white-space:pre-line" id="sample2"></p><p style="white-space:pre-line" id="decision2"></p></details><section class="card"><h2>Catálogo local</h2><p id="wiki2" class="muted"></p><label>Pesquisar nas fichas e na Wiki<input id="find2" type="search" placeholder="Arma, material ou efeito"></label><div id="results2"></div></section>';
+        $('#back2').onclick = () => show(0);
+        const search = () => {
+          const box = $('#results2');
+          box.replaceChildren();
+          const clean = (x) =>
+            String(x)
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .toLowerCase();
+          const query = clean($('#find2').value.trim());
+          const add = (title, text) => {
+            const el = document.createElement('details'),
+              h = document.createElement('summary'),
+              p = document.createElement('p');
+            h.textContent = title;
+            p.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere';
+            p.textContent = text;
+            el.append(h, p);
+            box.append(el);
+          };
+          for (const t of ai.inventory.filter((x) => clean(x.name).includes(query)).slice(0, 35))
+            add(
+              t.name + ' · ⚔ ' + fmt(t.power),
+              'Nota ' +
+                (t.grade ?? '—') +
+                ' · ' +
+                (t.forge || '') +
+                ' · Q ' +
+                (t.quality || '—') +
+                ' · IV ' +
+                (t.roll || '—') +
+                '\n' +
+                new Date(t.seen).toLocaleString('pt-BR'),
+            );
+          for (const [title, body] of Object.entries(meta?.pages || {}))
+            if (clean(title + ' ' + body).includes(query)) add(title, body);
+          if (!box.children.length) box.textContent = 'Nenhuma ficha conhecida para esta busca.';
+        };
+        $('#find2').oninput = search;
+        search();
+        renderBrain();
+      }
+
+      function home() {
+        root.innerHTML =
+          '<section class="card accent"><h2 id="status"></h2><div id="live"></div><p id="huntProfit"></p><div id="import"></div>' +
+          '<button class="grow" data-tab="6">Itens coletados e vendidos</button></section><section ' +
+          'class="card"><h2>Automação</h2><div id="quick"></div><button class="grow" data-tab="4">Ajustar ' +
+          'automação</button></section><details><summary>Tempo até o próximo nível</summary><div ' +
+          'class="grid">' +
+          Object.entries({
+            hero: 'Nível atual',
+            left: 'XP até o próximo',
+            goal: 'Nível desejado',
+            xp: 'XP por hora',
+            mine: 'Mineração',
+            kills: 'Abates por hora',
+            gold: 'Ouro por hora',
+            blocks: 'Blocos por hora',
+          })
+            .map(
+              ([k, label]) =>
+                '<label>' +
+                label +
+                '<input type="number" id="' +
+                k +
+                '" value="' +
+                state[k] +
+                '" min="' +
+                (['hero', 'mine', 'goal'].includes(k) ? 1 : 0) +
+                '" max="999999999999"></label>',
+            )
+            .join('') +
+          ('</div><div id="estimate"></div></details><details><summary>Dicas de equipamento e caça</summary>' +
+            '<div id="next"></div><div class="row"><button data-tab="1">Revisar peças</button><button ' +
+            'data-tab="2">Planejar forja</button></div></details>');
+        root.querySelectorAll('input').forEach(
+          (el) =>
+            (el.oninput = () => {
+              if (el.value && el.validity.valid) {
+                state[el.id] = Number(el.value);
+                mods.save();
+              }
+              calc();
+            }),
+        );
+        root
+          .querySelectorAll('[data-tab]')
+          .forEach((b) => (b.onclick = () => show(+b.dataset.tab)));
+        buildHome();
+        const forecast = document.createElement('section');
+        forecast.className = 'card';
+        forecast.innerHTML =
+          '<h2>Simulador local</h2><p class="muted" id="simClock"></p><p style="white-space:pre-line" id="simLine"></p><details><summary>Decisões anteriores</summary><p style="white-space:pre-line" id="simLog"></p><small>Estimativas desta sessão. Consulte as notificações para confirmar o resultado.</small></details>';
+        root.firstElementChild.after(forecast);
+        simpleHome();
+        renderSim();
+        calc();
+        display();
+      }
+      function calc() {
+        const { hero, left, goal, xp, kills, mine } = state;
+        const target =
+          goal > hero &&
+          goal <= 1000 &&
+          xp > 0 &&
+          left <= total(hero + 1) - total(hero) &&
+          ![...root.querySelectorAll('input')].some((e) => !e.value || !e.validity.valid);
+        const diff = total(goal) - total(hero + 1) + left;
+        $('#estimate').innerHTML = target
+          ? '<div class="grid"><div><strong class="metric good">' +
+            duration(diff / xp) +
+            '</strong>até o nível ' +
+            goal +
+            '</div><div><strong class="metric">' +
+            fmt(diff) +
+            '</strong>XP restantes</div></div><p class="muted">Se o ritmo continuar igual.</p>'
+          : '<p class="warn">Aguardando XP e ritmo da caça. Escolha um nível maior que o atual.</p>';
+        const p = state.items.find((t) => t.slot === 'Picareta' && t.equipped);
+        $('#next').innerHTML =
+          (p?.material === 'Madeira' && mine >= 25
+            ? '<p><b class="good">Picareta de Pedra primeiro.</b> Com Mineração 25 ou mais, ela libera Veios ' +
+              'de Ferro. Confira o rendimento de cobre antes de mudar de camada.</p>'
+            : '') +
+          (state.items.some((t) => t.grade >= 3.5)
+            ? '<p>Reserve as peças de nota 3,5 ou maior. Confira o Poder antes de substituir uma peça.</p>'
+            : '') +
+          ('<p>Compare duas áreas por períodos iguais, com os mesmos bônus. Observe XP, mortes, consertos e ' +
+            'poções. O ouro exibido por hora pode não representar o lucro.</p><p class="muted">Com ') +
+          fmt(kills) +
+          ' abates/h, a taxa base de 0,68% sugere ' +
+          (kills * 0.0068).toFixed(2).replace('.', ',') +
+          ' equipamentos/h na caça comum. Estimativa sem bônus.</p>';
+      }
+      let stamp = 0,
+        changes = [],
+        lastMove = 0;
+      for (const e of ['pointerdown', 'keydown', 'wheel'])
+        document.addEventListener(e, () => (lastMove = Date.now()), {
+          passive: true,
+          capture: true,
+          signal,
+        });
+      function display() {
+        if (current !== 0) return;
+        $('#status').textContent = latest
+          ? [account, latest.zone, latest.layer].filter(Boolean).join(' • ')
+          : 'Aguardando a caçada';
+        $('#live').innerHTML = [
+          ['XP por hora', latest?.xp],
+          ['Ouro por hora', latest?.gold],
+          ['Abates por hora', latest?.kills],
+          ['Poções', latest?.pots],
+        ]
+          .map(
+            ([label, n]) =>
+              '<div>' +
+              label +
+              '<strong>' +
+              (Number.isFinite(n) ? fmt(n) : '—') +
+              '</strong></div>',
+          )
+          .join('');
+        renderBrain();
+        showEconomy();
+        $('#quick').innerHTML = [
+          ['Refinar equipamento', state.workshop.refine],
+          ['Encantar equipamento', state.workshop.ench],
+          ['Avançar na mina', state.workshop.mine],
+          ['Fundir minérios', state.workshop.smelt],
+          ['Melhorar picareta', bank.pick],
+          ['Recuo · ' + state.mapAdvance.hpLimit + '% de vida', state.mapAdvance.rescue],
+          ['Bancada do Mestre', state.workshop.master],
+          ['Forja de equipamentos', state.workshop.forge],
+          ['Equipar melhor peça', policy.equip],
+          ['Coletar itens', policy.loot],
+          ['Vender ao NPC', sales.enabled],
+          ['Altar · ' + altarTarget() + ' · ' + (altar.status || ''), altar.enabled],
+          ['Comprar poções · ' + (hudStock() ?? '—') + ' em estoque', policy.buy],
+          [
+            'Mapa · até risco ' + ['baixo', 'médio', 'alto'][state.mapAdvance?.risk ?? 0],
+            state.mapAdvance?.enabled ?? true,
+          ],
+        ]
+          .map(
+            ([label, on]) =>
+              '<div class="quick"><span>' +
+              label +
+              '</span><em class="' +
+              (on ? 'good' : 'muted') +
+              '">' +
+              (on ? 'Ligado' : 'Desligado') +
+              '</em></div>',
+          )
+          .join('');
+        const summary=$('#easySummary');
+        if(summary)summary.textContent='Automações · '+$('#quick').querySelectorAll('em.good').length+' ligadas';
+        $('#import').textContent = stamp
+          ? 'Mochila lida às ' +
+            new Date(stamp).toLocaleTimeString('pt-BR') +
+            ' • ' +
+            state.items.length +
+            ' peças com as equipadas. ' +
+            (changes.length
+              ? changes.map((c) => c.name + ' · ' + c.reason).join('  /  ')
+              : 'Sem troca recomendada.')
+          : 'Aguardando a tela de caça livre para ler a mochila.';
+      }
+      function mark() {
+        const grid = document.querySelector('#panel .moc .mgrid');
+        if (!grid?.offsetWidth) return;
+        const label = changes.map((c) => c.name + ' +' + c.gain).join('   •   ');
+        let line = grid.parentElement.querySelector('.gigi-sug');
+        if (!line) {
+          line = document.createElement('div');
+          line.className = 'gigi-sug';
+          line.style.cssText =
+            'font:bold 16px Segoe UI,Arial,sans-serif;color:#ffe194;padding:6px 2px;line-height:1.35';
+          grid.before(line);
+        }
+        const message = stamp
+          ? 'Gigi ⚔ ' +
+            (label || 'Sem aumento de Poder detectado') +
+            ' · ' +
+            new Date(stamp).toLocaleTimeString('pt-BR')
+          : 'Gigi • Leitura ao voltar à caça';
+        if (line.textContent !== message) line.textContent = message;
+        for (const box of grid.querySelectorAll('.msl[data-id]')) {
+          const c = changes.find((i) => i.id === box.dataset.id);
+          const old = box.querySelector('.gigi-up');
+          if (!c) {
+            old?.remove();
+            continue;
+          }
+          if (old) continue;
+          const tag = document.createElement('b');
+          tag.className = 'gigi-up';
+          tag.textContent = '↑' + c.gain;
+          tag.style.cssText =
+            'position:absolute;top:0;left:0;background:#305218;color:#d5ff9c;font: bold 14px Arial;' +
+            'padding:1px 3px;pointer-events:none;z-index:2';
+          box.append(tag);
+        }
+      }
+      function altarCandidates(items, offers, mats, allowed = allowedAtAltar()) {
+        if (![items, offers, mats].every(Array.isArray) || !mats.length) return [];
+        const slots = ['Arma', 'Picareta', 'Capacete', 'Peitoral', 'Calças', 'Botas', 'Amuleto'];
+        const tier = (t) => mats.indexOf(t.material === 'Couro' ? 'Madeira' : t.material);
+        const usableId = (id) => typeof id === 'string' && id.trim().length > 0;
+        const validPower = (p) => Number.isSafeInteger(p) && p > 0;
+        const uniqueBy = (rows, key) => {
+          const index = new Map();
+          for (const row of rows) {
+            const value = row?.[key];
+            index.set(value, index.has(value) ? null : row);
+          }
+          return index;
+        };
+        const inventory = uniqueBy(items, 'id');
+        const altar = uniqueBy(offers, 'id');
+        const equipped = uniqueBy(
+          items.filter((i) => i?.equipped === true),
+          'slot',
+        );
+        const eligible = [];
+        for (const [id, offer] of altar) {
+          if (!offer || !usableId(id)) continue;
+          const item = inventory.get(id);
+          if (
+            !item ||
+            !allowed.includes(item.material) ||
+            !slots.includes(item.slot) ||
+            item.equipped !== false
+          )
+            continue;
+          if (
+            item.verified !== true ||
+            item.protected !== false ||
+            item.rare !== false ||
+            item.locked ||
+            item.enchanted ||
+            item.refined ||
+            item.rune
+          )
+            continue;
+          if (
+            !Number.isFinite(item.grade) ||
+            item.grade < 3.5 ||
+            item.grade > 10 ||
+            !validPower(item.power) ||
+            tier(item) < 0
+          )
+            continue;
+          if (
+            typeof item.name !== 'string' ||
+            !item.name.endsWith(' de ' + item.material) ||
+            /Brilhante|Rel[ií]quia|Forja\s*(IV|V|4|5)\b|★|\+\d|encantad[oa]|refinad[oa]|com runa|inestimável/i.test(
+              item.name,
+            )
+          )
+            continue;
+          if (
+            offer.name !== item.name ||
+            offer.grade !== item.grade ||
+            offer.power !== item.power ||
+            !Number.isSafeInteger(offer.points) ||
+            offer.points < 10 ||
+            offer.points > 1000
+          )
+            continue;
+          const worn = equipped.get(item.slot);
+          if (
+            !worn ||
+            !usableId(worn.id) ||
+            inventory.get(worn.id) !== worn ||
+            !validPower(worn.power) ||
+            worn.power <= item.power
+          )
+            continue;
+          eligible.push(offer);
+        }
+        return eligible.sort(
+          (a, b) =>
+            tier(inventory.get(a.id)) - tier(inventory.get(b.id)) ||
+            a.grade - b.grade ||
+            a.power - b.power,
+        );
+      }
+
+      const altar = (state.altar ??= {
+        enabled: false,
+        status: 'Aguardando leitura',
+      });
+      let position = '',
+        buildText = '';
+      const weaponName = (t) => t?.name?.split(' de ')[0];
+      function weaponRate(t, line) {
+        const kind = weaponName(t);
+        if (!['Espada', 'Machado', 'Maça', 'Lança', 'Arco', 'Grimório'].includes(kind)) return 0;
+        const ranged = ['Arco', 'Grimório'].includes(kind);
+        const cfg = meta?.params?.formation || {};
+        if (solo) return cfg.solo ?? 100;
+        if (line === 'Frente') return ranged ? (cfg.frontRanged ?? 92) : (cfg.frontOther ?? 100);
+        if (line === 'Atrás')
+          return ranged || kind === 'Lança' ? (cfg.backReach ?? 100) : (cfg.backMelee ?? 70);
+        return 0;
+      }
+      function readPosition() {
+        const q = (s) => document.querySelector(s),
+          open = q('.fgbt[data-a=fopen]');
+        const before = q('#fpan:not([hidden])');
+        const needsOpen = !before && !q('#fpan select[data-ch=fslot]') && open?.offsetWidth;
+        if (needsOpen) open.click();
+        try {
+          const found = [...document.querySelectorAll('#fpan .frow select[data-ch=fslot]')].filter(
+            (s) => s.selectedOptions[0]?.textContent.trim() === account,
+          );
+          solo =
+            found.length === 1 &&
+            [...document.querySelectorAll('#fpan select[data-ch=fslot]')].filter(
+              (x) =>
+                x.selectedOptions[0] &&
+                !x.closest('.vz') &&
+                !x.value.endsWith(':-1') &&
+                !x.selectedOptions[0].textContent.includes('vazio'),
+            ).length === 1;
+          if (found.length !== 1) return '';
+          return found[0].closest('.frow').querySelector('.frl b')?.textContent.trim() || '';
+        } finally {
+          if (needsOpen) {
+            const start = Date.now();
+            const finish = () => {
+              if (!player() || lastMove > start) return;
+              const close = q('#fpan:not([hidden]) [data-a=fopen]');
+              if (close) {
+                position = readPosition();
+                close.click();
+                stamp = Date.now() - 26500;
+              } else if (Date.now() - start < 3000) setTimeout(finish, 80);
+            };
+            finish();
+          }
+        }
+      }
+      function comparePower(t, worn) {
+        const c = t.comparison;
+        if (t.slot !== 'Arma') {
+          if (c?.reference === worn.id && c.delta < 0) return 0;
+          return t.power - worn.power;
+        }
+        if (!position && weaponName(t) === weaponName(worn)) return t.power - worn.power;
+        if (c?.metric === 'Dano por segundo' && c.reference === worn.id && position) {
+          return (
+            Math.round(
+              c.estimate * weaponRate(t, position) -
+                (c.estimate - c.delta) * weaponRate(worn, position),
+            ) / 100
+          );
+        }
+        if (weaponName(t) === weaponName(worn)) return t.power - worn.power;
+        const a = weaponRate(t, position),
+          b = weaponRate(worn, position);
+        return a && b ? Math.round(t.power * a - worn.power * b) / 100 : 0;
+      }
+      function altarInfo() {
+        if ($('#altarText'))
+          $('#altarText').textContent =
+            'Material do herói · ' + altarTarget() + ' · ' + (altar.status || '');
+        if ($('#formationInfo'))
+          $('#formationInfo').textContent = buildText || 'Aguardando leitura da formação';
+      }
+      function altarUI() {
+        const section = document.createElement('section');
+        section.className = 'card';
+        section.innerHTML =
+          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Sacrificar sobras e resgatar aos 1.000 pontos</label><p id="altarText" class="good"></p><p class="muted">Só peças mais fracas de nota 3,5+ do material exato do nível do herói. Confere a faixa na tela do Altar antes de sacrificar. Preserva peças especiais, de coleção e armas de outro tipo. Não usa ossos.</p>';
+        $('#potForm').closest('section').before(section);
+        $('#autoAltar').checked = altar.enabled;
+        $('#autoAltar').onchange = (e) => {
+          altar.enabled = e.target.checked;
+          mods.save();
+        };
+        altarInfo();
+      }
+      const altarMats =
+        'Madeira Pedra Cobre Ferro Ouro Diamante Esmeralda Obsidiana Ametista Rubi Abissal Celestial Primordial'.split(
+          ' ',
+        );
+      const altarLevels = [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000];
+      function altarTier() {
+        const raw = document.querySelector('.prof .lvn')?.textContent.trim() || '';
+        if (!/^(?:[1-9]\d*|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(raw)) return -1;
+        const lv = Number(raw.replaceAll('.', ''));
+        return Number.isSafeInteger(lv)
+          ? altarLevels.reduce((last, v, i) => (lv >= v ? i : last), -1)
+          : -1;
+      }
+      function altarTarget() {
+        const tier = altarTier();
+        return tier < 0 ? 'Aguardando nível' : tier === 0 ? 'Madeira / Couro' : altarMats[tier];
+      }
+      function allowedAtAltar() {
+        const p = document.querySelector('#panel');
+        if (!player() || !p?.querySelector('[data-g=moc][data-k=altar][aria-pressed=true]'))
+          return [];
+        const tier = altarTier();
+        if (tier < 0) return [];
+        const floor=Math.max(0,tier-2),line=p.innerText.match(/Seu nível aceita peças de ([^\n.]+) pra cima\./i);
+        if(line&&line[1]===altarMats[floor])return tier===0?['Madeira','Couro']:[altarMats[tier]];
+        if(floor===0&&/Seu nível aceita peças de (Madeira|Madeira \/ Couro) pra cima\./i.test(p.innerText))return tier===0?['Madeira','Couro']:[altarMats[tier]];
+        const labels = [...p.innerText.matchAll(/Seu nível só aceita peças de ([^\n.]+)\./gi)];
+        if (labels.length !== 1) return [];
+        const text = labels[0][1].trim();
+        const allowed = tier === 0 ? ['Madeira', 'Couro'] : [altarMats[tier]];
+        const listed = text.split(/\s*(?:\/| e | ou )\s*/);
+        return listed.length && listed.every((v) => allowed.includes(v)) ? listed : [];
+      }
+
+      function altarTick(inv) {
+        if (
+          !altar.enabled ||
+          !clearGame() ||
+          Date.now() - stamp > 3000 ||
+          inv.items.filter((t) => !t.equipped).length !== inv.count
+        )
+          return false;
+        const q = (s) => document.querySelector(s),
+          p = q('#panel'),
+          tab = q('.tab[data-k=mochila]');
+        if (!p || !tab?.offsetWidth) return false;
+        const sub = (k) => p.querySelector('[data-g=moc][data-k="' + k + '"]'),
+          go = (k) => {
+            if (sub(k)?.getAttribute('aria-pressed') !== 'true') sub(k)?.click();
+            return sub(k)?.getAttribute('aria-pressed') === 'true';
+          };
+        const btn = (a) => p.querySelector('button[data-a="' + a + '"]');
+        const points = () =>
+          Number(p.querySelector('.altbar + p b')?.innerText.trim().replace(/\./g, ''));
+        const readOffers = () =>
+          [...p.querySelectorAll('button[data-a=altpick]')].map((el) => ({
+            id: el.dataset.id,
+            name: el.querySelector('b')?.innerText.trim(),
+            grade: Number(el.innerText.match(/\bN\s*(\d+,\d+)/)?.[1].replace(',', '.')),
+            power: Number(
+              el
+                .querySelector('.pwc')
+                ?.innerText.match(/⚔\s*([\d.]+)/)?.[1]
+                .replace(/\./g, ''),
+            ),
+            points: Number(
+              el
+                .querySelector('.pts')
+                ?.innerText.match(/^\+([\d.]+)$/)?.[1]
+                .replace(/\./g, ''),
+            ),
+            el,
+          }));
+        let orig, selection;
+        const idle = () =>
+          btn('altsac')?.innerText.trim() === 'Sacrificar 0' && btn('altsac').disabled;
+        const update = (msg) => {
+          altar.status = msg;
+          altarInfo();
+          mods.save();
+        };
+        tab.click();
+        try {
+          orig = p.querySelector('[data-g=moc][aria-pressed=true]')?.dataset.k;
+          if (!orig || !go('altar')) return false;
+          const n = points();
+          if (!Number.isInteger(n) || n < 0 || n > 1000) return false;
+          const pending = altar.pending;
+          if (pending) {
+            const ok = pending.redeem
+              ? n === 0
+              : n === Math.min(1000, pending.before + pending.points) &&
+                !inv.items.some((t) => t.id === pending.id);
+            if (!ok && Date.now() - pending.time < 45000) return false;
+            altar.pending = null;
+            if (!ok) {
+              altar.enabled = false;
+              update('Altar pausado · resultado não confirmado');
+              notice(altar.status);
+              return false;
+            }
+            notice(
+              pending.redeem
+                ? 'Altar · resgate confirmado'
+                : 'Altar · ' + pending.name + ' +' + pending.points + ' pontos',
+            );
+          }
+          update(fmt(n) + '/1.000 pontos');
+          if (!idle() || !player()) return false;
+          const submit = (button, job) => {
+            if (
+              !button?.offsetWidth ||
+              button.disabled ||
+              !player() ||
+              !altar.enabled ||
+              (!job.redeem && !allowedAtAltar().includes(job.material)) ||
+              points() !== n ||
+              q('#modal')?.offsetWidth
+            )
+              return false;
+            const gain = job.redeem ? 0 : Math.min(1000 - n, job.points);
+            if (
+              !simGate({
+                action: 'Altar',
+                item: job.name,
+                benefit: job.redeem
+                  ? '1.000 pontos → bônus de XP'
+                  : fmt(n) +
+                    ' → ' +
+                    fmt(n + gain) +
+                    ' pontos · ' +
+                    fmt(job.points - gain) +
+                    ' excedentes',
+                reason:
+                  !job.redeem && (!Number.isSafeInteger(gain) || gain <= 0)
+                    ? 'Sem pontos confirmados.'
+                    : '',
+              })
+            )
+              return false;
+            altar.pending = { ...job, before: n, time: Date.now() };
+            update('Aguardando confirmação · ' + job.name);
+            stamp = Date.now() - 23500;
+            button.click();
+            confirmAltar(job);
+            return true;
+          };
+          if (n === 1000) {
+            const b = btn('altred');
+            return (
+              b?.innerText.trim() === 'Resgatar' && submit(b, { name: 'Resgate', redeem: true })
+            );
+          }
+          const allowed = allowedAtAltar();
+          if (!allowed.length) {
+            update(fmt(n) + '/1.000 pontos · aguardando confirmação do material no Altar');
+            return false;
+          }
+          const offers = altarCandidates(inv.items, readOffers(), altarMats, allowed);
+          for (const offer of offers) {
+            const t = inv.items.find((i) => i.id === offer.id),
+              w = inv.items.find((i) => i.equipped && i.slot === t.slot);
+            if (
+              !w ||
+              preserve(t) ||
+              t.comparison?.delta > 0 ||
+              state.items.find((i) => i.id === t.id)?.manualLock ||
+              (t.slot === 'Arma' && weaponName(t) !== weaponName(w))
+            )
+              continue;
+            if (!go('eq')) return false;
+            const valid = withFicha(
+              w,
+              (box) =>
+                wornByPlayer(box) &&
+                box.querySelector('[data-a=lock]')?.dataset.id === w.id &&
+                Number(
+                  box
+                    .querySelector('.pwc')
+                    ?.textContent.match(/⚔\s*([\d.]+)/)?.[1]
+                    .replace(/\./g, ''),
+                ) === w.power,
+            );
+            if (!valid) continue;
+            const safe = withFicha(t, (box) => {
+              const info = detailsFor(t, box);
+              const delta = box.innerText.match(/Tempo até cair[^\n]*\t([+−-]?[\d.,]+)/)?.[1];
+              return (
+                info.verified &&
+                !info.protected &&
+                !/Qualidade\s+[\d.,]+\s*·\s*(Rara|Épica|Lendária)/i.test(box.innerText) &&
+                !delta?.startsWith('+') &&
+                !/runa equipada|encantad[oa]|refinad[oa]/i.test(box.innerText)
+              );
+            });
+            if (!safe || !go('altar') || !idle() || points() !== n) continue;
+            const candidate = altarCandidates(inv.items, readOffers(), altarMats).find(
+              (o) => o.id === t.id && o.points === offer.points,
+            );
+            if (!candidate?.el.offsetWidth || candidate.el.disabled || !player()) continue;
+            selection = t.id;
+            candidate.el.click();
+            const b = btn('altsac'),
+              preview = p.querySelector('.altbar + p')?.innerText;
+            if (
+              b?.innerText.trim() !== 'Sacrificar 1' ||
+              !preview?.endsWith('selecionados: +' + fmt(offer.points))
+            )
+              return false;
+            const done = submit(b, {
+              name: t.name,
+              id: t.id,
+              points: offer.points,
+              material: t.material,
+            });
+            if (done) selection = null;
+            return done;
+          }
+          return false;
+        } finally {
+          if (!q('#modal')?.offsetWidth) {
+            if (selection && btn('altsac')?.innerText === 'Sacrificar 1')
+              readOffers()
+                .find((o) => o.id === selection)
+                ?.el.click();
+            if (orig) go(orig);
+            q('.side [data-a=pclose]')?.click();
+          }
+        }
+      }
+      function confirmAltar(job) {
+        const box = document.querySelector('#mbody');
+        if (!document.querySelector('#modal')?.offsetWidth || !box || !player()) return;
+        const yes = box.querySelector('button[data-a=myes]');
+        const text = box.innerText.trim();
+        if (!job.redeem && !allowedAtAltar().includes(job.material)) {
+          const cancel = box.querySelector('button[data-a=mclose]');
+          if (
+            cancel?.innerText.trim() === 'Cancelar' &&
+            box.querySelector('button[data-a=myes]')?.innerText === 'Sacrificar'
+          )
+            cancel.click();
+          altar.pending = null;
+          notice('Altar · material mudou. Sacrifício cancelado.');
+          return;
+        }
+        const safe = job.redeem
+          ? /resgatar/i.test(text) &&
+            /XP/i.test(text) &&
+            /14 dias|336 h/.test(text) &&
+            !/(diamante|ouro|sacrificar)/i.test(text) &&
+            /^Resgatar/.test(yes?.innerText || '')
+          : text === 'Sacrificar 1 itens? Eles somem para sempre.\nCancelar\nSacrificar' &&
+            yes?.innerText === 'Sacrificar';
+        if (safe && yes?.offsetWidth && !yes.disabled) yes.click();
+        else {
+          altar.enabled = false;
+          altar.status = 'Altar pausado · confirmação diferente';
+          notice(altar.status);
+        }
+      }
+      function readComparison(t, box, items) {
+        const w = items.find((i) => i.equipped && i.slot === t.slot);
+        if (!w || t.equipped) return;
+        const text = box.innerText;
+        if (!text.includes('No lugar de\n' + w.name + '\n→\n' + t.name)) return;
+        const line = text
+          .split('\n')
+          .find((s) => /^(Tempo até cair|Dano por segundo|Rendimento da mina)\t/.test(s));
+        if (!line) return;
+        const parse = (x) =>
+          Number(x?.replace(/ s$/, '').replace(/\./g, '').replace(',', '.').replace('−', '-'));
+        const [metric, value, diff] = line.split('\t');
+        const estimate = parse(value),
+          delta = diff === '—' ? 0 : parse(diff);
+        if (
+          !Number.isFinite(estimate) ||
+          !Number.isFinite(delta) ||
+          estimate <= 0 ||
+          estimate <= delta
+        )
+          return;
+        t.comparison = {
+          metric,
+          estimate,
+          delta,
+          reference: w.id,
+          includesPosition: text.includes('a fila da formação'),
+        };
+      }
+
+      function sync(inv) {
+        if (latest.hero) state.hero = latest.hero;
+        if (latest.mine) state.mine = latest.mine;
+        position = readPosition();
+        const weapon = inv.items.find((t) => t.slot === 'Arma' && t.equipped);
+        buildText =
+          position && weapon
+            ? (solo ? 'Solo' : position) +
+              ' · ' +
+              weapon.name +
+              ' · ' +
+              weaponRate(weapon, position) +
+              '% da força. ' +
+              (position === 'Frente'
+                ? 'Prioridade defensiva na linha de frente.'
+                : 'Lança, arco e grimório rendem 100% atrás.')
+            : 'Formação não identificada. Troca entre tipos de arma pausada.';
+        altarInfo();
+        reconcileDrops(inv.items);
+        const prev = state.items;
+        const list = inv.items.map((t) => {
+          const old = prev.find((i) => i.id === t.id);
+          return {
+            ...t,
+            manualLock: old?.manualLock === true,
+            locked: t.locked || old?.manualLock === true || t.grade >= 3.5,
+          };
+        });
+        catalog.update(list);
+        const changed = JSON.stringify(list) !== JSON.stringify(prev);
+        state.items = list;
+        stamp = Date.now();
+        saleSummary();
+        const m = inv.materials,
+          o = (state.oficina ??= {});
+        if (Object.keys(m).length) {
+          o.coal = m['Carvão'] || 0;
+          o.planks = m['Tábua'] || 0;
+          o.stock ??= {};
+          for (const name of 'Cobre Ferro Ouro Diamante Esmeralda Obsidiana Ametista Rubi Abissal Celestial Primordial'.split(
+            ' ',
+          )) {
+            const row = (o.stock[name] ??= { amount: 2 });
+            row.bars = m['Lingote de ' + name] || 0;
+            row.ore = m['Minério de ' + name] || 0;
+          }
+        }
+        o.held = [
+          0,
+          ...['de Bronze', 'de Prata', 'de Ouro', 'Estelar'].map(
+            (n) => inv.consumables['Fluxo ' + n] || 0,
+          ),
+        ];
+        state.supplies = { ...m, ...inv.consumables };
+        ai.wornSince = Object.fromEntries(
+          list.filter((t) => t.equipped).map((t) => [t.id, ai.wornSince?.[t.id] || Date.now()]),
+        );
+        buildCycle(list);
+        const hint = changes[0];
+        toggle.dataset.caption = hint
+          ? '⚔ ' +
+            hint.name +
+            ' +' +
+            (hint.percent || 0) +
+            '%' +
+            (changes.length > 1 ? ' · mais ' + (changes.length - 1) : '')
+          : 'Gigi • ' + inv.count + ' na mochila';
+        if (sheet.hidden) toggle.textContent = toggle.dataset.caption;
+        if (changed && current === 1 && !root.querySelector('#ci-item-form')) show(1);
+        mods.save();
+      }
+      const prices = {
+        'Poção Pequena': 40,
+        'Poção Média': 250,
+        'Poção Grande': 500,
+        'Poção Suprema': 1200,
+        'Poção de Ressuscitar': 4000,
+        'Poção de Ressuscitar Encantada': 6000,
+      };
+      function createCatalog({ state, save }) {
+        const slots = ['Arma', 'Picareta', 'Capacete', 'Peitoral', 'Calças', 'Botas', 'Amuleto'];
+        const db = (state.itemCatalog ??= {});
+        const gold = (n) => n.toLocaleString('pt-BR');
+        const note = (n) =>
+          n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const price = (n) => Number.isSafeInteger(n) && n > 0;
+        const validGrade = (n) => Number.isFinite(n) && n >= 0 && n <= 10;
+        const validId = (t) => typeof t?.id === 'string' && t.id.trim().length > 0;
+        const key = (t) => JSON.stringify([t.id, t.slot, t.name, t.grade, t.power]);
+        const complete = (t) =>
+          validId(t) &&
+          slots.includes(t.slot) &&
+          typeof t.name === 'string' &&
+          t.name.trim() &&
+          validGrade(t.grade) &&
+          price(t.power);
+        const get = (t) => (complete(t) ? db[key(t)] : null);
+        const limit = () =>
+          Number.isFinite(state.sales?.threshold)
+            ? Math.min(3.5, Math.max(0, state.sales.threshold))
+            : 0;
+        const verified = (r) =>
+          r?.verified === true && typeof r.protected === 'boolean' && price(r.npc);
+        function hydrate(t) {
+          const r = get(t);
+          t.verified = verified(r);
+          t.protected = r?.protected === true;
+          t.npc = t.verified ? r.npc : null;
+        }
+        function trim(active) {
+          const ids = Object.keys(db);
+          if (ids.length <= 400) return false;
+          const keep = new Set(active.filter(complete).map(key));
+          const archived = ids.filter((k) => !keep.has(k)).sort((a, b) => db[b].seen - db[a].seen);
+          const drop = archived.slice(Math.max(0, 400 - keep.size));
+          drop.forEach((k) => delete db[k]);
+          return drop.length > 0;
+        }
+        function update(items = state.items) {
+          let dirty = false;
+          for (const t of items) {
+            if (complete(t) && !get(t)) {
+              db[key(t)] = { seen: Date.now() };
+              dirty = true;
+            }
+            hydrate(t);
+          }
+          if (trim(items) || dirty) save();
+          return items;
+        }
+        function enrich(t, details) {
+          if (!complete(t)) return false;
+          const valid = verified(details),
+            k = key(t);
+          const row = {
+            npc: valid ? details.npc : null,
+            protected: details?.protected === true,
+            verified: valid,
+          };
+          const old = db[k];
+          db[k] = { ...row, seen: Date.now() };
+          hydrate(t);
+          for (const twin of state.items || [])
+            if (complete(twin) && key(twin) === k) hydrate(twin);
+          if (
+            trim([...(state.items || []), t]) ||
+            !old ||
+            Object.keys(row).some((x) => row[x] !== old[x])
+          )
+            save();
+          return valid;
+        }
+        function evaluate(t, items = state.items) {
+          const invalid = (reason) => ({ eligible: false, reason, delta: null });
+          if (!validId(t) || !Array.isArray(items)) return invalid('Sem identificação');
+          const match = items.filter((i) => i.id === t.id);
+          if (match.length !== 1 || key(match[0]) !== key(t))
+            return invalid('Identificação incerta');
+          if (!slots.includes(t.slot)) return invalid('Espaço desconhecido');
+          if (t.equipped === true || match[0].equipped === true) return invalid('Em uso');
+          if (t.equipped !== false || match[0].equipped !== false)
+            return invalid('Uso não confirmado');
+          const worn = items.filter((i) => i.slot === t.slot && i.equipped === true);
+          if (
+            worn.length !== 1 ||
+            !validId(worn[0]) ||
+            items.filter((i) => i.id === worn[0].id).length !== 1
+          )
+            return invalid('Sem referência única');
+          if (!price(worn[0].power) || !price(t.power)) return invalid('Aguardando Poder');
+          const delta = t.power - worn[0].power;
+          const keep = (reason) => ({ eligible: false, reason, delta });
+          if (t.slot === 'Arma' && weaponName(t) !== weaponName(worn[0]))
+            return keep('Alternativa para a formação');
+          if (preserve(t)) return keep('Em análise de build');
+          if (t.comparison?.delta > 0) return keep('Melhora ' + t.comparison.metric);
+          if (!validGrade(t.grade)) return keep('Aguardando nota');
+          if (!complete(t)) return keep('Aguardando identificação');
+          if (t.grade >= limit()) return keep('Nota protegida');
+          if ([t, match[0]].some((i) => i.locked)) return keep('Bloqueio manual');
+          if (
+            [t, match[0]].some((i) => i.rare || i.protected) ||
+            get(t)?.protected ||
+            /Brilhante|Rel[ií]quia|Forja\s*(IV|V|4|5)\b|★|\+\d/i.test(t.name)
+          )
+            return keep('Peça especial ou protegida');
+          if (delta >= 0) return keep(delta ? 'Maior Poder' : 'Mesmo Poder');
+          if (!verified(get(t))) return keep('Aguardando ficha do NPC');
+          return { eligible: true, reason: 'Abaixo da equipada', delta };
+        }
+        let mode = 'all',
+          slot = '';
+        function render(root) {
+          const all = state.items || [];
+          const rows = all.map((t) => ({ t, ...evaluate(t, all) }));
+          const ready = rows.filter((x) => x.eligible);
+          const visible = rows.filter(
+            (x) =>
+              (!slot || x.t.slot === slot) &&
+              (mode === 'all' ||
+                (mode === 'wear' && x.t.equipped) ||
+                (mode === 'sell' && x.eligible) ||
+                (mode === 'keep' && !x.eligible && !x.t.equipped)),
+          );
+          visible.sort(
+            (a, b) =>
+              slots.indexOf(a.t.slot) - slots.indexOf(b.t.slot) ||
+              (b.t.power || 0) - (a.t.power || 0),
+          );
+          root.innerHTML =
+            '<section class="card"><h2>Mochila</h2><p class="good" data-sum></p><p class="muted" data-how>' +
+            '</p><div class="grid"><label>Espaço<select id="ci-slot"></select></label><label>Mostrar<select ' +
+            'id="ci-mode"></select></label></div></section><div data-list></div>';
+          const find = (q) => root.querySelector(q);
+          find('[data-sum]').textContent =
+            ready.length +
+            ' de ' +
+            rows.length +
+            ' para o NPC · ' +
+            gold(ready.reduce((n, x) => n + get(x.t).npc, 0)) +
+            ' ouro';
+          find('[data-how]').textContent =
+            'Venda automática ' +
+            (state.sales?.enabled ? 'ligada' : 'desligada') +
+            ' · Guarda nota ' +
+            note(limit()) +
+            ' ou maior e empates de Poder.';
+          function options(id, pairs, value, apply) {
+            const select = find(id);
+            for (const [k, label] of pairs) select.add(new Option(label, k));
+            select.value = value;
+            select.onchange = () => {
+              apply(select.value);
+              render(root);
+              find(id).focus({ preventScroll: true });
+            };
+          }
+          options(
+            '#ci-slot',
+            [['', 'Todos'], ...slots.map((s) => [s, s])],
+            slot,
+            (v) => (slot = v),
+          );
+          options(
+            '#ci-mode',
+            [
+              ['all', 'Tudo'],
+              ['wear', 'Em uso'],
+              ['sell', 'Para o NPC'],
+              ['keep', 'Guardados'],
+            ],
+            mode,
+            (v) => (mode = v),
+          );
+          const list = find('[data-list]');
+          if (!visible.length)
+            list.textContent = all.length
+              ? 'Nenhuma peça neste filtro.'
+              : 'Aguardando a próxima leitura da mochila.';
+          for (const { t, eligible, reason, delta } of visible) {
+            const card = document.createElement('article');
+            card.className = 'card';
+            const line = (name, text, cls = '') => {
+              const node = document.createElement(name);
+              node.className = cls;
+              node.textContent = text;
+              card.append(node);
+              return node;
+            };
+            line('div', t.slot + (t.equipped ? ' · Em uso' : ''), 'muted');
+            line('h3', t.name || 'Peça sem identificação');
+            const stats=line('div','','easyGrid');
+            numberTiles(stats,[['Poder',price(t.power)?gold(t.power):'—'],['Nota',validGrade(t.grade)?note(t.grade):'—']]);
+            if (delta !== null)
+              line(
+                'div',
+                delta === 0
+                  ? 'Mesmo Poder da equipada'
+                  : (delta > 0 ? '+' : '−') +
+                      gold(Math.abs(delta)) +
+                      ' de Poder em relação à equipada',
+                delta > 0 ? 'good' : 'muted',
+              );
+            const row = get(t);
+            if (verified(row)) line('div', 'NPC · ' + gold(row.npc) + ' ouro');
+            const label = t.equipped
+              ? 'Equipada'
+              : eligible
+                ? state.sales?.enabled
+                  ? 'Na fila do NPC'
+                  : 'Pode vender ao NPC'
+                : 'Guardar · ' + reason;
+            line('p', label, eligible ? 'warn' : 'good');
+            if (
+              !t.equipped &&
+              validId(t) &&
+              validGrade(t.grade) &&
+              t.grade < limit() &&
+              all.filter((i) => i.id === t.id).length === 1
+            ) {
+              const lock = line('button', t.locked ? 'Remover bloqueio manual' : 'Bloquear venda');
+              lock.type = 'button';
+              lock.setAttribute('aria-pressed', String(!!t.locked));
+              lock.onclick = () => {
+                const now = state.items.find((i) => i.id === t.id && key(i) === key(t));
+                if (!now) return;
+                now.locked = !now.locked;
+                now.manualLock = now.locked;
+                save();
+                render(root);
+              };
+            }
+            list.append(card);
+          }
+        }
+        return { update, render, evaluate, enrich };
+      }
+
+      const sales = (state.sales ??= { enabled: false, threshold: 3.5 });
+      if (!Number.isFinite(sales.threshold) || sales.threshold > 3.5 || sales.threshold < 0)
+        sales.threshold = 3.5;
+      const catalog = createCatalog({ state, save: mods.save });
+      if (!sales.individualV2) {
+        sales.individualV2 = true;
+        sales.pending = null;
+        mods.save();
+      }
+      const verifiedAt = new Map();
+      function withFicha(t, fn) {
+        const p = document.querySelector('#panel'),
+          box = document.querySelector('#mbody'),
+          modal = document.querySelector('#modal');
+        if (!p?.querySelector('.moc') || !box || !modal || modal.offsetWidth || !t.id) return;
+        const find = (parent, sel) =>
+          [...parent.querySelectorAll(sel)].find((b) => b.dataset.id === t.id && b.offsetWidth);
+        try {
+          if (t.equipped) {
+            const slot = p.querySelector(
+              '[data-a=tpick][data-h="-1"][data-s=' + names[t.slot] + ']',
+            );
+            if (!slot?.offsetWidth) return;
+            slot.click();
+          }
+          const tile = t.equipped
+            ? find(box, '.icard[data-a=ficha]')
+            : find(p, '.msl[data-a=ficha]');
+          if (!tile || tile.disabled) return;
+          tile.click();
+          if (!box.querySelector('.ficha') || !modal.offsetWidth) return;
+          return fn(box);
+        } finally {
+          if (modal.offsetWidth && box.querySelector('.ficha,.icard'))
+            box.querySelector('[data-a=mclose]')?.click();
+        }
+      }
+      function detailsFor(t, box) {
+        const text = box.innerText,
+          lock = box.querySelector('button[data-a=lock]'),
+          button = box.querySelector('button[data-a=sellit]');
+        const power = Number(
+          box
+            .querySelector('.pwc')
+            ?.textContent.match(/⚔\s*([\d.]+)/)?.[1]
+            ?.replace(/\./g, ''),
+        );
+        const grade = Number(text.match(/\bN\s+(\d+,\d+)/)?.[1]?.replace(',', '.'));
+        const npc = Number(text.match(/NPC paga\s+([\d.]+)\s+de ouro/i)?.[1]?.replace(/\./g, ''));
+        const value = Number(
+          button?.textContent
+            .trim()
+            .match(/^Vender ao NPC\s*·\s*([\d.]+)$/)?.[1]
+            ?.replace(/\./g, ''),
+        );
+        const forja = text.match(/\bForja (I{1,3}|IV|V)\b/)?.[1];
+        const verified = !!(
+          lock?.dataset.id === t.id &&
+          power === t.power &&
+          grade === t.grade &&
+          text.split('\n').some((line) => line.trim() === t.name) &&
+          npc > 0 &&
+          Number.isSafeInteger(npc)
+        );
+        const protectedItem =
+          !verified ||
+          t.equipped ||
+          !['I', 'II', 'III'].includes(forja) ||
+          lock.className !== 'btn' ||
+          lock.textContent.trim() !== '★ Coleção' ||
+          lock.getAttribute('aria-pressed') === 'true' ||
+          button?.dataset.id !== t.id ||
+          button?.disabled ||
+          value !== npc ||
+          box.querySelector('[data-a=equip]')?.dataset.id !== t.id ||
+          /brilhante|relíquia|em uso por|refinado|com runa|encantado|inestimável/i.test(text);
+        return { npc: verified ? npc : null, protected: protectedItem, verified };
+      }
+      function fillCatalog(items) {
+        catalog.update(items);
+        const time = Date.now();
+        let budget = 10;
+        for (const t of items
+          .filter((t) => t.id && t.power && Number.isFinite(t.grade))
+          .sort((a, b) => (verifiedAt.get(a.id) || 0) - (verifiedAt.get(b.id) || 0))) {
+          const cached = verifiedAt.get(t.id) || 0;
+          if (
+            (t.equipped ||
+              !['Arma', 'Calças', 'Capacete', 'Peitoral', 'Botas', 'Picareta'].includes(t.slot)) &&
+            time - cached < (t.verified ? 300000 : 45000)
+          )
+            continue;
+          if (budget-- <= 0) break;
+          const info = withFicha(t, (box) => {
+            readComparison(t, box, items);
+            const details = detailsFor(t, box);
+            if (
+              t.equipped &&
+              t.slot === 'Arma' &&
+              wornByPlayer(box) &&
+              box.querySelector('[data-a=lock]')?.dataset.id === t.id
+            ) {
+              const tab = box.querySelector('[data-a=ftab][data-k=up]');
+              if (tab?.offsetWidth && !tab.disabled) {
+                tab.click();
+                const actions = [...box.querySelectorAll('button,[role=button]')]
+                  .filter((b) => b.offsetWidth)
+                  .map((b) => b.innerText.trim() + ' ' + (b.title || ''));
+                const direct = actions.find((x) =>
+                  /evolu|promover|mudar material|trocar material|converter|transformar em/i.test(x),
+                );
+                if (
+                  direct ||
+                  box.querySelector('[data-a=refine],[data-a=reforge],[data-a=encopen]')
+                ) {
+                  state.workshop.path = {
+                    id: t.id,
+                    name: t.name,
+                    direct: direct?.trim().slice(0, 80) || '',
+                    at: Date.now(),
+                  };
+                }
+              }
+            }
+            return details;
+          });
+          verifiedAt.set(t.id, time);
+          catalog.enrich(t, info || { npc: null, verified: false, protected: true });
+        }
+      }
+      function saleCandidates() {
+        return state.items
+          .filter((t) => catalog.evaluate(t, state.items).eligible)
+          .sort((a, b) => a.power - b.power);
+      }
+      function saleSummary() {
+        const el = $('#salePreview');
+        if (!el) return;
+        const arr = saleCandidates();
+        el.textContent =
+          (!stamp
+            ? 'Aguardando a mochila.'
+            : arr.length +
+              ' peça(s) elegível(is) · ' +
+              fmt(arr.reduce((n, t) => n + t.npc, 0)) +
+              ' de ouro') +
+          (arr.length
+            ? ' · ' +
+              arr
+                .slice(0, 3)
+                .map((t) => t.name + ' (' + fmt(t.power) + ')')
+                .join(', ')
+            : '');
+      }
+      function renderSales() {
+        const sec = document.createElement('section');
+        sec.className = 'card';
+        sec.innerHTML =
+          '<h2>Vendas ao NPC</h2><label><input type="checkbox" id="saleOn"> Vender peças mais fracas' +
+          '</label><label>Guardar a partir da nota<input id="saleLimit" type="number" min="0" max="3.5" ' +
+          'step="0.01" required></label><p class="muted">O máximo é 3,50. Só vende abaixo do limite e com ' +
+          'menos Poder que a peça equipada no mesmo espaço. Empates, itens especiais e bloqueados ficam ' +
+          'guardados.</p><p id="salePreview" class="good"></p><p id="saleState" class="warn"></p><p ' +
+          'class="muted">Uma peça por leitura. Venda definitiva. Ao ativar, a Gigi desliga a venda automática do jogo. A coleta segue a mesma regra.</p>';
+        root.querySelector('#potForm').closest('section').before(sec);
+        const on = $('#saleOn'),
+          limit = $('#saleLimit');
+        const refresh = () => {
+          on.checked = sales.enabled;
+          limit.value = sales.threshold.toFixed(2);
+          $('#saleState').textContent = sales.enabled
+            ? 'Venda automática ligada'
+            : 'Vendas do assistente desligadas';
+          saleSummary();
+        };
+        limit.onchange = () => {
+          if (limit.reportValidity()) {
+            sales.threshold = Number(limit.value);
+            mods.save();
+          }
+          refresh();
+        };
+        on.onchange = () => {
+          sales.enabled = on.checked;
+          mods.save();
+          refresh();
+        };
+        refresh();
+      }
+      const nativeAttempts = new Map();
+      function nativeCheck(key) {
+        return document.querySelector(
+          '#cAuto input[type=checkbox]#au-' + key + '[data-ch=' + key + ']',
+        );
+      }
+      function syncNative() {
+        if (!player() || !host.isConnected) return;
+        for (const [key, enabled, label] of [
+          ['autosell', sales.enabled, 'Venda ao NPC'],
+          ['autoloot', policy.loot, 'Coleta de loot'],
+        ]) {
+          const previous = nativeAttempts.get(key);
+          if (enabled !== true) {
+            nativeAttempts.delete(key);
+            continue;
+          }
+          const el = nativeCheck(key);
+          if (!el) continue;
+          if (!el.checked) {
+            if (previous?.sent) notice(label + ' · automação do jogo desligada. Gigi assumiu.');
+            nativeAttempts.delete(key);
+            continue;
+          }
+          if (previous && Date.now() - previous.at < 15000) continue;
+          if (previous?.sent && !previous.warned)
+            notice(label + ' · o jogo ainda indica que está ligada. Vou conferir novamente.');
+          if (!clearGame() || !player()) continue;
+          const blocked =
+            el.disabled ||
+            el.matches(':disabled,[aria-disabled=true]') ||
+            !el.closest('label[for=au-' + key + ']');
+          if (blocked) {
+            if (!previous) notice(label + ' · o controle do jogo está bloqueado.');
+            nativeAttempts.set(key, { at: Date.now() });
+            continue;
+          }
+          if (el.isConnected && el.checked) {
+            nativeAttempts.set(key, { sent: true, at: Date.now(), warned: !!previous?.sent });
+            el.click();
+            return;
+          }
+        }
+      }
+      function saleCycle() {
+        if (sales.pending) {
+          const p = sales.pending;
+          sales.pending = null;
+          if (state.items.some((i) => i.id === p.id)) {
+            sales.enabled = false;
+            notice('Venda não confirmada. Vendas pausadas para evitar repetição.');
+            if ($('#saleOn')) {
+              $('#saleOn').checked = false;
+              $('#saleState').textContent = 'Vendas pausadas';
+            }
+          } else {
+            recordSale(p, !!p.receipt);
+            notice(
+              'Venda · ' +
+                p.name +
+                (Number.isFinite(p.grade) ? ' · nota ' + fmt(p.grade) : '') +
+                ' · ' +
+                fmt(p.npc) +
+                ' ouro · ' +
+                (p.receipt ? 'confirmada pelo NPC' : 'saída confirmada na mochila'),
+            );
+          }
+          return;
+        }
+        if (
+          sales.enabled !== true ||
+          nativeCheck('autosell')?.checked ||
+          policy.wait ||
+          policy.pending ||
+          !clearGame() ||
+          !stamp ||
+          Date.now() - stamp > 3000
+        )
+          return;
+        const t = saleCandidates()[0];
+        if (
+          !t ||
+          t.grade >= 3.5 ||
+          !Number.isFinite(t.grade) ||
+          t.grade >= sales.threshold ||
+          t.equipped !== false ||
+          t.locked ||
+          t.rare ||
+          t.protected ||
+          !t.verified
+        )
+          return;
+        const p = document.querySelector('#panel'),
+          tab = document.querySelector('.tab[data-a=tab][data-k=mochila]');
+        if (!tab?.offsetWidth) return;
+        tab.click();
+        const orig = p.querySelector('[data-a=sub][data-g=moc][aria-pressed=true]')?.dataset.k;
+        try {
+          if (!['eq', 'mat', 'rar', 'bst', 'baus', 'altar'].includes(orig)) return;
+          if (orig !== 'eq') p.querySelector('[data-a=sub][data-g=moc][data-k=eq]')?.click();
+          const worn = state.items.find((i) => i.equipped && i.slot === t.slot);
+          if (!worn || !(worn.power > t.power)) return;
+          const check = withFicha(
+            worn,
+            (box) =>
+              box.querySelector('[data-a=lock]')?.dataset.id === worn.id &&
+              wornByPlayer(box) &&
+              Number(
+                box
+                  .querySelector('.pwc')
+                  ?.textContent.match(/⚔\s*([\d.]+)/)?.[1]
+                  ?.replace(/\./g, ''),
+              ) === worn.power,
+          );
+          if (!check) return;
+          withFicha(t, (box) => {
+            const saleTab = box.querySelector('button[data-a=ftab][data-k=vd]');
+            if (!saleTab || saleTab.innerText.trim() !== 'Vender') return;
+            if (saleTab.getAttribute('aria-selected') !== 'true') saleTab.click();
+            const info = detailsFor(t, box),
+              btn = box.querySelector('button[data-a=sellit]');
+            if (
+              !info.verified ||
+              info.protected ||
+              info.npc !== t.npc ||
+              !btn?.offsetWidth ||
+              btn.dataset.id !== t.id ||
+              btn.disabled ||
+              !catalog.evaluate(t, state.items).eligible ||
+              !player() ||
+              !sales.enabled
+            ) {
+              catalog.enrich(t, info);
+              mods.save();
+              return;
+            }
+            if (
+              !simGate({
+                action: 'NPC',
+                item: t.name,
+                credit: t.npc,
+                benefit:
+                  'Nota ' +
+                  fmt(t.grade) +
+                  ' · 0 pontos no Altar · ' +
+                  fmt(worn.power - t.power) +
+                  ' abaixo do Poder equipado',
+                reason:
+                  t.grade >= 3.5 || t.comparison?.delta > 0 ? 'Preservar para build ou Altar.' : '',
+              })
+            )
+              return;
+            sales.pending = { id: t.id, name: t.name, npc: t.npc, grade: t.grade };
+            mods.save();
+            btn.click();
+            const confirm = box.querySelector('button[data-a=myes]');
+            const clean = (v) => v.replace(/\s+/g, ' ').trim();
+            const expected =
+              'Vender ' + t.name + ' ao NPC por ' + fmt(t.npc) + ' de ouro? Cancelar Vender';
+            if (
+              !confirm?.offsetWidth ||
+              confirm.disabled ||
+              confirm.innerText.trim() !== 'Vender' ||
+              clean(box.innerText) !== expected ||
+              !p.querySelector('.msl[data-id="' + CSS.escape(t.id) + '"]') ||
+              !sales.enabled
+            ) {
+              sales.enabled = false;
+              sales.pending = null;
+              if (box.querySelector('[data-a=mclose]')?.innerText === 'Cancelar')
+                box.querySelector('[data-a=mclose]').click();
+              notice('Venda pausada • confirmação diferente da ficha.');
+              return;
+            }
+            confirm.click();
+            const receipt = () => {
+              if (
+                sales.pending?.id === t.id &&
+                document
+                  .querySelector('#toasts')
+                  ?.textContent.includes('Vendeu ' + t.name + ' por ' + fmt(t.npc) + ' de ouro')
+              ) {
+                sales.pending.receipt = true;
+                mods.save();
+              }
+            };
+            receipt();
+            setTimeout(receipt, 450);
+            stamp = Date.now() - 24900;
+            notice('Venda enviada ao NPC · ' + t.name + ' · ' + fmt(t.npc) + ' ouro');
+          });
+        } finally {
+          if (orig && ['mat', 'rar', 'bst', 'baus', 'altar'].includes(orig))
+            p.querySelector('[data-a=sub][data-g=moc][data-k=' + orig + ']')?.click();
+          if (p.querySelector('.moc') && p.offsetWidth)
+            document.querySelector('.side [data-a=pclose]')?.click();
+        }
+      }
+
+      const bank = (state.bank ??= {
+        enabled: true,
+        floor: 500000,
+        share: 25,
+        ledger: [],
+        pick: false,
+      });
+
+      // Medição por sessão do personagem. Compara a reposição do que foi
+      // consumido com a renda exibida, sem tratar compra de estoque como consumo.
+      let huntSamples = [],
+        huntPrev = null,
+        huntAlert = false;
+      function sampleEconomy() {
+        const at = Date.now(),
+          stock = hudStock(),
+          type = policy.type;
+        if (huntPrev?.type !== type) {
+          huntSamples = [];
+          huntPrev = null;
+          huntAlert = false;
+        }
+        huntSamples = huntSamples.filter((row) => row.start >= at - 180000);
+        const active =
+          stock != null &&
+          healingType() &&
+          /Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent || '');
+        if (active && huntPrev?.active) {
+          const elapsed = at - huntPrev.at;
+          if (elapsed > 0 && elapsed <= 15000) {
+            // Um aumento só conta como reposição conhecida quando o pedido aparece no HUD.
+            const order = policy.pending;
+            const bought =
+              order?.name === type &&
+              order.initialHud === huntPrev.stock &&
+              stock > huntPrev.stock &&
+              Number.isSafeInteger(order.n)
+                ? order.n
+                : 0;
+            huntSamples.push({
+              start: huntPrev.at,
+              elapsed,
+              used: Math.max(0, huntPrev.stock + bought - stock),
+            });
+          }
+        }
+        huntPrev = { at, stock, type, active };
+        const e = finances().economy;
+        if (e.ready && e.paused !== huntAlert) {
+          huntAlert = e.paused;
+          notice(
+            e.paused
+              ? 'Caça sem margem após as poções. Forja e picareta pausadas. Reposição de vida mantida.'
+              : 'A renda voltou a cobrir as poções. Banca reavaliada.',
+          );
+        }
+      }
+      function huntEconomy(income, hasIncome) {
+        const type = policy.type,
+          unit = healingType() ? prices[type] : 0;
+        let elapsed = 0,
+          used = 0;
+        if (huntPrev?.type === type)
+          for (const row of huntSamples) {
+            elapsed += row.elapsed;
+            used += row.used;
+          }
+        const seconds = Math.floor(elapsed / 1000);
+        const ready = !!unit && hasIncome && seconds >= 90;
+        const perHour = elapsed ? (3600000 * used) / elapsed : 0;
+        const cost = Math.ceil(perHour * unit),
+          net = income - cost;
+        return { type, unit, seconds, used, perHour, cost, net, ready, paused: ready && net <= 0 };
+      }
+      function showEconomy() {
+        const node = $('#huntProfit');
+        if (!node) return;
+        const b = finances(),
+          e = b.economy;
+        const simple=$('#simpleProfit');
+        if(simple){
+          const k=[e.ready,e.cost,e.net,e.seconds].join('/');
+          if(simple.dataset.key!==k){
+            simple.dataset.key=k;simple.replaceChildren();
+            if(e.ready)numberTiles(simple,[['Poções por hora',fmt(e.cost)+' ouro'],['Sobra por hora',fmt(e.net)+' ouro']]);
+            else simple.textContent=e.seconds<90?'Calculando gasto com poções · '+e.seconds+'/90 s':'Aguardando a renda da caça.';
+            simple.classList.toggle('warn',e.paused);simple.classList.toggle('easyGrid',e.ready);
+          }
+        }
+        node.className=e.ready?(e.paused?'warn':'good'):'muted';
+        node.textContent = !e.unit
+          ? 'Selecione uma poção de vida para estimar a reposição.'
+          : !e.ready
+            ? e.seconds < 90
+              ? 'Custo das poções · ' + e.seconds + '/90 s de combate observados'
+              : 'Aguardando ouro por hora da sessão.'
+            : 'Caça · ' +
+              fmt(b.income) +
+              ' ouro/h − ' +
+              fmt(e.cost) +
+              ' em poções/h = ' +
+              fmt(e.net) +
+              ' ouro/h após cura. ' +
+              e.used +
+              ' consumidas em ' +
+              e.seconds +
+              ' s · reposição estimada a ' +
+              fmt(e.unit) +
+              ' por unidade (' +
+              e.type +
+              '). ' +
+              (e.paused ? 'Sem margem. Forja e picareta pausadas.' : 'Antes dos demais gastos.');
+      }
+      // Observa apenas os tempos das respostas da aba, sem ler o conteúdo.
+      const syncClock = { last: 0, start: 0, gap: 0, latency: 0, status: 0 };
+      function measureSync(entries) {
+        for (const e of entries) {
+          if (
+            e.initiatorType !== 'fetch' ||
+            e.name.split('?')[0] !== location.origin + '/api/sync' ||
+            !e.responseEnd ||
+            e.responseEnd <= syncClock.last
+          )
+            continue;
+          const gap = e.startTime - syncClock.start;
+          if (syncClock.start && gap > 0) syncClock.gap = gap;
+          Object.assign(syncClock, {
+            start: e.startTime,
+            last: e.responseEnd,
+            latency: e.duration,
+            status: e.responseStatus || 0,
+          });
+        }
+      }
+      if (typeof PerformanceObserver === 'function') {
+        try {
+          const obs = new PerformanceObserver((list) => {
+            const last = syncClock.last;
+            measureSync(list.getEntries());
+            if (last !== syncClock.last && !signal.aborted && player()) {
+              if (syncClock.status>=200 && syncClock.status<300) {
+                craftSyncAt=performance.timeOrigin+syncClock.start;
+                guarded('Resultado da forja',settleCraft);
+              }
+              renderSim();
+            }
+          });
+          obs.observe({ type: 'resource', buffered: true });
+          signal.addEventListener('abort', () => obs.disconnect(), { once: true });
+        } catch {}
+      }
+      // Histórico local por personagem. Apenas tentativas isoladas com resultado atribuível.
+      const craftLab = (state.craftLab ??= { records: [], views: {} });
+      let craftSyncAt = 0;
+      const forgePct = v => fmt(Math.round(v * 1000) / 10) + '%';
+      function craftModel(name, stat, reference, p) {
+        const key = JSON.stringify([ai.revision, name, stat, reference.id, reference.power,
+          position, solo, build?.role, reference.slot==='Picareta'?state.mine:state.hero]);
+        const history = craftLab.records.filter(x => x.key === key &&
+          typeof x.win === 'boolean' && Date.now() - x.at < 7 * 86400000 &&
+          Math.abs(x.base - p) <= 0.10).slice(0, 25);
+        const n = history.length;
+        const bias = history.reduce((sum,x) => sum + Number(x.win) - x.base, 0);
+        const correction = n < 5 ? 0 : Math.min(.10, Math.max(-.10, bias / (n + 16)));
+        return { key, stat, base:p, n, chance:Math.max(.001,Math.min(1,p + correction)) };
+      }
+      function scenario(cost, chance, count) {
+        const prob = 1 - Math.pow(1 - chance, count);
+        return { prob, mean:Math.round(cost * prob / chance), cap:cost * count };
+      }
+      function previewCraft(group, options, budget, note) {
+        const rows = options.map(o => {
+          const v = o.projection, p = v.model.chance;
+          const can = Math.max(0, Math.min(Math.floor(budget / o.fee),
+            ...v.materials.map(m => Math.floor(m.have / m.qty))));
+          const cases = [...new Set([1, Math.min(3,can), Math.min(5,can)])]
+            .filter(i => i > 0 && i <= can).map(i => {
+              const x = scenario(o.fee,p,i);
+              return (i===1?'1 tentativa':'Até '+i+' tentativas')+' · '+forgePct(x.prob)+' · até '+fmt(x.cap)+' ouro';
+            });
+          return {name:o.name||o.r[7],price:o.fee,probability:forgePct(p),info:[v.model.stat+' · típico +'+forgePct(v.gain),
+            'Jogo '+forgePct(v.model.base)+' · estimativa '+forgePct(p)+' · '+v.model.n+' amostras',
+            v.materials.map(m=>m.qty+' × '+m.name).join(' + '),...cases].join('\n')};
+        });
+        craftLab.views[group] = { at:Date.now(), rows:rows.slice(0,36), note };
+      }
+      function craftTicket(projection,ref) {
+        return { ...projection.model, gain:projection.gain, ref:ref.id,
+          refPower:ref.power, line:position, solo, revision:ai.revision,
+          materials:projection.materials.map(m=>({...m})) };
+      }
+      function compareCraft(test,inv) {
+        const ticket=test.prediction;
+        if(!ticket || ticket.done || !player()) return;
+        const now=Date.now(), age=now-test.at;
+        const fresh=inv.items.filter(x=>x.id && !test.ids.includes(x.id) && x.name===test.name);
+        const item=fresh.length===1?fresh[0]:null;
+        const original=inv.items.find(x=>x.equipped && x.id===ticket.ref);
+        const cmp=item?.comparison;
+        const evidence=alerts.filter(r=>r.source==='Jogo' && r.at>=test.at && r.at-test.at<=20000);
+        const receipt=evidence.some(r=>r.text.startsWith('Forjou 1: melhor '+test.name+' · N ') &&
+          Number(r.text.split(' · N ').pop().replace(',','.'))===item?.grade);
+        const broken=evidence.some(r=>r.text.includes('quebrou no fim da forja'));
+        const spent=ticket.materials.every(m=>Number.isSafeInteger(inv.materials?.[m.name]) &&
+          inv.materials[m.name]===m.have-m.qty);
+        const unchanged=original && original.power===ticket.refPower && position===ticket.line &&
+          solo===ticket.solo && ai.revision===ticket.revision;
+        const comparable=unchanged && cmp?.reference===ticket.ref && cmp.metric===ticket.stat &&
+          Number.isFinite(cmp.delta) && Number.isFinite(cmp.estimate) && cmp.estimate>cmp.delta;
+        const actual=comparable?cmp.delta/(cmp.estimate-cmp.delta):null;
+        let win=null;
+        if(age>=0 && age<=120000 && unchanged && spent && !broken && receipt && comparable)
+          win=actual>0.0005;
+        if(age>=0 && age<=120000 && unchanged && spent && broken && !fresh.length && !receipt)
+          win=false;
+        const outcome=item?'Poder '+fmt(item.power)+(Number.isFinite(item.grade)?' · nota '+fmt(item.grade):'')+
+          (actual!==null?' · '+ticket.stat+' '+(actual>=0?'+':'')+forgePct(actual):''):
+          broken?'Quebra indicada pelo jogo':fresh.length>1?'Várias peças novas':'Sem peça identificada';
+        const result={ at:now, started:test.at, key:ticket.key, base:ticket.base, win,
+          text:test.name+' · chance prevista '+forgePct(ticket.chance)+' · ganho típico +'+forgePct(ticket.gain)+
+          '\n'+outcome };
+        ticket.done=true;
+        craftLab.pending??=[];
+        craftLab.pending.push(result);
+        settleCraft();
+      }
+      function settleCraft() {
+        if(!player()||!craftLab.pending?.length)return;
+        const keep=[];
+        for(const r of craftLab.pending){
+          if(craftSyncAt<r.started && Date.now()-r.started<180000){keep.push(r);continue;}
+          if(craftLab.records.some(x=>x.started===r.started && x.key===r.key))continue;
+          if(craftSyncAt<r.started)r.win=null;
+          const label=r.win===null?'Não usado no ajuste':r.win?'Melhorou':'Não melhorou';
+          craftLab.records.unshift({...r,text:r.text+' · '+label});
+          craftLab.records.length=Math.min(120,craftLab.records.length);
+        }
+        if(keep.length!==craftLab.pending.length){craftLab.pending=keep;mods.save();}
+      }
+      function foldPanel(el,title,opened=false) {
+        if(!el)return;
+        const panel=document.createElement('details'),head=document.createElement('summary');
+        head.textContent=title;
+        panel.open=opened;
+        panel.className='simpleFold';
+        el.before(panel);
+        panel.append(head,el);
+        return panel;
+      }
+      function easyMenu(){
+        for(const section of [...root.querySelectorAll(':scope > section.card')]){
+          const h=section.querySelector(':scope > h2,:scope > h3');
+          if(!h)continue;
+          const name=h.textContent;
+          const title=({Formação:'Formação e Altar','Equipamento e coleta':'Equipar e coletar','Vendas ao NPC':'Venda automática','Poções do NPC':'Comprar poções','Banca automática':'Ouro e reservas','Mapa':'Mapa e recuo','Oficina automática':'Oficina'})[name]||name;
+          const panel=foldPanel(section,title);
+          if(name!=='Formação')h.hidden=true;
+          for(const p of section.querySelectorAll('p:not([id]):not([data-status]):not([data-rescue]):not([data-risk]):not([data-wstatus])')){
+            if(p.textContent.length>78&&!p.querySelector('input,button,select'))foldPanel(p,'Como funciona');
+          }
+          if(name==='Oficina automática')panel.id='easyWorkshop';
+          if(name==='Banca automática')foldPanel($('#huntProfit'),'Custo das poções');
+          for(const group of section.querySelectorAll('details')){
+            if(group.classList.contains('simpleFold'))continue;
+            const text=group.querySelector('summary');
+            if(text)text.style.whiteSpace='normal';
+          }
+        }
+      }
+      function numberTiles(el,pairs){
+        el.classList.add('easyGrid');
+        for(const [title,value] of pairs){
+          const box=document.createElement('div'),num=document.createElement('strong');
+          num.textContent=String(value);box.append(title,num);el.append(box);
+        }
+      }
+      function simpleHome(){
+        const first=root.firstElementChild;
+        const metrics=document.createElement('div');
+        metrics.id='simpleProfit';
+        $('#huntProfit').before(metrics);
+        const info=foldPanel($('#huntProfit'),'Detalhes da caça');
+        info.append($('#import'));
+        const level=$('#estimate').closest('details');
+        first.after(level);
+        const eq=$('#role2').closest('section');
+        foldPanel(eq,'Equipamento e próximos passos');
+        const auto=$('#quick').closest('section');
+        auto.querySelector('h2').hidden=true;
+        const panel=foldPanel(auto,'Automações');
+        panel.querySelector('summary').id='easySummary';
+        const simulator=$('#simLine').closest('section');
+        simulator.querySelector('h2').hidden=true;
+        const tools=foldPanel(simulator,'Últimas decisões');
+        const clock=foldPanel($('#simClock'),'Conexão com o jogo');
+        simulator.append(clock);
+        const lab=document.createElement('div');
+        lab.innerHTML='<div id="craftPick"></div><p id="craftHint"></p><details><summary>Comparar receitas</summary><div id="craftForecast"></div><small>Chances aproximadas se a receita continuar igual. A Gigi fabrica uma por vez e confere o resultado.</small></details><details><summary>Previsão e resultado</summary><div id="craftHistory"></div><small>O ajuste começa após 5 resultados comparáveis. A chance do jogo e os limites de gasto continuam valendo.</small></details>';
+        level.after(lab);
+        const craft=foldPanel(lab,'Forja e picareta');
+        craft.after(panel,tools);
+      }
+      
+      function renderCraftLab(){
+        const node=$('#craftForecast'), results=$('#craftHistory');
+        if(!node||!results)return;
+        const waiting=state.workshop.craftPending||bank.trial||craftLab.pending?.length;
+        const views=Object.entries(craftLab.views).sort((a,b)=>b[1].at-a[1].at);
+        const key=[...views.map(v=>v[1].at),craftLab.records[0]?.started,!!waiting,state.workshop.status.forge].join('/');
+        if(node.dataset.key===key)return;
+        node.dataset.key=key;
+        const stamp=t=>new Date(t).toLocaleTimeString('pt-BR');
+        node.replaceChildren();
+        const best=views.find(v=>v[1].rows.length)?.[1],lead=best?.rows[0];
+        const pick=$('#craftPick');pick.replaceChildren();
+        const description=$('#craftHint');
+        const raw=state.workshop.status.forge||'Aguardando leitura da mochila.';
+        const lack=raw.match(/faltam ([\d.,]+)\./);
+        description.textContent=waiting?'Conferindo o resultado…':lack?'Faltam '+lack[1]+' de ouro livre.':raw.split(' · ').slice(0,2).join(' · ').slice(0,120);
+        if(lead){
+          const h=document.createElement('h3');h.textContent='Última escolha · '+lead.name;pick.append(h);
+          const grid=document.createElement('div');pick.append(grid);
+          numberTiles(grid,[['Chance de melhorar',lead.probability],['Ouro por tentativa',fmt(lead.price)]]);
+        }
+        for(const [group,v] of views){
+          const h=document.createElement('h3');h.textContent=group+' · '+stamp(v.at);node.append(h);
+          if(!v.rows.length)node.append(v.note||'Nenhuma melhoria disponível.');
+          for(const row of v.rows){
+            const p=document.createElement('p');p.textContent=row.info;node.append(p);
+            foldPanel(p,row.name+' · '+row.probability);
+          }
+        }
+        if(!views.length)node.textContent='Aguardando uma receita que caiba no orçamento.';
+        results.replaceChildren();
+        if(!craftLab.records.length)results.textContent='Ainda sem resultados.';
+        for(const r of craftLab.records.slice(0,12)){
+          const p=document.createElement('p');p.textContent=stamp(r.at)+' · '+r.text;results.append(p);
+        }
+      }
+
+      const simLog = [];
+      function syncLabel() {
+        const t = syncClock;
+        if (!t.last) return 'Sincronização · aguardando resposta observável nesta aba';
+        const at = new Date(performance.timeOrigin + t.last);
+        return (
+          'Resposta ' +
+          at.toLocaleTimeString('pt-BR') +
+          '.' +
+          String(at.getMilliseconds()).padStart(3, '0') +
+          ' · ' +
+          Math.round(t.latency) +
+          ' ms' +
+          (t.status ? ' · HTTP ' + t.status : '') +
+          (t.gap ? ' · intervalo ' + fmt(Math.round(t.gap / 10) / 100) + ' s' : '') +
+          ' · há ' +
+          Math.max(0, Math.floor((performance.now() - t.last) / 1000)) +
+          ' s'
+        );
+      }
+      function renderSim() {
+        renderCraftLab();
+        const clock = $('#simClock');
+        if (clock) clock.textContent = syncLabel();
+        const line = $('#simLine'),
+          log = $('#simLog');
+        if (!line || !log) return;
+        const last = simLog[0];
+        line.textContent = last?.text || 'Aguardando uma decisão · ' + account;
+        line.className = last?.blocked ? 'warn' : 'good';
+        const str =
+          simLog
+            .slice(1)
+            .map((x) => x.text)
+            .join('\n\n') || 'Sem outras decisões nesta sessão.';
+        if (log.textContent !== str) log.textContent = str;
+      }
+      function simGate({
+        action,
+        item,
+        gold = 0,
+        benefit = '',
+        materials = [],
+        reason = '',
+        credit = 0,
+      }) {
+        const b = finances(),
+          healing = action === 'Poções',
+          stock = [],
+          money =
+            Number.isSafeInteger(gold) && gold >= 0 && Number.isSafeInteger(credit) && credit >= 0;
+        const limit = healing
+          ? potionFunds(b)
+          : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer()));
+        const guard = (v) => Number.isSafeInteger(v) && v >= 0;
+        let stop = reason || '';
+        if (!player()) stop = 'Personagem mudou.';
+        if (!money || (gold > 0 && (!guard(b.gold) || !Number.isFinite(limit))))
+          stop = 'Saldo ou preço inválido.';
+        else if (gold > limit)
+          stop =
+            stop ||
+            (b.settling
+              ? 'Aguardando atualização do saldo.'
+              : b.economy?.paused && !healing
+                ? 'Caça sem margem após cura.'
+                : 'Faltam ' + fmt(gold - limit) + ' de ouro livre.');
+        for (const m of materials) {
+          const k = m.keep ?? 0;
+          if (![m.have, m.qty, k].every(guard) || !m.qty) {
+            stop = stop || 'Quantidade não confirmada · ' + m.name;
+            continue;
+          }
+          const left = m.have - m.qty;
+          if (left < k) stop = stop || 'Faltam ' + fmt(k - left) + ' · ' + m.name;
+          stock.push(
+            m.name + ' ' + fmt(m.have) + ' → ' + fmt(left) + (k ? ' (guardar ' + fmt(k) + ')' : ''),
+          );
+        }
+        const stale =
+          syncClock.last && (performance.now() - syncClock.last > 45000 || syncClock.status >= 400);
+        if (
+          !healing &&
+          stale &&
+          (gold > 0 || materials.length || ['NPC', 'Altar'].includes(action))
+        )
+          stop = stop || 'Aguardando nova resposta do jogo.';
+        const budget =
+          money && (gold || credit)
+            ? 'Ouro estimado ' +
+              fmt(b.gold) +
+              ' → ' +
+              fmt(b.gold - gold + credit) +
+              ' · reserva ' +
+              fmt(healing ? Math.max(b.reserve, policy.reserve) : b.reserve) +
+              (gold ? ' · livre ' + fmt(limit) : '')
+            : '';
+        const text = [
+          new Date().toLocaleTimeString('pt-BR') + ' · ' + action + ' · ' + item,
+          stop ? 'Pausado · ' + stop : 'Simulação aprovada',
+          benefit,
+          stock.join(' · '),
+          budget,
+          [position, build?.role].filter(Boolean).join(' · '),
+        ]
+          .filter(Boolean)
+          .join('\n');
+        simLog.unshift({ text, blocked: !!stop });
+        simLog.length = Math.min(simLog.length, 24);
+        return !stop;
+      }
+
+      function finances() {
+        const now = Date.now(),
+          kv = [...document.querySelectorAll('#cSess .kv > *')].map((e) => e.textContent.trim());
+        const ix = kv.indexOf('Ouro/h'),
+          income = ix < 0 ? 0 : lowerGold(kv[ix + 1] || '');
+        const gold = lowerGold(document.querySelector('#hGold')?.textContent || '');
+        const spent = bank.ledger
+          .filter((e) => e.time > now - 3600000)
+          .reduce((a, b) => a + b.cost, 0);
+        const limit = Math.floor((income * bank.share) / 100);
+        const economy = huntEconomy(income, ix >= 0 && !!kv[ix + 1]);
+        // A compra já entrou no limite bruto. Nunca subtrair a mesma cura duas vezes.
+        const optional =
+          spent -
+          bank.ledger.reduce(
+            (sum, row) => sum + (row.kind === 'Poções' && row.time > now - 3600000 ? row.cost : 0),
+            0,
+          );
+        const margin = economy.ready ? economy.net - optional : Infinity;
+        const reserve = bank.reserveMinutes
+          ? Math.max(5000, bank.floor, Math.ceil((income * bank.reserveMinutes) / 60))
+          : Math.max(500000, bank.floor);
+        // Aguarde o saldo do jogo refletir o débito antes de outro gasto.
+        const last = bank.ledger.at(-1);
+        const settling =
+          bank.reserveMinutes &&
+          last?.balance != null &&
+          now - last.time < 30000 &&
+          gold > last.balance - last.cost;
+        const pickSpent = bank.ledger.reduce(
+          (sum, e) => sum + (e.kind === 'Picareta' && e.time > now - 3600000 ? e.cost : 0),
+          0,
+        );
+        return {
+          income,
+          gold,
+          spent,
+          limit,
+          reserve,
+          pickSpent,
+          settling,
+          economy,
+          available: settling
+            ? 0
+            : Math.floor(Math.max(0, Math.min(gold - reserve, limit - spent, margin))),
+        };
+      }
+
+      let lastPotionCheck = 0,
+        lastBlock = '',
+        blockedAt = 0;
+      function healingType() {
+        return ['Poção Pequena', 'Poção Média', 'Poção Grande', 'Poção Suprema'].includes(
+          policy.type,
+        );
+      }
+      function hudStock() {
+        const raw = document.querySelector('#hpw')?.textContent?.match(/Poções:\s*([\d.]+)/)?.[1];
+        if (raw == null) return null;
+        const n = Number(raw.replace(/\./g, ''));
+        return Number.isSafeInteger(n) && n >= 0 ? n : null;
+      }
+
+      let lastSample = null;
+      function dynamicHeal() {
+        return policy.adaptive && healingType();
+      }
+      function measureBurn(stock) {
+        const now = Date.now();
+        if (!/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent || '')) {
+          lastSample = null;
+          return;
+        }
+        if (!lastSample || lastSample.stock < stock || now - lastSample.at > 60000) {
+          lastSample = { at: now, stock };
+          return;
+        }
+        const dt = now - lastSample.at;
+        if (dt < 15000) return;
+        const perMin = Math.min(240, (60000 * (lastSample.stock - stock)) / dt);
+        policy.burn = Math.round(
+          Number.isFinite(policy.burn) ? policy.burn * 0.6 + perMin * 0.4 : perMin,
+        );
+        lastSample = { at: now, stock };
+      }
+      function healPlan() {
+        if (!dynamicHeal()) return { low: policy.low, goal: policy.goal };
+        const rate = Math.max(0, Math.min(240, policy.burn ?? 15));
+        const goal = Math.min(policy.goal, 10 + Math.max(10, Math.ceil(rate)));
+        const low = Math.min(goal, 10 + Math.max(5, Math.ceil(rate / 3)));
+        return { low, goal };
+      }
+      function safeReturnStock() {
+        return healingType() ? Math.min(healPlan().low, policy.goal, 30) : 30;
+      }
+      function escapeStock() {
+        return Math.min(10, Math.floor(safeReturnStock() / 2));
+      }
+      function healingBuffer() {
+        if (!policy.buy || !healingType()) return 0;
+        return Math.min(policy.cap, prices[policy.type] * healPlan().goal);
+      }
+      function potionSpent() {
+        return bank.ledger.reduce(
+          (sum, e) => sum + (e.kind === 'Poções' && e.time > Date.now() - 3600000 ? e.cost : 0),
+          0,
+        );
+      }
+      function potionFunds(b) {
+        const surplus = Math.max(0, b.gold - Math.max(b.reserve, policy.reserve));
+        const limit = dynamicHeal()
+          ? Math.min(policy.cap, prices[policy.type] * healPlan().goal)
+          : Math.min(policy.cap, policy.budget - potionSpent());
+        return b.settling
+          ? 0
+          : Math.max(
+              0,
+              Math.floor(Math.min(surplus, limit, healingType() ? surplus : b.available)),
+            );
+      }
+      function noteBlock(message) {
+        if (lastBlock === message && Date.now() - blockedAt < 120000) return;
+        lastBlock = message;
+        blockedAt = Date.now();
+        notice(message);
+      }
+      function priorityHeal() {
+        if (!policy.buy || !healingType() || !player()) return;
+        const stock = hudStock();
+        if (stock == null) return;
+        measureBurn(stock);
+        const pending = policy.pending;
+        if (
+          pending &&
+          pending.name === policy.type &&
+          Number.isInteger(pending.initialHud) &&
+          stock > pending.initialHud
+        ) {
+          policy.pending = null;
+          notice('Reposição confirmada · ' + stock + ' poções');
+          guarded('Recuo', mapa.rescue);
+          return;
+        }
+        if (stock >= healPlan().low || !clearGame()) return;
+        if (pending && Date.now() - policy.lastBuy > 60000) {
+          policy.pending = null;
+          policy.lastBuy = Date.now();
+          notice('Conferindo estoque no NPC após demora na reposição.');
+          return;
+        }
+        replenish();
+      }
+
+      function debit(kind, cost) {
+        const b = finances();
+        if (
+          !Number.isSafeInteger(cost) ||
+          cost < 1 ||
+          cost >
+            (kind === 'Poções'
+              ? potionFunds(b)
+              : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer())))
+        )
+          return false;
+        if (kind === 'Picareta' && !bank.pick) return false;
+        bank.ledger = bank.ledger.filter((e) => e.time > Date.now() - 3600000);
+        bank.ledger.push({ time: Date.now(), kind, cost, balance: b.gold });
+        mods.save();
+        return true;
+      }
+      function bankDisplay() {
+        showEconomy();
+        const line = $('#healPlan');
+        if (line) {
+          const { low, goal } = healPlan();
+          const canBuy=Math.max(0,Math.min(goal-(hudStock()??0),Math.floor(potionFunds(finances())/prices[policy.type])));
+          line.replaceChildren();
+          numberTiles(line,[['Comprar abaixo de',fmt(low)],['Repor até',fmt(goal)],['Em estoque',fmt(hudStock()??'—')],['Pode comprar',fmt(canBuy)]]);
+
+        }
+        const node = $('#bankView');
+        if (!node) return;
+        const b = finances();
+        node.replaceChildren();
+        numberTiles(node,[['Ouro estimado',fmt(b.gold)],['Reserva',fmt(b.reserve)],['Gasto em 1 hora',fmt(b.spent)],['Limite por hora',fmt(b.limit)],['Livre para forjar',fmt(Math.min(b.available,Math.max(0,b.gold-b.reserve-healingBuffer())))],['Picareta em 1 hora',fmt(b.pickSpent)]]);
+
+      }
+      function bankUI() {
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML =
+          '<h2>Banca automática</h2><p id="bankView" class="good"></p><p id="huntProfit"></p><label><input id="autoPick" ' +
+          'type="checkbox"> Melhorar a picareta automaticamente</label><label>Reserva de ouro (mínimo 500 ' +
+          'mil)<input id="bankFloor" type="number" min="500000" max="9999999999" required></label>' +
+          '<label>Percentual da renda por hora<input id="bankRate" type="number" min="0" max="100" ' +
+          'required></label><p class="muted">A picareta usa o saldo livre da banca junto com poções e ' +
+          'forja. Cada gasto libera espaço após 60 minutos. O limite acompanha a renda. Cada regra mantém ' +
+          'seus próprios limites. Custos automáticos do jogo ficam fora da conta. A renda exibida é bruta. ' +
+          'Saldo arredondado recebe margem de segurança.</p><p id="pickReason"></p>';
+        root.querySelector('#potForm').closest('section').before(card);
+        if (bank.reserveMinutes) {
+          const floor = $('#bankFloor');
+          floor.min = '5000';
+          floor.parentElement.firstChild.textContent = 'Reserva mínima de ouro';
+          const label = document.createElement('label');
+          label.innerHTML =
+            'Reservar minutos de renda<input type="number" id="reserveMinutes" min="1" max="1440" required>';
+          floor.parentElement.after(label);
+          const field = $('#reserveMinutes');
+          field.value = bank.reserveMinutes;
+          field.onchange = () => {
+            if (field.reportValidity()) {
+              bank.reserveMinutes = Number(field.value);
+              mods.save();
+              bankDisplay();
+            } else field.value = bank.reserveMinutes;
+          };
+        }
+        $('#autoPick').checked = bank.pick;
+        $('#autoPick').onchange = (e) => {
+          bank.pick = e.target.checked;
+          mods.save();
+        };
+        for (const [id, k] of [
+          ['bankFloor', 'floor'],
+          ['bankRate', 'share'],
+        ]) {
+          const field = $('#' + id);
+          field.value = bank[k];
+          field.onchange = () => {
+            if (field.reportValidity()) {
+              bank[k] = Number(field.value);
+              mods.save();
+              bankDisplay();
+            } else field.value = bank[k];
+          };
+        }
+        $('#pickReason').textContent = bank.reason || '';
+        bankDisplay();
+      }
+
+      const journal = (state.dropLog ??= []);
+      let dirtyLog = false;
+      const dropMap = new WeakMap(),
+        sessionGround = new Set();
+      const logTime = () => new Date().toLocaleTimeString('pt-BR');
+      function entry(data) {
+        const e = { at: Date.now(), time: logTime(), ...data };
+        journal.unshift(e);
+        journal.length = Math.min(400, journal.length);
+        dirtyLog = true;
+        return e;
+      }
+      function noteChange(e, fields) {
+        for (const [k, v] of Object.entries(fields))
+          if (e[k] !== v) {
+            e[k] = v;
+            dirtyLog = true;
+          }
+      }
+      function dropScan() {
+        if (!player()) return;
+        const today = new Date().toLocaleDateString('pt-BR');
+        for (const b of [
+          ...document.querySelectorAll('#cDrops [data-a=ficha][data-id]'),
+        ].reverse()) {
+          const id = b.dataset.id,
+            name = b.querySelector('b')?.textContent?.trim(),
+            info = b.querySelector('small')?.textContent || '',
+            time = info.match(/\d\d:\d\d/)?.[0],
+            grade = info.match(/N\s*(\d+,\d+)/)?.[1];
+          if (!id || !name || journal.some((r) => r.id === id && r.type === 'drop')) continue;
+          const e = journal.find(
+            (r) =>
+              r.type === 'drop' && !r.id && r.time === time && r.name === name && r.grade === grade,
+          );
+          if (e) noteChange(e, { id });
+          else entry({ type: 'drop', id, name, time, grade, day: today, origin: 'Drops recentes' });
+        }
+        for (const line of [...document.querySelectorAll('#cLog .clog p')].reverse()) {
+          const text = line.textContent.trim(),
+            m = text.match(/^(\d\d:\d\d)\s+(Caiu|No chão):\s*(.+?)\s+\(N\s*(\d+,\d+)\)/i);
+          if (!m) continue;
+          const [, time, origin, name, grade] = m;
+          const old = journal.find(
+            (r) => r.type === 'drop' && r.name === name && r.grade === grade && r.time === time,
+          );
+          if (old) {
+            if (origin === 'No chão') noteChange(old, { ground: true });
+            continue;
+          }
+          entry({
+            type: 'drop',
+            time,
+            name,
+            grade,
+            day: today,
+            origin,
+            ground: origin === 'No chão',
+          });
+        }
+        const current = Number(
+          document
+            .querySelector('#cSess')
+            ?.textContent.match(/Auto-vendidos\s*([\d.]+)/)?.[1]
+            ?.replace(/\./g, ''),
+        );
+        if (Number.isFinite(current)) {
+          if (state.nativeSales != null && current > state.nativeSales)
+            entry({
+              type: 'native',
+              name: 'Venda automática do jogo ×' + (current - state.nativeSales),
+            });
+          if (current !== state.nativeSales) {
+            state.nativeSales = current;
+            dirtyLog = true;
+          }
+        }
+        for (const el of document.querySelectorAll('.scene #loot.loot > *')) groundEntry(el);
+        if (dirtyLog) {
+          mods.save();
+          dirtyLog = false;
+          renderLog();
+        }
+      }
+      function groundEntry(el) {
+        const known = dropMap.get(el);
+        if (known && known.id === (el.dataset.id || el.dataset.itemId)) return known;
+        const id = el.dataset.id || el.dataset.itemId,
+          raw =
+            el.title ||
+            el.getAttribute('aria-label') ||
+            el.querySelector('img')?.alt ||
+            el.textContent.trim() ||
+            'Item no chão';
+        const name = raw.split('\n')[0].split(' · N')[0].slice(0, 75);
+        let e = journal.find(
+          (r) =>
+            r.type === 'drop' &&
+            ((id && r.id === id) ||
+              (!r.collected &&
+                !r.observed &&
+                (!id || !r.id) &&
+                Date.now() - r.at < 10000 &&
+                r.name === name)),
+        );
+        if (!e) e = entry({ type: 'drop', name, id });
+        noteChange(e, { ground: true, observed: true });
+        dropMap.set(el, e);
+        sessionGround.add(e);
+        return e;
+      }
+      function reconcileDrops(list) {
+        for (const r of journal) {
+          if (r.type !== 'drop' || r.collected || r.sold) continue;
+          const byId = r.id && list.find((t) => t.id === r.id);
+          if (byId) {
+            noteChange(r, {
+              collected: true,
+              name: byId.name,
+              grade: byId.grade?.toFixed(2).replace('.', ','),
+            });
+            continue;
+          }
+          if (r.ground && !r.id && !r.possible) {
+            const hits = list.filter(
+              (t) =>
+                t.name === r.name &&
+                !state.items.some((old) => old.id === t.id) &&
+                (!r.grade || t.grade === Number(r.grade.replace(',', '.'))),
+            );
+            if (hits.length === 1) noteChange(r, { possible: true });
+          }
+        }
+        if (dirtyLog) renderLog();
+      }
+      function recordSale(t, verified) {
+        const same = journal.find((r) => r.type === 'drop' && r.id === t.id);
+        if (same) noteChange(same, { sold: true, collected: true });
+        entry({
+          type: 'sale',
+          id: t.id,
+          name: t.name,
+          npc: t.npc,
+          grade: Number.isFinite(t.grade) ? fmt(t.grade) : null,
+          verified,
+        });
+      }
+      function renderLog() {
+        const box = $('#journal');
+        if (!box) return;
+        const only = $('#onlyUnclear')?.checked;
+        const drops = journal.filter((e) => e.type === 'drop'),
+          unclear = drops.filter((e) => !e.collected);
+        $('#jStats').textContent =
+          drops.length +
+          ' registros · ' +
+          (drops.length - unclear.length) +
+          ' confirmados na mochila · ' +
+          unclear.length +
+          ' sem confirmação';
+        const native = document.querySelector('#au-autosell')?.checked,
+          cut = document.querySelector('#cAuto [data-ch=asn]')?.value;
+        $('#nativeInfo').textContent =
+          'Ímã do jogo ' +
+          (document.querySelector('#au-autoloot')?.checked ? 'ligado' : 'desligado') +
+          ' · Auto-venda nativa ' +
+          (native ? 'abaixo de ' + (cut || '?') : 'desligada');
+        box.replaceChildren();
+        for (const r of only ? unclear : journal) {
+          const a = document.createElement('article');
+          a.className = 'card';
+          const title = document.createElement('b');
+          title.textContent = r.time + ' · ' + r.name + (r.grade ? ' · N ' + r.grade : '');
+          const info = document.createElement('div');
+          info.className = r.type === 'drop' && !r.collected ? 'warn' : 'good';
+          info.textContent =
+            r.type === 'native'
+              ? 'Contador do jogo · sem identificação individual'
+              : r.type === 'sale'
+                ? (r.verified ? 'Venda confirmada' : 'Saiu da mochila após venda') +
+                  ' · ' +
+                  fmt(r.npc) +
+                  ' ouro'
+                : [
+                    r.ground ? 'No chão' : r.origin || 'Drop',
+                    r.tries ? r.tries + ' tentativa(s)' : '',
+                    r.sold
+                      ? 'Vendido ao NPC'
+                      : r.collected
+                        ? 'Coleta confirmada pelo ID'
+                        : r.possible
+                          ? 'Provável coleta, sem ID comum'
+                          : 'Sem confirmação',
+                  ]
+                    .filter(Boolean)
+                    .join(' → ');
+          a.append(title, info);
+          box.append(a);
+        }
+      }
+      function logPage() {
+        root.innerHTML =
+          '<section class="card"><h2>Histórico de drops</h2><p id="jStats"></p><p id="nativeInfo" ' +
+          'class="muted"></p><label><input type="checkbox" id="onlyUnclear"> Só sem confirmação</label><p ' +
+          'class="muted">Últimos 400 registros locais. Itens antigos, vendidos pelo jogo ou sem ID podem ' +
+          'ficar sem confirmação. Isso não prova perda.</p></section><div id="journal"></div>';
+        $('#onlyUnclear').onchange = renderLog;
+        renderLog();
+      }
+      const observer = new MutationObserver((ms) =>
+        guarded('Registro de drops', () => {
+          if (!player()) return;
+          for (const m of ms)
+            for (const el of m.addedNodes)
+              if (el.nodeType === 1 && m.target.id === 'loot') groundEntry(el);
+          if (watched?.children.length) collect();
+        }),
+      );
+      let watched;
+      function watchDrops() {
+        if (!host.isConnected) {
+          observer.disconnect();
+          clearInterval(logTimer);
+          return;
+        }
+        const target = document.querySelector('.scene #loot');
+        if (watched !== target) {
+          observer.disconnect();
+          watched = target;
+          if (target) observer.observe(target, { childList: true });
+        }
+        dropScan();
+      }
+      const logTimer = setInterval(() => guarded('Histórico', watchDrops), 1200);
+
+      const policy = (state.automatic ??= {
+        equip: false,
+        loot: false,
+        buy: false,
+        type: 'Poção Pequena',
+        low: 50,
+        goal: 200,
+        reserve: 100000,
+        cap: 10000,
+        spent: 0,
+        budget: 50000,
+      });
+      const names = {
+        Arma: 'arma',
+        Picareta: 'picareta',
+        Capacete: 'capacete',
+        Peitoral: 'peitoral',
+        'Calças': 'calcas',
+        Botas: 'botas',
+        Amuleto: 'amuleto',
+      };
+      policy.adaptive ??= true;
+      let actionAt = 0;
+      function notice(t) {
+        logAlert('Gigi', t);
+        state.history = [
+          new Date().toLocaleTimeString('pt-BR') + ' · ' + t,
+          ...(state.history || []),
+        ].slice(0, 10);
+        mods.save();
+        if ($('#glog')) $('#glog').textContent = state.history.join('\n');
+      }
+
+      const pauses = new Set();
+      function diagnose(area, error) {
+        const text = String(error?.message || error || 'Erro sem mensagem')
+          .replace(/https?:\/\/[^\s]+/g, '[endereço]')
+          .slice(0, 170);
+        const stack = String(error?.stack || '')
+          .split('\n')
+          .slice(1, 4)
+          .map((t) => t.trim().split(' (')[0].slice(0, 48))
+          .join(' › ');
+        const info = area + ' · ' + text + ' ' + stack;
+        if (state.errors?.[0]?.info === info) return;
+        logAlert('Erro', area + ' · ' + text);
+        state.errors = [
+          { time: new Date().toLocaleString('pt-BR'), info },
+          ...(state.errors || []),
+        ].slice(0, 15);
+        try {
+          mods.save();
+        } catch {}
+        const label = shadow.querySelector('#help');
+        if (label) label.textContent = 'Erros (' + state.errors.length + ')';
+        console.error('[Gigi] ' + area, error);
+      }
+      function guarded(key, fn) {
+        if (pauses.has(key)) return;
+        try {
+          return fn();
+        } catch (error) {
+          pauses.add(key);
+          diagnose(key, error);
+        }
+      }
+      function ownError(e) {
+        const src =
+          String(e.filename || '') + ' ' + String(e.error?.stack || e.reason?.stack || '');
+        if (!/Gigi-CraftIdle\.user\.js|userscript\.html\?name=Gigi[^\s]*CraftIdle/i.test(src))
+          return;
+        diagnose('Interface da Gigi', e.error || e.reason || e.message);
+      }
+      window.addEventListener('error', ownError);
+      window.addEventListener('unhandledrejection', ownError);
+      function renderErrors() {
+        let d = document.createElement('details'),
+          h = document.createElement('summary');
+        h.textContent = 'Diagnóstico local · ' + (state.errors?.length || 0) + ' erro(s)';
+        d.append(h);
+        d.open = !!state.errors?.length;
+        for (let row of state.errors || []) {
+          let p = document.createElement('p');
+          p.textContent = row.time + ' · ' + row.info;
+          d.append(p);
+        }
+        if (!state.errors?.length)
+          d.append(
+            'Nenhum erro da Gigi registrado. Mensagens de outros scripts do site não entram aqui.',
+          );
+        root.prepend(d);
+      }
+
+      function createWorkshop({ state, save, notice, clearGame, lowerGold, withFicha, fmt }) {
+        const c = (state.workshop ??= {
+          mine: false,
+          smelt: false,
+          max: 11,
+          min: 1,
+          coal: 0,
+          forge: false,
+          refine: false,
+          ench: false,
+          reserve: 500000,
+          budget: 0,
+          spent: 0,
+          attempts: 1,
+          chance: 70,
+          slot: 'Picareta',
+          attr: 0,
+          refTarget: 1,
+          bars: 0,
+          enTarget: 1,
+          stones: 1,
+          effect: 'Eficiência',
+          status: {},
+        });
+        const layers = [
+          'Superfície',
+          'Rocha Rasa',
+          'Veios de Ferro',
+          'Galerias de Ouro',
+          'Gruta Cristalina',
+          'Veio Esmeraldino',
+          'Basalto Negro',
+          'Geodo Violeta',
+          'Coração Rubro',
+          'Fossa Abissal',
+          'Fenda Celeste',
+          'Núcleo Primordial',
+        ];
+        const mats = [
+          'Madeira',
+          'Pedra',
+          'Cobre',
+          'Ferro',
+          'Ouro',
+          'Diamante',
+          'Esmeralda',
+          'Obsidiana',
+          'Ametista',
+          'Rubi',
+          'Abissal',
+          'Celestial',
+          'Primordial',
+        ];
+        const q = (s) => document.querySelector(s);
+        const num = (s) => Number(s?.replace(/\./g, ''));
+        const ok = (b) =>
+          !!b?.offsetWidth &&
+          !b.disabled &&
+          !b.classList.contains('off') &&
+          !b.classList.contains('lock') &&
+          b.getAttribute('aria-disabled') !== 'true';
+        let pane;
+        function msg(k, v) {
+          c.status[k] = v;
+          const e = pane?.querySelector('[data-wstatus=' + k + ']');
+          if (e) e.textContent = v;
+          return false;
+        }
+        function visit(k, fn) {
+          if (!clearGame()) return false;
+          const tab = q((k === 'mina' ? '' : '.tab') + '[data-a=tab][data-k=' + k + ']'),
+            p = q('#panel');
+          if (!p || !tab || tab.disabled) return false;
+          tab.click();
+          try {
+            return !!(p.offsetWidth && fn(p));
+          } finally {
+            if (p.offsetWidth && !q('#modal')?.offsetWidth) q('.side [data-a=pclose]')?.click();
+          }
+        }
+        function mine() {
+          return visit('mina', (p) => {
+            const rows = [...p.querySelectorAll('.area')],
+              here = p.querySelector('.area.here .ai b')?.innerText.trim(),
+              index = layers.indexOf(here);
+            if (index === -1 || !p.innerText.includes('Mineração nível'))
+              return msg('mine', 'Aguardando dados da mina.');
+            if (c.minePending) {
+              if (here !== c.minePending) {
+                c.mine = false;
+                c.minePending = null;
+                notice('Mina pausada • mudança não confirmada');
+                return msg('mine', 'Mudança não confirmada.');
+              }
+              c.minePending = null;
+              notice('Mineração em ' + here);
+            }
+            if (index >= c.max) return msg('mine', here + ' · limite atingido.');
+            const target = index + 1,
+              b = p.querySelector('button[data-a=layer][data-i="' + target + '"]');
+            const row = b?.closest('.area');
+            if (
+              !ok(b) ||
+              !rows.includes(row) ||
+              row.querySelector('.ai b')?.innerText.trim() !== layers[target] ||
+              b.innerText.trim() !== 'Minerar'
+            )
+              return msg('mine', here + ' · aguardando ' + layers[target] + '.');
+            const req = row.innerText.match(/Mineração ([\d.]+) · picareta de (\S+) ou melhor/i);
+            const has = p.innerText.match(
+              /Mineração nível ([\d.]+) · picareta: Picareta de (\S+)/i,
+            );
+            if (
+              !req ||
+              !has ||
+              num(has[1]) < num(req[1]) ||
+              mats.indexOf(req[2]) < 0 ||
+              mats.indexOf(has[2]) < mats.indexOf(req[2])
+            )
+              return msg('mine', 'Aguardando nível e picareta.');
+            if (
+              !simGate({
+                action: 'Mina',
+                item: layers[target],
+                benefit:
+                  'Mineração ' +
+                  has[1] +
+                  ' ≥ ' +
+                  req[1] +
+                  ' · picareta de ' +
+                  has[2] +
+                  ' · sem custo de ouro',
+              })
+            )
+              return false;
+            c.minePending = layers[target];
+            msg('mine', 'Mudando para ' + layers[target]);
+            save();
+            b.click();
+            return true;
+          });
+        }
+        function smelt() {
+          return visit('fornalha', (p) => {
+            const text = p.innerText,
+              btn = p.querySelector('button[data-a=smeltall]');
+            const coal = num(text.match(/([\d.]+)\s+Carvão\s+dá para/)?.[1]);
+            const ores = [...p.querySelectorAll('button[data-a=fzsel][data-s=m]')].filter(
+              (b) => b.offsetWidth,
+            );
+            const types = new Map();
+            for (const b of ores) {
+              const n = num(b.innerText.match(/\n([\d.]+)$/)?.[1]);
+              if (!b.dataset.k?.startsWith('min_') || !Number.isSafeInteger(n) || n <= 0)
+                return msg('smelt', 'Aguardando quantidade exata.');
+              types.set(b.dataset.k, n);
+            }
+            const total = [...types.values()].reduce((a, b) => a + b, 0);
+            if (c.smeltPending) {
+              if (!ores.length || coal < c.smeltPending.coal) {
+                notice('Fornalha • lote encaminhado de ' + fmt(c.smeltPending.total) + ' minérios');
+                c.smeltPending = null;
+              } else if (Date.now() - c.smeltPending.time > 90000) {
+                c.smeltPending = null;
+                c.smelt = false;
+                notice('Fornalha pausada • lote não confirmado');
+                return msg('smelt', 'Lote não confirmado.');
+              } else return msg('smelt', 'Aguardando a fila de fundição.');
+            }
+            if (!/Fornalha \d+\nlivre/.test(text)) {
+              c.wake = Date.now() + 120000;
+              return msg('smelt', 'Fornalha ocupada. Aguardando vaga.');
+            }
+            if (!total || total < c.min)
+              return msg('smelt', fmt(total) + ' minérios disponíveis. Aguardando o lote.');
+            if (!Number.isSafeInteger(coal) || coal - Math.ceil(total / 2) < c.coal)
+              return msg('smelt', 'Aguardando carvão para preservar a reserva.');
+            if (
+              !ok(btn) ||
+              btn.innerText.trim() !== 'Fundir todos os minérios' ||
+              p.querySelectorAll('button[data-a=smeltall]').length !== 1
+            )
+              return msg('smelt', 'Aguardando liberação da fornalha.');
+            if (
+              !simGate({
+                action: 'Fornalha',
+                item: fmt(total) + ' minérios',
+                benefit: 'Lote previsto · ' + types.size + ' tipos de minério',
+                materials: [
+                  { name: 'Carvão', have: coal, qty: Math.ceil(total / 2), keep: c.coal },
+                  ...[...types].map(([k, v]) => ({ name: k.replace('min_', ''), have: v, qty: v })),
+                ],
+              })
+            )
+              return false;
+            c.smeltPending = { time: Date.now(), coal, total };
+            msg('smelt', 'Enviando ' + fmt(total) + ' minérios.');
+            save();
+            btn.click();
+            return true;
+          });
+        }
+        const gearNames = [
+          'Arma',
+          'Picareta',
+          'Capacete',
+          'Peitoral',
+          'Calças',
+          'Botas',
+          'Amuleto',
+        ];
+        const kinds = {
+          Arma: 'espada',
+          Picareta: 'picareta',
+          Capacete: 'capacete',
+          Peitoral: 'peitoral',
+          Calças: 'calcas',
+          Botas: 'botas',
+          Amuleto: 'amuleto',
+        };
+        const worn = (slot) => state.items.find((t) => t.equipped && t.slot === slot);
+        function stop(k, reason) {
+          c[k] = false;
+          msg(k, reason);
+          notice('Oficina • ' + reason);
+          const check = pane?.querySelector('[data-flag=' + k + ']');
+          if (check) {
+            check.checked = false;
+            check.closest('details').querySelector('[data-state]').textContent = 'Desligado';
+          }
+          return false;
+        }
+
+        // A prévia do jogo já desconta a quebra. A peça atual é mantida em caso de perda.
+        // Aproximação usando o ganho típico, sem presumir que todo sucesso seja igual.
+        function forgeProjection(recipe, fee, chance, gain, priority, stat, ref) {
+          const materials = [{ name: recipe[3], have: num(recipe[1]), qty: num(recipe[2]) }];
+          if (recipe[5])
+            materials.push({ name: 'Tábua', have: num(recipe[4]), qty: num(recipe[5]) });
+          if (
+            !(
+              Number.isSafeInteger(fee) &&
+              fee > 0 &&
+              Number.isFinite(gain) &&
+              gain > 0 &&
+              chance > 0 &&
+              chance <= 100
+            ) ||
+            materials.some(
+              (m) =>
+                !Number.isSafeInteger(m.have) ||
+                !Number.isSafeInteger(m.qty) ||
+                m.qty <= 0 ||
+                m.have < m.qty,
+            )
+          )
+            return null;
+          const model=craftModel(recipe[7],stat,ref,chance/100),
+            p=model.chance, weighted = p * gain,
+            scarcity = Math.max(...materials.map((m) => m.qty / m.have));
+          const pct = (x) => (100 * x).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
+          return {
+            materials,
+            model, gain, score: (weighted * priority) / (fee * (1 + scarcity)),
+            benefit:
+              stat +
+              ' +' +
+              pct(gain) +
+              ' típico × ' +
+              pct(p) +
+              ' de chance ≈ +' +
+              pct(weighted) +
+              ' por tentativa · ' +
+              fmt(Math.ceil(fee / p)) +
+              ' ouro por melhoria em média se a chance continuar igual',
+          };
+        }
+        function smartForge() {
+          const wait = (v) => {
+            if (v !== 'Aguardando acesso à bancada de Forjar.')
+              simGate({ action: 'Forja', item: 'Avaliação', reason: v });
+            return msg('forge', v);
+          };
+          if (
+            c.craftPending ||
+            bank.trial ||
+            ai.trial ||
+            policy.wait ||
+            sales.pending ||
+            altar.pending ||
+            !player() ||
+            !clearGame()
+          )
+            return wait('Aguardando confirmação da ação anterior.');
+          if (!policy.equip) return wait('Equipar melhor peça está desligado.');
+          if (plan?.hold) return wait(plan.forge);
+          const seconds = Math.ceil((120000 - (Date.now() - (c.craftAt || 0))) / 1000);
+          if (seconds > 0)
+            return wait(
+              'Intervalo entre tentativas · nova avaliação em até ' + (seconds + 30) + ' s.',
+            );
+          const funds = finances(),
+            budget = Math.min(
+              funds.available,
+              Math.max(0, funds.gold - funds.reserve - healingBuffer()),
+            );
+          const shortage = (name, fee) =>
+            name +
+            ' · ' +
+            (funds.settling
+              ? 'atualizando saldo. '
+              : !funds.income
+                ? 'sem renda medida. '
+                : funds.limit < fee
+                  ? 'a renda precisa atingir ' +
+                    fmt(Math.ceil((fee * 100) / bank.share)) +
+                    ' ouro/h para caber no limite de ' +
+                    bank.share +
+                    '%. '
+                  : funds.limit - funds.spent < fee
+                    ? 'limite por hora de ' +
+                      fmt(funds.limit) +
+                      ' ouro, gastos ' +
+                      fmt(funds.spent) +
+                      '. '
+                    : funds.gold - funds.reserve - healingBuffer() < fee
+                      ? 'reserva e cura protegidas. '
+                      : 'margem após poções e gastos insuficiente. ') +
+            'Custa ' +
+            fmt(fee) +
+            ' ouro, livre ' +
+            fmt(budget) +
+            ', faltam ' +
+            fmt(fee - budget) +
+            '.';
+          const level = num(q('.prof .lvn')?.textContent?.trim() || '');
+          if (!level || !['Frente', 'Atrás'].includes(position))
+            return msg('forge', 'Aguardando nível e formação.');
+          const thresholds = [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000];
+          const weapons = ['Espada', 'Machado', 'Maça', 'Lança', 'Arco', 'Grimório'];
+          const equipped = gearNames
+            .filter((slot) => slot !== 'Picareta' && (c.focus === 'Automático' || c.focus === slot))
+            .map(worn)
+            .filter(
+              (t) =>
+                t?.id &&
+                t.power &&
+                state.items.filter((x) => x.slot === t.slot && x.equipped).length === 1,
+            );
+          if (!equipped.length) return msg('forge', 'Aguardando leitura das peças equipadas.');
+          const slots = equipped.filter(
+            (t) =>
+              !changes.some((x) => x.slot === t.slot) &&
+              !state.items.some(
+                (x) =>
+                  x.slot === t.slot &&
+                  !x.equipped &&
+                  (!x.power ||
+                    (x.power > t.power &&
+                      t.slot !== 'Amuleto' &&
+                      (x.comparison?.reference !== t.id || !Number.isFinite(x.comparison?.delta)))),
+              ),
+          );
+          if (!slots.length) return wait('Aguardando comparação ou troca de peça da mochila.');
+          const rank = (t) => (t.material === 'Couro' ? 0 : mats.indexOf(t.material));
+          const ceiling = thresholds.findLastIndex((n) => level >= n);
+          const weapon = slots.find((t) => t.slot === 'Arma');
+          const path =
+            weapon?.id &&
+            c.path?.id === weapon.id &&
+            Date.now() - c.path.at < 600000 &&
+            c.path.direct;
+          if (path)
+            return wait(
+              'Possível evolução direta detectada. Forja suspensa para evitar gasto duplicado.',
+            );
+          c.weaponLevel =
+            weapon && rank(weapon) === ceiling && thresholds[ceiling + 1]
+              ? weapon.name +
+                ' · ' +
+                mats[ceiling + 1] +
+                ' exige nível ' +
+                thresholds[ceiling + 1] +
+                ' (atual ' +
+                level +
+                ').'
+              : '';
+          const target = [weapon, ...slots].find((t) => t && rank(t) >= 0 && rank(t) < ceiling);
+          const next = thresholds[ceiling + 1];
+          const locked = next
+            ? 'Nível ' + level + '/' + next + ' para ' + mats[ceiling + 1] + '.'
+            : 'Último material conhecido.';
+          if (!target) return wait('Sem material superior liberado. ' + locked);
+          const label = weaponName(target) + ' de ' + mats[ceiling];
+          const feeHint = [0, 1510, 3300, 7970][ceiling];
+          if (funds.economy?.paused)
+            return wait('Caça sem margem após as poções. Gastos opcionais pausados.');
+          if (!budget)
+            return wait(
+              feeHint
+                ? 'Estimativa · ' + shortage(label, feeHint)
+                : label + ' · sem saldo livre após reservas e limite por hora.',
+            );
+          let reason = '',
+            reasonRank = -1;
+          function reject(t, kind, i, why) {
+            const weight = (t === target ? 100 : 0) + i * 2 + (kind === weaponName(t) ? 1 : 0);
+            if (weight > reasonRank) {
+              reasonRank = weight;
+              reason = kind + ' de ' + mats[i] + ' · ' + why;
+            }
+          }
+          wait('Aguardando acesso à bancada de Forjar.');
+          return visit('forja', (p) => {
+            const get = (a) => p.querySelector('[data-a=' + a + '].on');
+            const active = (a) => (a === 'fti' ? get(a)?.dataset.i : get(a)?.dataset.k);
+            const orig = ['ft', 'fti', 'fc'].map(active);
+            if (orig.some((v) => v == null)) return msg('forge', 'Aguardando a bancada de Forjar.');
+            const select = (a, v) => {
+              v = String(v);
+              if (active(a) === v) return true;
+              const b = [...p.querySelectorAll('[data-a=' + a + ']')].find(
+                (el) => (a === 'fti' ? el.dataset.i : el.dataset.k) === v,
+              );
+              if (!ok(b) || b.innerText.includes('🔒')) return false;
+              b.click();
+              return active(a) === v;
+            };
+            const decimal = (v) =>
+              Number(v?.replace(/\./g, '').replace(',', '.').replace('−', '-'));
+            const options = [];
+            function inspect(t, kind, i) {
+              const type = kind
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase();
+              const fail = (why) => reject(t, kind, i, why);
+              if (!select('ft', type) || !select('fti', i) || !select('fc', ''))
+                return fail('receita bloqueada ou indisponível.');
+              const text = p.innerText,
+                metal = mats[i],
+                name = kind + ' de ' + metal;
+              const recipe = text
+                .split('BANCADA\n')
+                .at(-1)
+                .split('\nCATALISADOR')[0]
+                .match(
+                  /^([\d.]+)\/([\d.]+)\n([^\n]+)\n\+\n(?:([\d.]+)\/([\d.]+)\nTábua\n\+\n)?([\d.]+)\nOuro\n➜\n\?\n([^\n]+)\nNível ([\d.]+)/,
+                );
+              if (
+                !recipe ||
+                recipe[7] !== name ||
+                recipe[3] !== (i === 1 ? 'Pedra' : 'Lingote de ' + metal) ||
+                num(recipe[8]) > level
+              )
+                return fail('não foi possível confirmar a receita e o nível.');
+              const fee = num(recipe[6]);
+              if (!(fee > 0)) return fail('custo não confirmado.');
+              const missing = [];
+              if (num(recipe[1]) < num(recipe[2]))
+                missing.push(recipe[3] + ' ' + recipe[1] + '/' + recipe[2]);
+              if (recipe[5] && num(recipe[4]) < num(recipe[5]))
+                missing.push('Tábuas ' + recipe[4] + '/' + recipe[5]);
+              if (fee > budget) missing.push(shortage('Ouro', fee));
+              if (missing.length) return fail(missing.join(' · '));
+              if (!text.includes('No lugar de\n' + t.name + '\n→\n' + name + '\n'))
+                return fail('comparação com ' + t.name + ' indisponível.');
+              const stat =
+                t.slot === 'Arma'
+                  ? 'Dano por segundo'
+                  : t.slot === 'Amuleto'
+                    ? 'Resistência'
+                    : 'Tempo até cair';
+              const row = text
+                .split('Chance de sair melhor\n')[1]
+                ?.trim()
+                .split('\n')[0]
+                .split('\t');
+              if (!row || row.length !== 4 || row[0] !== stat || !row[3].endsWith('%'))
+                return fail('prévia de ' + stat + ' indisponível.');
+              const chance = decimal(row[3].slice(0, -1)),
+                delta = decimal(row[2].replace(/( s|%)$/, '')),
+                typical = Math.abs(decimal(row[1].replace(/( s|% de dano)$/, '')));
+              if (!(chance >= 0 && chance <= 100)) return fail('chance desconhecida.');
+              if (chance < c.chance)
+                return fail('chance ' + chance + '%, mínimo ' + c.chance + '%.');
+              if (!(delta > 0 && typical > delta))
+                return fail('sem ganho previsto em ' + stat + '.');
+              let gain = delta / (typical - delta);
+              if (t.slot === 'Arma' && !text.includes('a fila da formação')) {
+                const old = weaponRate(t, position),
+                  rate = weaponRate({ name }, position);
+                if (!old || !rate) return fail('posição não confirmada.');
+                gain = (typical * rate) / ((typical - delta) * old) - 1;
+              }
+
+              const fragile = build?.role === 'Sobrevivência';
+              const minimum = fragile && stat === 'Tempo até cair' ? 0.01 : 0.02;
+              if (!Number.isFinite(gain) || gain + 1e-10 < minimum)
+                return fail('ganho em ' + stat + ' abaixo de ' + Math.round(100 * minimum) + '%.');
+              if (t.slot === 'Amuleto' && position === 'Atrás' && !/Ataque\t[\d.]+\t\+/.test(text))
+                return fail('sem ganho de ataque na retaguarda.');
+              const priority =
+                position === 'Frente'
+                  ? stat === 'Tempo até cair'
+                    ? 1.5
+                    : 1
+                  : t.slot === 'Arma'
+                    ? 1.5
+                    : 1;
+              const btn = p.querySelector('button[data-a=craft][data-n="1"]');
+              if (
+                !ok(btn) ||
+                btn.innerText.trim() !== 'Forjar' ||
+                active('ft') !== type ||
+                active('fti') !== String(i) ||
+                active('fc') !== ''
+              )
+                return fail('botão Forjar indisponível.');
+              return {
+                attempts: Math.min(
+                  Math.floor(budget / fee),
+                  Math.floor(num(recipe[1]) / num(recipe[2])),
+                  recipe[5] ? Math.floor(num(recipe[4]) / num(recipe[5])) : Infinity,
+                ),
+                t,
+                kind,
+                i,
+                name,
+                fee,
+                chance,
+                type,
+                stat,
+                btn,
+                stock: recipe[3],
+                before: num(recipe[1]),
+                qty: num(recipe[2]),
+                projection: forgeProjection(
+                  recipe,
+                  fee,
+                  chance,
+                  gain,
+                  fragile
+                    ? stat === 'Tempo até cair'
+                      ? 2.5
+                      : t.slot === 'Arma'
+                        ? 0.8
+                        : 1
+                    : priority,
+                  stat,t,
+                ),
+              };
+            }
+            try {
+              for (const t of slots) {
+                const tier = t.material === 'Couro' ? 0 : mats.indexOf(t.material);
+                if (tier < 0) continue;
+                for (let i = mats.length - 1; i > tier; i--) {
+                  if (level < thresholds[i]) continue;
+                  const list = [];
+                  for (const kind of t.slot === 'Arma' ? weapons : [t.slot]) {
+                    const o = inspect(t, kind, i);
+                    if (o?.projection) list.push(o);
+                  }
+                  if (list.length) {
+                    options.push(...list);
+                  }
+                }
+              }
+              const best = options.sort(
+                (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
+              )[0];
+              previewCraft('Forja',options,budget,reason||locked);
+              if (!best) return msg('forge', reason || locked);
+              const { t, kind, i } = best,
+                check = inspect(t, kind, i);
+              if (
+                !check ||
+                check.fee !== best.fee ||
+                check.name !== best.name ||
+                !player() ||
+                !c.forge ||
+                q('#modal')?.offsetWidth ||
+                !check.btn.isConnected ||
+                !check.projection ||
+                JSON.stringify(check.projection.materials) !==
+                  JSON.stringify(best.projection.materials)
+              )
+                return wait('Prévia ou materiais mudaram. Aguardando nova leitura.');
+              if (
+                !simGate({
+                  action: 'Forja',
+                  item: check.name,
+                  gold: check.fee,
+                  materials: check.projection.materials,
+                  benefit: check.projection.benefit + ' · opções viáveis ' + options.length,
+                })
+              )
+                return wait('Aguardando margem para a forja. Consulte a simulação.');
+              if (!debit('Forja', check.fee))
+                return wait('Saldo, receita ou seleção mudou. Reavaliando no próximo ciclo.');
+              c.craftAt = Date.now();
+              c.craftPending = {
+                prediction:craftTicket(check.projection,t),
+                at: c.craftAt,
+                slot: t.slot,
+                name: check.name,
+                stock: check.stock,
+                before: check.before,
+                qty: check.qty,
+                oldId: t.id,
+                ids: state.items.map((x) => x.id),
+              };
+              const line =
+                check.name +
+                ' · ' +
+                check.chance +
+                '% em ' +
+                check.stat +
+                ' · ' +
+                fmt(check.fee) +
+                ' ouro · capacidade atual: ' +
+                check.attempts +
+                ' tentativa(s)';
+              msg('forge', line);
+              notice('Forja · ' + line);
+              save();
+              check.btn.click();
+              const tut = q('#mbody button[data-a=ftutok]');
+              if (
+                ok(tut) &&
+                tut.innerText.trim() === 'Entendi, forjar!' &&
+                q('#mbody').innerText.includes('Sua primeira forja') &&
+                active('ft') === check.type &&
+                active('fti') === String(i) &&
+                active('fc') === '' &&
+                check.btn.isConnected &&
+                player()
+              )
+                tut.click();
+              stamp = Date.now() - 23500;
+              return true;
+            } finally {
+              if (!q('#modal')?.offsetWidth) {
+                select('ft', orig[0]);
+                select('fti', orig[1]);
+                select('fc', orig[2]);
+              }
+            }
+          });
+        }
+        function checkCraft(inv) {
+          const test = c.craftPending;
+          if (!test) {
+            if (!c.rechecked218) {
+              c.rechecked218 = true;
+              if (
+                !c.forge &&
+                c.status.forge === 'Forja pausada · resultado incerto.' &&
+                state.workshop.resumeForge === true
+              ) {
+                c.forge = true;
+                c.craftAt = Math.max(c.craftAt || 0, Date.now() - 60000);
+                msg('forge', 'Pausa antiga detectada. Reavaliando a mochila e a banca em 1 min.');
+                notice('Forja · nova avaliação após pausa antiga. Débito anterior preservado.');
+              }
+              save();
+            }
+            return;
+          }
+          const fresh = inv.items.filter(
+            (x) =>
+              x.slot === test.slot &&
+              x.name === test.name &&
+              !test.ids.includes(x.id) &&
+              x.id &&
+              x.power,
+          );
+          let result;
+          if (fresh.length === 1) {
+            const item = fresh[0];
+            result =
+              'Forjada ' +
+              item.name +
+              ' · Poder ' +
+              fmt(item.power) +
+              (changes.some((t) => t.id === item.id)
+                ? ' · melhor peça na fila de equipar'
+                : ' · sem troca automática');
+          } else if (Date.now() - test.at > 20000) {
+            const used = Number(inv.materials?.[test.stock]) <= test.before - test.qty;
+            if (!used || fresh.length) {
+              if (Date.now() - test.at < 120000) {
+                msg('forge', 'Conferindo materiais e mochila antes de liberar outra tentativa.');
+                return;
+              }
+              c.forge = false;
+              result = 'Forja pausada · resultado incerto.';
+            } else result = 'Materiais consumidos sem nova peça · ' + test.name;
+          } else return;
+          guarded('Resultado da forja',()=>compareCraft(test,inv));
+          c.craftPending = null;
+          msg('forge', result);
+          notice(result);
+          save();
+        }
+
+        function forge(pick = false) {
+          const c = pick
+            ? {
+                attempts: 1,
+                focus: 'Picareta',
+                budget: finances().available,
+                reserve: finances().reserve,
+                spent: 0,
+                chance: 50,
+                status: {},
+              }
+            : state.workshop;
+          if (pick) {
+            const t = worn('Picareta');
+            if (
+              !bank.pick ||
+              bank.trial ||
+              !t ||
+              changes.some((i) => i.slot === 'Picareta') ||
+              finances().available <= 0 ||
+              Date.now() - (bank.lastPick || 0) < 90000
+            )
+              return false;
+            const idx = mats.indexOf(t.material);
+            if (
+              idx < 0 ||
+              !mats.some(
+                (m, i) =>
+                  i > idx &&
+                  i >= 2 &&
+                  state.oficina?.stock?.[m]?.bars >= 3 &&
+                  state.mine >=
+                    [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000][i],
+              )
+            )
+              return false;
+          }
+          if (c.attempts < 1 || c.budget <= c.spent)
+            return stop('forge', 'Limite de forja atingido.');
+          const list = gearNames.map(worn).filter(Boolean);
+          list.sort(
+            (a, b) => (b.slot === 'Picareta') - (a.slot === 'Picareta') || a.power - b.power,
+          );
+          return visit('forja', (p) => {
+            const get = (action) => p.querySelector('[data-a=' + action + '].on');
+            const original = [get('ft')?.dataset.k, get('fti')?.dataset.i, get('fc')?.dataset.k];
+            if (original.some((k) => k == null))
+              return msg('forge', 'Abra a aba Forjar da bancada.');
+            const select = (key, id) => {
+              let b = [...p.querySelectorAll('[data-a=' + key + ']')].find(
+                (t) => (t.dataset.k ?? t.dataset.i) === String(id),
+              );
+              if (!ok(b) || b.innerText.includes('🔒')) return false;
+              if (!b.classList.contains('on')) b.click();
+              return (get(key)?.dataset.k ?? get(key)?.dataset.i) === String(id);
+            };
+            let sent = false;
+            try {
+              for (const t of list) {
+                if (
+                  c.focus !== 'Todas' &&
+                  c.focus !== 'Automático' &&
+                  c.focus &&
+                  c.focus !== t.slot
+                )
+                  continue;
+                const kind =
+                  t.slot === 'Arma'
+                    ? t.name
+                        .split(' ')[0]
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .toLowerCase()
+                    : kinds[t.slot];
+                const tier = t.material === 'Couro' ? 0 : mats.indexOf(t.material);
+                if (tier < 0 || !select('ft', kind)) continue;
+                const candidateAt = (i) => {
+                  const metal = mats[i];
+                  if (
+                    i < 2 ||
+                    !state.oficina?.stock?.[metal]?.bars ||
+                    !select('fti', i) ||
+                    !select('fc', '')
+                  )
+                    return null;
+                  const text = p.innerText,
+                    bench = text.split('BANCADA\n').pop().split('\nCATALISADOR')[0];
+                  const r = bench.match(
+                    /^([\d.]+)\/([\d.]+)\nLingote de ([^\n]+)\n\+\n(?:([\d.]+)\/([\d.]+)\nTábua\n\+\n)?([\d.]+)\nOuro\n➜\n\?\n([^\n]+)/,
+                  );
+                  const chance = text.match(
+                    /Chance de sair melhor\n+[^\n]+?\t([0-9]+(?:,[0-9]+)?)%/,
+                  );
+                  if (
+                    !r ||
+                    r[3] !== metal ||
+                    !r[7].endsWith(' de ' + metal) ||
+                    !chance ||
+                    Number(chance[1].replace(',', '.')) < c.chance ||
+                    !text.includes('No lugar de\n' + t.name + '\n→\n' + r[7])
+                  )
+                    return null;
+                  const fee = num(r[6]),
+                    balance = lowerGold(q('#hGold')?.textContent);
+                  if (
+                    num(r[1]) < num(r[2]) ||
+                    (r[5] && num(r[4]) < num(r[5])) ||
+                    !(fee > 0 && balance - fee >= c.reserve && fee + c.spent <= c.budget)
+                  )
+                    return null;
+                  const btn = p.querySelector('button[data-a=craft][data-n="1"]');
+                  if (
+                    !ok(btn) ||
+                    btn.innerText.trim() !== 'Forjar' ||
+                    get('fc')?.dataset.k !== '' ||
+                    get('ft')?.dataset.k !== kind ||
+                    get('fti')?.dataset.i !== String(i)
+                  )
+                    return null;
+                  if (t.slot === 'Picareta' && bank.trial) return null;
+                  if (
+                    pick &&
+                    (t.slot !== 'Picareta' || r[7] !== 'Picareta de ' + metal || !bank.pick)
+                  )
+                    return null;
+
+                  const row = text
+                    .split('Chance de sair melhor\n')[1]
+                    ?.trim()
+                    .split('\n')[0]
+                    ?.split('\t');
+                  if (
+                    !row ||
+                    row.length !== 4 ||
+                    !['Rendimento da mina', 'Rendimento'].includes(row[0])
+                  )
+                    return null;
+                  const parse = (x) =>
+                    Number(x.trim().replace(/\./g, '').replace(',', '.').replace('−', '-'));
+                  const typical = parse(row[1]),
+                    delta = parse(row[2]),
+                    prob = parse(chance[1]);
+                  if (!(delta > 0 && typical > delta)) return null;
+                  const gain = delta / (typical - delta);
+                  if (gain + 1e-10 < 0.02) return null;
+                  const recipe = r.slice();
+                  recipe[3] = 'Lingote de ' + metal;
+                  const projection = forgeProjection(
+                    recipe,
+                    fee,
+                    prob,
+                    gain,
+                    1,
+                    'Rendimento da mina',t,
+                  );
+                  return projection ? { i, fee, r, btn, projection } : null;
+                };
+                const options = [];
+                for (let i = mats.length - 1; i > tier; i--) {
+                  const option = candidateAt(i);
+                  if (option) options.push(option);
+                }
+                const best = options.sort(
+                  (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
+                )[0];
+                previewCraft('Picareta',options,Math.max(0,Math.min(c.budget-c.spent,finances().gold-c.reserve-healingBuffer())));
+                if (!best) continue;
+                const checked = candidateAt(best.i);
+                if (
+                  !checked ||
+                  !checked.btn.isConnected ||
+                  !player() ||
+                  q('#modal')?.offsetWidth ||
+                  checked.fee !== best.fee ||
+                  JSON.stringify(checked.projection.materials) !==
+                    JSON.stringify(best.projection.materials)
+                )
+                  continue;
+                {
+                  const { r, i, fee, btn, projection } = checked;
+                  if (
+                    !simGate({
+                      action: t.slot === 'Picareta' ? 'Picareta' : 'Forja',
+                      item: r[7],
+                      gold: fee,
+                      materials: projection.materials,
+                      benefit: projection.benefit + ' · opções viáveis ' + options.length,
+                    })
+                  )
+                    return false;
+                  if (!debit(t.slot === 'Picareta' ? 'Picareta' : 'Forja', fee)) continue;
+                  if (t.slot === 'Picareta') {
+                    bank.trial = {
+                      prediction:craftTicket(projection,t),
+                      name: r[7],
+                      at: Date.now(),
+                      planks: num(r[4]),
+                      ids: state.items.map((o) => o.id),
+                    };
+                    bank.lastPick = Date.now();
+                    bank.reason = 'Última tentativa · ' + r[7] + ' · ' + fmt(fee) + ' ouro';
+                  }
+                  c.attempts--;
+                  c.spent += fee;
+                  sent = true;
+                  if (!c.attempts) c.forge = false;
+                  const info = 'Tentativa de ' + r[7] + ' · ' + fmt(fee) + ' ouro';
+                  msg('forge', info);
+                  notice(info);
+                  save();
+                  btn.click();
+                  const tutorial = q('#mbody button[data-a=ftutok]');
+                  if (
+                    pick &&
+                    bank.trial &&
+                    ok(tutorial) &&
+                    tutorial.innerText.trim() === 'Entendi, forjar!' &&
+                    q('#mbody').innerText.includes('Sua primeira forja') &&
+                    get('ft')?.dataset.k === 'picareta' &&
+                    get('fti')?.dataset.i === String(i) &&
+                    get('fc')?.dataset.k === '' &&
+                    btn.isConnected
+                  )
+                    tutorial.click();
+                  stamp = Date.now() - 23500;
+                  return true;
+                }
+              }
+              return msg(
+                'forge',
+                'Aguardando material superior, estoque, orçamento e chance mínima.',
+              );
+            } finally {
+              if (!sent) {
+                select('ft', original[0]);
+                select('fti', original[1]);
+                select('fc', original[2]);
+              }
+            }
+          });
+        }
+
+        // A bancada consome materiais negociáveis. Não compra fragmentos nem usa
+        // automaticamente a Pedra de Reforja (que sortearia os atributos de novo).
+        function planMaster({ counts, finance, position, role, items, duplicates } = {}) {
+          const amount = (n) => Number.isSafeInteger(n) && n >= 0;
+          if (!amount(finance?.gold) || !amount(finance?.reserve) || finance.reserve === 0)
+            return { reason: 'Aguardando saldo e reserva do personagem.' };
+          if (!['Frente', 'Atrás'].includes(position) || !Array.isArray(items))
+            return { reason: 'Aguardando formação e mochila.' };
+          const equipped = items.filter((t) => t?.equipped === true);
+          const weapon = equipped.find((t) => t.slot === 'Arma');
+          if (!weapon) return { reason: 'Aguardando leitura da arma equipada.' };
+          const low = finance.gold < finance.reserve;
+          const floor = low ? 10 : 0;
+          const fragile = role === 'Sobrevivência';
+          const weakArmor = equipped.some(
+            (t) =>
+              ['Peitoral', 'Capacete', 'Calças', 'Botas'].includes(t.slot) &&
+              Number.isFinite(t.grade) &&
+              t.grade < 2,
+          );
+          // Ordem de preferência local quando há várias receitas disponíveis.
+          // Priorizar recursos de mineração se a banca estiver abaixo da reserva.
+          const order = low
+            ? ['cart', 'pet', 'horse', 'bau_bb', 'reforja']
+            : fragile || (position === 'Frente' && weakArmor)
+              ? ['bau_bb', 'pet', 'cart', 'horse', 'reforja']
+              : position === 'Atrás'
+                ? ['horse', 'pet', 'bau_bb', 'cart', 'reforja']
+                : ['pet', 'horse', 'cart', 'bau_bb', 'reforja'];
+          const names = {
+            pet: 'Mascote',
+            cart: 'Carrinho de Mina',
+            horse: 'Cavalo',
+            bau_bb: 'Baú Brilhante',
+            reforja: 'Pedra de Reforja',
+          };
+          const focus = low
+            ? 'recompor a reserva'
+            : fragile
+              ? 'sobrevivência'
+              : position === 'Frente'
+                ? 'linha de frente'
+                : 'retaguarda';
+          for (const key of order) {
+            // O chamador só fornece sobras de UMA raridade (Comum ou Incomum)
+            // depois de preservar todos os ativos. Nunca somar raridades diferentes.
+            if (
+              (key === 'pet' || key === 'cart') &&
+              amount(duplicates?.[key]) &&
+              duplicates[key] >= 5
+            )
+              return {
+                kind: 'merge',
+                key,
+                reason: 'Fundir 5 sobras iguais · ' + names[key] + ' · ' + focus,
+              };
+            if (amount(counts?.[key]) && counts[key] >= 10 + floor)
+              return {
+                kind: 'fab',
+                key,
+                reason:
+                  'Fabricar ' +
+                  names[key] +
+                  ' · ' +
+                  focus +
+                  (low ? ' · guardando 10 fragmentos' : ''),
+              };
+          }
+          if (low && order.some((k) => amount(counts?.[k]) && counts[k] >= 10))
+            return {
+              reason: 'Ouro abaixo da reserva. Guardando um lote negociável de cada receita.',
+            };
+          return { reason: 'Aguardando 10 fragmentos iguais ou 5 sobras iguais para fusão.' };
+        }
+
+        c.master ??= true;
+        const masterRecipes = {
+          reforja: ['Pedra de Reforja', 'Pó Estelar'],
+          bau_bb: ['Baú Brilhante', 'Fragmento de Baú Brilhante'],
+          pet: ['Mascote (raridade sorteada)', 'Fragmento de Ovo de Mascote'],
+          cart: ['Carrinho de Mina (raridade sorteada)', 'Fragmento de Trilho'],
+          horse: ['Cavalo (raridade sorteada)', 'Fragmento de Rédea'],
+        };
+        function masterExtras() {
+          const extras = {};
+          visit('heroi', (p) => {
+            for (const card of p.querySelectorAll('#hEst .hvc')) {
+              const title = card.querySelector('.hvch b')?.textContent;
+              const key =
+                title === 'Mascotes' ? 'pet' : title === 'Carrinho de Mina' ? 'cart' : null;
+              if (!key) continue;
+              const rows = card.innerText
+                .split('\n')
+                .map((v) => v.trim())
+                .filter((v) => /^(Comum|Incomum)\b/i.test(v));
+              // Uma única classe elegível e uma contagem explícita. Descontar todos os espaços ativos.
+              const groups = rows.map((v) => v.match(/^(Comum|Incomum)\s*(?:×|x|:)\s*(\d{1,6})$/i));
+              if (!groups.length || groups.some((g) => !g)) continue;
+              const eligible =
+                groups.length === 1 ? groups : groups.filter((g) => Number(g[2]) >= 5);
+              if (eligible.length === 1)
+                extras[key] = Math.max(0, Number(eligible[0][2]) - (key === 'pet' ? 3 : 1));
+            }
+            return false;
+          });
+          return extras;
+        }
+        function master() {
+          if (
+            !player() ||
+            !position ||
+            holdGear() ||
+            altar.pending ||
+            sales.pending ||
+            !clearGame() ||
+            Date.now() < (c.masterNext || 0)
+          )
+            return false;
+          c.masterNext = Date.now() + 120000;
+          const duplicates = masterExtras();
+          return visit('forja', (p) => {
+            const tab = (k) => p.querySelector('[data-a=sub][data-g=fj][data-k=' + k + ']');
+            const orig = p.querySelector('[data-g=fj][aria-pressed=true]')?.dataset.k;
+            if (!['forjar', 'mestre'].includes(orig) || !ok(tab('mestre')))
+              return msg('master', 'Aguardando a Bancada do Mestre.');
+            if (orig !== 'mestre') tab('mestre').click();
+            try {
+              const counts = {},
+                buttons = {};
+              const pause = (v) => {
+                stop('master', v);
+                save();
+                return true;
+              };
+              if (
+                tab('mestre')?.getAttribute('aria-pressed') !== 'true' ||
+                !p.innerText.includes('Dez fragmentos iguais') ||
+                /ouro|diamantes?|cristais?|comprar|\bR\$/i.test(p.innerText)
+              )
+                return msg('master', 'Receitas ou custos diferentes. Aguardando leitura segura.');
+              for (const [key, [name, resource]] of Object.entries(masterRecipes)) {
+                const b = p.querySelector('.fgfab button[data-a=fab][data-k=' + key + ']'),
+                  row = b?.closest('.fgfab');
+                const r = row
+                  ?.querySelector('small')
+                  ?.textContent.trim()
+                  .match(/^(\d{1,7})\/10 (.+)$/);
+                if (
+                  !r ||
+                  r[2] !== resource ||
+                  row.querySelector('b')?.textContent.trim() !== name ||
+                  b.innerText.trim() !== 'Fabricar'
+                )
+                  return msg('master', 'Receita não reconhecida · ' + name);
+                counts[key] = Number(r[1]);
+                buttons[key] = b;
+              }
+              const prev = c.masterJob;
+              if (prev) {
+                const after = prev.kind === 'fab' ? counts[prev.key] : duplicates[prev.key];
+                if (after !== prev.before - (prev.kind === 'fab' ? 10 : 5)) {
+                  if (Date.now() - prev.at < 90000) {
+                    c.masterNext = Date.now() + 30000;
+                    return msg('master', 'Conferindo estoque · ' + prev.reason);
+                  }
+                  c.masterJob = null;
+                  return pause('Consumo não confirmado. Bancada pausada para evitar repetir.');
+                }
+                c.masterJob = null;
+                const result = 'Bancada · consumo confirmado · ' + prev.reason;
+                recordDecision(result);
+                notice(result);
+                msg('master', result);
+                return true;
+              }
+              const pick = planMaster({
+                counts,
+                finance: finances(),
+                position,
+                role: build?.role,
+                items: state.items,
+                duplicates,
+              });
+              if (!pick.kind)
+                return msg(
+                  'master',
+                  pick.reason +
+                    ' · Pó ' +
+                    counts.reforja +
+                    ' · Baú ' +
+                    counts.bau_bb +
+                    ' · Ovo ' +
+                    counts.pet +
+                    ' · Trilho ' +
+                    counts.cart +
+                    ' · Rédea ' +
+                    counts.horse,
+                );
+              const { kind, key, reason } = pick;
+              const merge = kind === 'merge';
+              const b = merge
+                ? p.querySelector('button[data-a=merge][data-k=' + key + ']')
+                : buttons[key];
+              if (!ok(b) || !b.isConnected || !player() || !c.master || q('#modal')?.offsetWidth)
+                return false;
+              if (
+                merge &&
+                (b.innerText !==
+                  '5 ' + (key === 'pet' ? 'mascotes' : 'carrinhos') + ' iguais → 1 acima' ||
+                  !p.innerText.includes('Funde Comum → Incomum e Incomum → Rara.'))
+              )
+                return false;
+              const reserveBatch = finances();
+              if (
+                !simGate({
+                  action: 'Bancada',
+                  item: key,
+                  benefit: reason,
+                  materials: [
+                    {
+                      name: merge ? 'Sobras iguais' : 'Fragmentos',
+                      have: merge ? duplicates[key] : counts[key],
+                      qty: merge ? 5 : 10,
+                      keep: !merge && reserveBatch.gold < reserveBatch.reserve ? 10 : 0,
+                    },
+                  ],
+                })
+              )
+                return false;
+              c.masterJob = {
+                kind,
+                key,
+                reason,
+                before: merge ? duplicates[key] : counts[key],
+                at: Date.now(),
+              };
+              c.masterNext = Date.now() + 30000;
+              msg('master', reason);
+              save();
+              b.click();
+              const ask = q('#modal #mbody .ask');
+              if (ask?.offsetWidth) {
+                const cancel = ask.querySelector('button[data-a=mclose]'),
+                  yes = ask.querySelector('button[data-a=myes]');
+                const expected = merge
+                  ? 'Fundir 5 ' + (key === 'pet' ? 'mascotes' : 'carrinhos') + ' iguais?'
+                  : 'Fabricar ' + masterRecipes[key][0] + ' com 10× ' + masterRecipes[key][1] + '?';
+                const body = ask.innerText
+                  .replace(/\s+/g, ' ')
+                  .replace(/Cancelar\s*(Fabricar|Fundir|Confirmar)$/, '')
+                  .trim();
+                if (
+                  player() &&
+                  body === expected &&
+                  ok(yes) &&
+                  [merge ? 'Fundir' : 'Fabricar', 'Confirmar'].includes(yes.innerText)
+                )
+                  yes.click();
+                else {
+                  if (ok(cancel) && cancel.innerText === 'Cancelar') cancel.click();
+                  c.masterJob = null;
+                  return pause('Confirmação diferente. Bancada pausada sem confirmar.');
+                }
+              }
+              return true;
+            } finally {
+              if (
+                orig === 'forjar' &&
+                !q('#modal')?.offsetWidth &&
+                tab('mestre')?.getAttribute('aria-pressed') === 'true'
+              )
+                tab('forjar')?.click();
+            }
+          });
+        }
+
+        function finishUpgrade(inv) {
+          const job = ai.upgrading;
+          if (!job) return;
+          const item = inv.items.find((t) => t.id === job.id && t.equipped);
+          const have = state.supplies?.[job.resource] ?? 0;
+          const spent = have <= job.have - job.cost && (have > 0 || job.cost === job.have);
+          const improved = item?.power > job.power;
+          if (!improved && !spent && Date.now() - job.at < 45000) return;
+          const status = improved
+            ? 'Poder ' + job.power + ' → ' + item.power
+            : spent
+              ? 'Recurso consumido · sem ganho de Poder confirmado'
+              : 'Resultado incerto · regra pausada';
+          if (!spent && !improved) c[job.rule] = false;
+          ai.upgrading = null;
+          const message = job.label + ' · ' + status;
+          msg(job.rule, message);
+          recordDecision(message);
+          notice(message);
+        }
+        function confirmFirstRefine(t, attr, resource) {
+          const box = document.querySelector('#modal #mbody .ask');
+          if (!box?.offsetWidth) return false;
+          const yes = box.querySelector('button[data-a=myes]');
+          const cancel = box.querySelector('button[data-a=mclose]');
+          const expected =
+            'Refinar ' +
+            attr +
+            ' +1 na peça ' +
+            t.name +
+            '? Custa 500× ' +
+            resource +
+            ' e a peça fica +1. A nota não muda. O item vai para a ★ Coleção.';
+          if (
+            !yes?.offsetWidth ||
+            yes.disabled ||
+            cancel?.innerText !== 'Cancelar' ||
+            yes.innerText !== 'Refinar' ||
+            box.innerText
+              .replace(/\s+/g, ' ')
+              .replace(/Cancelar\s*Refinar$/, '')
+              .trim() !== expected
+          )
+            return false;
+          yes.click();
+          return true;
+        }
+
+        function handleRefine(t, attr, resource) {
+          const modal = q('#modal');
+          if (!confirmFirstRefine(t, attr, resource)) {
+            const ask = modal?.querySelector('#mbody .ask');
+            if (
+              ask?.innerText.startsWith('Refinar ') &&
+              ask.querySelector('[data-a=myes]')?.innerText === 'Refinar'
+            )
+              ask.querySelector('[data-a=mclose]')?.click();
+            ai.upgrading = null;
+            stop('refine', 'Confirmação diferente da prevista. Refino pausado sem confirmar.');
+            save();
+            return;
+          }
+          // O jogo pode reabrir a ficha depois de processar a confirmação.
+          const until = Date.now() + 6000;
+          function cleanup() {
+            if (Date.now() > until || !player()) return;
+            if (!modal.offsetWidth) return setTimeout(cleanup, 150);
+            const box = modal.querySelector('#mbody');
+            if (
+              !box?.querySelector('.ficha') ||
+              !wornByPlayer(box) ||
+              box.querySelector('[data-a=lock]')?.dataset.id !== t.id
+            )
+              return;
+            box.querySelector('[data-a=mclose]')?.click();
+            if (!modal.offsetWidth && q('#panel .moc')) q('.side [data-a=pclose]')?.click();
+          }
+          setTimeout(cleanup, 150);
+        }
+
+        // Compara uma operação com guardar o estoque. Não compra recursos.
+        function simulateUpgrade(t, rule, resource, have, cost, attr, go, level = 0, auto = false) {
+          const enchant = rule === 'ench',
+            action = enchant ? 'Encantamento' : 'Refino';
+          const profile = [build?.role, position].filter(Boolean).join(' · ') || 'perfil manual';
+          const keep = enchant
+            ? 0
+            : Math.max(c.bars || 0, auto ? Math.max(300, Math.ceil(have * 0.35)) : 0);
+          let reason = '',
+            benefit = profile + ' · ' + attr;
+          if (
+            !t?.id ||
+            worn(t.slot)?.id !== t.id ||
+            changes.some((x) => x.slot === t.slot) ||
+            holdGear() ||
+            policy.wait ||
+            ai.trial
+          )
+            reason = 'Aguardando confirmação da peça equipada.';
+          else if (!ok(go) || !go.isConnected || !player() || !c[rule])
+            reason = 'Aguardando confirmação da operação.';
+          else if (
+            !Number.isSafeInteger(have) ||
+            !Number.isSafeInteger(cost) ||
+            cost < 1 ||
+            !Number.isSafeInteger(keep) ||
+            keep < 0 ||
+            have - cost < keep
+          )
+            reason = 'Estoque insuficiente para manter a reserva.';
+          else if (auto && (plan?.hold || !position || !t.verified || t.manualLock || t.rare))
+            reason = 'Aguardando peça estável e formação confirmada.';
+          if (enchant) {
+            const row = meta?.ok && meta.params?.enchant?.find((x) => x.level === level);
+            const summary = go.closest?.('.engo2');
+            const shown = summary?.querySelector('.enp')?.textContent?.trim();
+            const match = shown?.match(/^([\d,\.]+)\s*%$/);
+            const chance = match ? Number(match[1].replace(',', '.')) : row?.chance;
+            if (
+              !row ||
+              level < 1 ||
+              level > 5 ||
+              row.breakPct !== 0 ||
+              !(row.chance > 0 && row.chance <= 100) ||
+              !(row.bonus >= 0 && row.bonus <= 100) ||
+              !(chance >= row.chance && chance <= 100) ||
+              (shown != null && !match) ||
+              summary?.querySelector('.bad') ||
+              cost !== 1 ||
+              go.closest?.('#panel')?.querySelector('[data-a=enrep]') ||
+              (t.name.startsWith('Grimório') && auto)
+            ) {
+              reason ||= 'Chance, troca de efeito ou risco de quebra sem confirmação.';
+            } else {
+              // Cada falha acumula bônus. Interrompe no primeiro sucesso ou no limite.
+              const limit = auto ? 1 : Math.min(have, c.stones, 50);
+              let fail = 1,
+                expected = 0;
+              if (!Number.isSafeInteger(limit) || limit < 1)
+                reason ||= 'Limite de tentativas inválido.';
+              else {
+                for (let i = 0; i < limit; i++) {
+                  expected += fail;
+                  fail *= 1 - Math.min(1, (chance + i * row.bonus) / 100);
+                }
+                benefit +=
+                  ' · ' +
+                  (match ? 'chance atual ' : 'chance base ') +
+                  fmt(chance) +
+                  '% · sem quebra';
+                if (limit > 1)
+                  benefit +=
+                    ' · até ' +
+                    limit +
+                    ' tentativas neste nível: ' +
+                    fmt(Math.round((1 - fail) * 1000) / 10) +
+                    '% de sucesso, média de ' +
+                    fmt(Math.round(expected * 100) / 100) +
+                    ' pedras.';
+              }
+            }
+          } else {
+            const n = Array.from({ length: 10 }, (_, i) => i + 1).find(
+              (i) => 500 * (3 * i * i - 3 * i + 1) === cost,
+            );
+            if (
+              !n ||
+              !attr ||
+              (auto ? n !== 1 : n > c.refTarget) ||
+              (meta?.ok && meta.params?.refineBase !== 500)
+            )
+              reason ||= 'Custo ou nível do refino divergente.';
+            const slot = t.slot;
+            const [pct, metric] =
+              slot === 'Arma'
+                ? [meta?.params?.weaponPointPct, 'DPS']
+                : slot === 'Picareta'
+                  ? [meta?.params?.pickPointPct, 'rendimento']
+                  : slot === 'Amuleto'
+                    ? [null, '']
+                    : [meta?.params?.armorPointPct, 'tempo até cair'];
+            benefit += ' +1 · refino total +' + n + ' · nota mantida';
+            if (Number.isFinite(pct) && pct > 0 && pct < 10)
+              benefit +=
+                ' · cerca de +' +
+                String(pct).replace('.', ',') +
+                '% em ' +
+                metric +
+                ' segundo a Wiki';
+          }
+          const approved = simGate({
+            action,
+            item: t.name,
+            gold: 0,
+            benefit,
+            materials: [{ name: resource, have, qty: cost, keep }],
+            reason,
+          });
+          return !reason && approved;
+        }
+        function autonomousUpgrade(rule) {
+          const enchant = rule === 'ench';
+          if (
+            !meta?.ok ||
+            !position ||
+            !policy.equip ||
+            holdGear() ||
+            ai.trial ||
+            changes.length ||
+            altar.pending ||
+            sales.pending ||
+            !clearGame()
+          )
+            return false;
+          if (plan?.hold) return msg(rule, 'Poupando para o próximo material.');
+          if (Date.now() - (ai.upgradeAt || 0) < 180000) return false;
+          if (enchant && !(state.supplies?.['Pedra de Encantamento'] > 0))
+            return msg(rule, plan.enchant);
+          const tiers = [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000];
+          const fragile = build.role === 'Sobrevivência';
+          const priority = fragile
+            ? ['Peitoral', 'Calças', 'Capacete', 'Botas', 'Arma', 'Amuleto', 'Picareta']
+            : position === 'Frente'
+              ? ['Arma', 'Peitoral', 'Calças', 'Amuleto', 'Capacete', 'Botas', 'Picareta']
+              : ['Arma', 'Amuleto', 'Picareta', 'Peitoral', 'Calças', 'Capacete', 'Botas'];
+          const candidates = priority.map(worn).filter((t) => {
+            if (
+              !t?.id ||
+              !t.power ||
+              !t.verified ||
+              t.manualLock ||
+              t.grade < 2 ||
+              t.rare ||
+              ai.blocked[t.id] > Date.now()
+            )
+              return false;
+            const idx = mats.indexOf(t.material),
+              level = t.slot === 'Picareta' ? latest.mine : latest.hero;
+            if (idx < 2 || !level || level < tiers[idx] || level >= tiers[idx + 1] - 1)
+              return false;
+            if (enchant && (t.slot === 'Amuleto' || t.name.startsWith('Grimório') || t.grade < 2.5))
+              return false;
+            if (
+              ai.used?.[rule + ':' + t.id] ||
+              Date.now() - (ai.wornSince?.[t.id] || Date.now()) < 300000
+            )
+              return false;
+            return !state.items.some((x) => x.slot === t.slot && !x.equipped && preserve(x));
+          });
+          if (!candidates.length)
+            return msg(
+              rule,
+              'Poupar · aguardando peça de metal estável por 5 min no melhor material disponível.',
+            );
+          const spend = (t, resource, cost, label, button, attr) => {
+            const have = state.supplies?.[resource];
+            if (
+              !player() ||
+              !ok(button) ||
+              !button.isConnected ||
+              !c[rule] ||
+              !Number.isSafeInteger(have) ||
+              have < cost
+            )
+              return false;
+            if (
+              !simulateUpgrade(t, rule, resource, have, cost, attr, button, enchant ? 1 : 0, true)
+            )
+              return false;
+            ai.upgradeAt = Date.now();
+            ai.used ??= {};
+            ai.used[rule + ':' + t.id] = true;
+            ai.upgrading = {
+              id: t.id,
+              at: ai.upgradeAt,
+              rule,
+              resource,
+              have,
+              cost,
+              label,
+              power: t.power,
+            };
+            msg(rule, label);
+            notice(label);
+            save();
+            const selectedAttr = button.innerText.split('\n')[0].slice(8).trim();
+            button.click();
+            if (!enchant) handleRefine(t, selectedAttr, resource);
+            stamp = Date.now() - 23500;
+            return true;
+          };
+          if (enchant) {
+            const first = meta.params.enchant?.find((x) => x.level === 1);
+            if (!first || first.breakPct !== 0 || first.chance < 50)
+              return msg(rule, 'Pausa · chance ou risco de quebra mudou.');
+            return visit('encantamento', (p) => {
+              const t = candidates[0],
+                kind = weaponName(t);
+              const effect =
+                t.slot === 'Picareta'
+                  ? 'Fortuna'
+                  : t.slot !== 'Arma'
+                    ? 'Proteção'
+                    : {
+                        Espada: fragile ? 'Sede de Sangue' : 'Corte Duplo',
+                        Machado: 'Golpe Giratório',
+                        Maça: fragile ? 'Abalo' : 'Peso Pesado',
+                        Lança: 'Investida',
+                        Arco: 'Chuva de Setas',
+                      }[kind];
+              if (!effect) return false;
+              const pick = () =>
+                [...p.querySelectorAll('[data-a=enpickit]')].find(
+                  (e) => e.dataset.id === t.id && e.title === t.name && e.innerText.includes('✓'),
+                );
+              if (!ok(pick())) return false;
+              pick().click();
+              const none = p.querySelector('[data-a=encatset][data-c=""]');
+              if (!ok(none)) return false;
+              if (none.getAttribute('aria-pressed') !== 'true') none.click();
+              const spell = [...p.querySelectorAll('[data-a=enk]')].find(
+                (b) =>
+                  b.innerText.split('\n')[0] === effect && b.innerText.includes('Ainda não tem'),
+              );
+              if (!ok(spell)) return msg(rule, 'Sem efeito de nível I disponível em ' + t.name);
+              spell.click();
+              const recipe = p.innerText.split('BANCADA\n').at(-1).split('CATALISADOR')[0],
+                go = p.querySelector('[data-a=encgo]');
+              if (
+                !pick()?.classList.contains('enpk') ||
+                !recipe.includes('\n' + t.name + '\n') ||
+                !recipe.includes('➜\nI\n' + effect + ' I\n') ||
+                !recipe.includes('Pedra de Encantamento') ||
+                /Sem Pedra|trocará|substituir|quebra|diamante|ouro/i.test(
+                  recipe.replace(t.name, ''),
+                ) ||
+                !p.querySelector('[data-a=encatset][data-c=""][aria-pressed=true]') ||
+                go?.innerText !== 'Encantar'
+              )
+                return false;
+              return spend(
+                t,
+                'Pedra de Encantamento',
+                1,
+                'Encantar ' + t.name + ' · ' + effect + ' I',
+                go,
+                effect + ' I',
+              );
+            });
+          }
+          if (meta.params.refineBase !== 500)
+            return msg(rule, 'Pausa · custo do refino mudou na Wiki.');
+          return visit('mochila', (p) => {
+            const orig = p.querySelector('[data-g=moc][aria-pressed=true]')?.dataset.k;
+            if (!orig) return false;
+            const tab = (k) => p.querySelector('[data-g=moc][data-k="' + k + '"]');
+            if (orig !== 'eq') tab('eq')?.click();
+            try {
+              for (const t of candidates) {
+                const resource = 'Lingote de ' + t.material,
+                  have = state.supplies?.[resource];
+                const floor = Math.max(300, c.bars || 0, Math.ceil((have || 0) * 0.35));
+                if (!(have >= 500 + floor)) continue;
+                const attr =
+                  t.slot === 'Picareta'
+                    ? 'Velocidade'
+                    : t.slot === 'Arma'
+                      ? 'Ataque'
+                      : t.slot === 'Amuleto'
+                        ? position === 'Frente' || fragile
+                          ? 'Resistência'
+                          : 'Crítico'
+                        : fragile
+                          ? 'Vida'
+                          : 'Defesa';
+                const done = withFicha(t, (box) => {
+                  if (
+                    !wornByPlayer(box) ||
+                    box.querySelector('[data-a=lock]')?.dataset.id !== t.id ||
+                    !box.innerText.split('\n').includes(t.name)
+                  )
+                    return false;
+                  const up = box.querySelector('[data-a=ftab][data-k=up]');
+                  if (!ok(up)) return false;
+                  up.click();
+                  const r = box.innerText.match(/Custa ([\d.]+)× ([^\n(]+) \(você tem ([\d.]+)\)/);
+                  if (!r || r[2].trim() !== resource || num(r[1]) !== 500 || num(r[3]) !== have)
+                    return false;
+                  const btn = [...box.querySelectorAll('button[data-a=refine]')].find(
+                    (b) =>
+                      b.dataset.id === t.id && b.innerText.split('\n')[0] === 'Refinar ' + attr,
+                  );
+                  if (!btn || !/^\+1$/.test(btn.innerText.split('\n').at(-1))) return false;
+                  return spend(
+                    t,
+                    resource,
+                    500,
+                    'Refino · ' + t.name + ' · ' + attr + ' +1',
+                    btn,
+                    attr,
+                  );
+                });
+                if (done) return true;
+              }
+              return msg(rule, 'Aguardando refino +1 com saldo para a reserva.');
+            } finally {
+              if (orig !== 'eq' && !q('#modal')?.offsetWidth) tab(orig)?.click();
+            }
+          });
+        }
+
+        function refine() {
+          if (c.autoRefine) return autonomousUpgrade('refine');
+          const t = worn(c.refSlot);
+          if (!t || t.id !== c.refId) return stop('refine', 'Peça de refino mudou. Regra pausada.');
+          if (mats.indexOf(t.material) < 2) return msg('refine', 'Selecione uma peça de metal.');
+          return visit('mochila', (p) => {
+            const active = p.querySelector('[data-g=moc][aria-pressed=true]')?.dataset.k;
+            if (!active) return false;
+            if (active !== 'eq') p.querySelector('[data-g=moc][data-k=eq]')?.click();
+            try {
+              return withFicha(t, (box) => {
+                if (!wornByPlayer(box) || box.querySelector('[data-a=lock]')?.dataset.id !== t.id)
+                  return false;
+                const tab = box.querySelector('[data-a=ftab][data-k=up]');
+                if (!ok(tab)) return false;
+                tab.click();
+                const r = box.innerText.match(
+                  /Custa ([\d.]+)× Lingote de ([^\n(]+) \(você tem ([\d.]+)\)/,
+                );
+                if (!r || r[2].trim() !== t.material)
+                  return msg('refine', 'Aguardando custo confirmado.');
+                const cost = num(r[1]),
+                  max = 500 * (3 * c.refTarget ** 2 - 3 * c.refTarget + 1);
+                if (cost > max) return stop('refine', 'Meta de refino alcançada.');
+                if (
+                  ![500, 3500, 9500, 18500, 30500, 45500, 63500, 84500, 108500, 135500].includes(
+                    cost,
+                  ) ||
+                  num(r[3]) - cost < c.bars
+                )
+                  return msg('refine', 'Aguardando lingotes suficientes.');
+                const btn = box.querySelector('[data-a=refine][data-k="' + c.attr + '"]');
+                if (
+                  !ok(btn) ||
+                  btn.dataset.id !== t.id ||
+                  !btn.innerText.startsWith('Refinar ') ||
+                  c.lastRef === t.id + ':' + cost
+                )
+                  return false;
+                if (
+                  !simulateUpgrade(
+                    t,
+                    'refine',
+                    'Lingote de ' + t.material,
+                    num(r[3]),
+                    cost,
+                    btn.innerText.split('\n')[0].slice(8).trim(),
+                    btn,
+                  )
+                )
+                  return false;
+                c.lastRef = t.id + ':' + cost;
+                msg('refine', btn.innerText.split('\n')[0] + ' · ' + fmt(cost) + ' lingotes');
+                notice(c.status.refine);
+                btn.click();
+                return true;
+              });
+            } finally {
+              if (active !== 'eq') p.querySelector('[data-g=moc][data-k=' + active + ']')?.click();
+            }
+          });
+        }
+        function enchant() {
+          if (c.autoEnchant) return autonomousUpgrade('ench');
+          const t = worn(c.enSlot);
+          if (!t || t.id !== c.enId)
+            return stop('ench', 'Peça de encantamento mudou. Regra pausada.');
+          if (c.stones < 1) return stop('ench', 'Limite de pedras alcançado.');
+          if (!(state.supplies?.['Pedra de Encantamento'] > 0))
+            return msg('ench', 'Aguardando Pedra de Encantamento na mochila.');
+          return visit('encantamento', (p) => {
+            const find = () =>
+              [...p.querySelectorAll('[data-a=enpickit]')].find(
+                (b) => b.dataset.id === t.id && b.title === t.name && b.innerText.includes('✓'),
+              );
+            const b = find();
+            if (!ok(b)) return msg('ench', 'Aguardando a peça equipada.');
+            b.click();
+            const none = p.querySelector('[data-a=encatset][data-c=""]');
+            if (!ok(none)) return false;
+            if (none.getAttribute('aria-pressed') !== 'true') none.click();
+            const spell = [...p.querySelectorAll('button[data-a=enk]')].find(
+              (b) => b.innerText.split('\n')[0] === c.effect,
+            );
+            if (!ok(spell)) return msg('ench', 'Efeito indisponível para esta peça.');
+            spell.click();
+            const result = p.innerText.split('BANCADA\n').pop().split('CATALISADOR')[0],
+              next = result.match(/➜\n([IVX]+)\n([^\n]+)/);
+            const lv = next ? ['', 'I', 'II', 'III', 'IV', 'V'].indexOf(next[1]) : -1;
+            if (lv < 1 || lv > Math.min(c.enTarget, 5))
+              return stop('ench', 'Meta atingida ou nível fora da faixa segura.');
+            const go = p.querySelector('button[data-a=encgo]');
+            if (
+              !ok(go) ||
+              go.innerText !== 'Encantar' ||
+              next[2] !== c.effect + ' ' + next[1] ||
+              !find()?.classList.contains('enpk') ||
+              !p.querySelector('[data-a=encatset][data-c=""][aria-pressed=true]') ||
+              !/chance normal/i.test(p.innerText) ||
+              /Sem Pedra|trocará|substituir|quebra se falhar/i.test(result)
+            )
+              return false;
+            if (
+              !result.includes('\n' + t.name + '\n') ||
+              !result.includes('Pedra de Encantamento') ||
+              /diamante|ouro/i.test(result.replace(t.name, '')) ||
+              !simulateUpgrade(
+                t,
+                'ench',
+                'Pedra de Encantamento',
+                state.supplies['Pedra de Encantamento'],
+                1,
+                next[2],
+                go,
+                lv,
+              )
+            )
+              return false;
+            c.stones--;
+            if (!c.stones) c.ench = false;
+            msg('ench', 'Tentativa de ' + next[2] + ' em ' + t.name);
+            notice(c.status.ench);
+            go.click();
+            return true;
+          });
+        }
+        function tick() {
+          if (ai.trial || !clearGame() || Date.now() - (c.last || 0) < 27500) return;
+          c.last = Date.now();
+          for (const [k, fn] of [
+            ['mine', mine],
+            ['smelt', smelt],
+            ['master', master],
+            ['pick', () => forge(true)],
+            ['forge', smartForge],
+            ['refine', refine],
+            ['ench', enchant],
+          ]) {
+            if (!(k === 'pick' ? bank.pick : c[k]) || !clearGame()) continue;
+            if (k === 'mine' && !c.minePending && Date.now() - (c.mineCheck || 0) < 120000)
+              continue;
+            if (k === 'mine') c.mineCheck = Date.now();
+            if (k === 'smelt' && !c.smeltPending && Date.now() < (c.wake || 0)) continue;
+            let acted = false;
+            try {
+              acted = fn();
+            } catch (e) {
+              if (k === 'pick') bank.pick = false;
+              c[k] = false;
+              msg(k, 'Regra pausada por erro.');
+              diagnose('Oficina • ' + k, e);
+            }
+            const badge = pane
+              ?.querySelector('[data-flag=' + k + ']')
+              ?.closest('details')
+              ?.querySelector('[data-state]');
+            if (badge) badge.textContent = c[k] ? 'Ligado' : 'Desligado';
+            if (acted) break;
+          }
+          save();
+        }
+
+        function render(container) {
+          pane = document.createElement('section');
+          pane.className = 'card';
+          const titles = {
+            mine: 'Avançar na mina',
+            smelt: 'Fundir minérios',
+            master: 'Bancada do Mestre',
+            forge: 'Forja de equipamentos',
+            refine: 'Refinar peça equipada',
+            ench: 'Encantar peça equipada',
+          };
+          const field = (k, label, min = 0, max = 1e9) =>
+            '<label>' +
+            label +
+            '<input type="number" name="' +
+            k +
+            '" value="' +
+            Math.max(min, c[k] ?? min) +
+            '" min="' +
+            min +
+            '" max="' +
+            max +
+            '" required></label>';
+          const opts = (k, label, vals, idx = false) =>
+            '<label>' +
+            label +
+            '<select name="' +
+            k +
+            '">' +
+            vals
+              .map(
+                (v, i) =>
+                  '<option value="' +
+                  (idx ? i : v) +
+                  '" ' +
+                  ((idx ? i : v) === c[k] ? 'selected' : '') +
+                  '>' +
+                  v +
+                  '</option>',
+              )
+              .join('') +
+            '</select></label>';
+          const equipped = gearNames.filter((k) => worn(k));
+          const rules = {
+            master:
+              '<p>Fabrica com 10 fragmentos iguais. Abaixo da reserva, guarda 10 de cada tipo. Funde apenas 5 sobras iguais identificadas. Sem compras ou uso de Pedra de Reforja.</p>',
+            mine:
+              opts('max', 'Camada máxima', layers, true) +
+              '<p>Avança uma camada quando o jogo libera o nível e a picareta.</p>',
+            smelt:
+              field('min', 'Lote mínimo de minérios', 1) +
+              field('coal', 'Carvão a preservar') +
+              '<p>Usa a fila livre. Nunca compra fornalhas ou combustível.</p>',
+            forge:
+              opts('focus', 'Prioridade', [
+                'Automático',
+                ...gearNames.filter((x) => x !== 'Picareta'),
+              ]) +
+              field('chance', 'Chance mínima de melhoria (%)', 1, 100) +
+              '<p>Tentativas conforme o ouro livre e os materiais, sem limite acumulado. Intervalo mínimo de 2 minutos, sem catalisador. Usa o saldo livre da banca. Compara dano, resistência ou tempo até cair. A prévia não garante a melhoria.</p>',
+            refine:
+              '<label><input type="checkbox" name="autoRefine" ' +
+              (c.autoRefine ? 'checked' : '') +
+              '> Automático por build · +1 em metal estável. Reserva pelo menos 300 unidades e 35% do estoque.</label><p>Desmarque para usar os campos manuais.</p>' +
+              opts('refSlot', 'Peça', equipped) +
+              opts('attr', 'Atributo', ['Primeiro', 'Segundo', 'Terceiro'], true) +
+              field('refTarget', 'Refino total desejado', 1, 10) +
+              field('bars', 'Lingotes a preservar') +
+              '<p>Consome lingotes do material da peça. Pausa se ela for substituída.</p>',
+            ench:
+              '<label><input type="checkbox" name="autoEnchant" ' +
+              (c.autoEnchant ? 'checked' : '') +
+              '> Automático por build · uma tentativa de nível I por peça, sem compras ou Grimório.</label><p>Desmarque para usar os campos manuais.</p>' +
+              opts(
+                'enSlot',
+                'Peça',
+                equipped.filter((s) => s !== 'Amuleto'),
+              ) +
+              opts('effect', 'Efeito', ['Eficiência', 'Fortuna', 'Inquebrável', 'Proteção']) +
+              field('enTarget', 'Nível máximo (1 a 5)', 1, 5) +
+              field('stones', 'Limite de tentativas', 1, 50) +
+              '<p>Usa apenas pedras da mochila, sem comprar pedras ou catalisadores. Não tenta o nível VI.</p>',
+          };
+          pane.innerHTML =
+            '<h2>Oficina automática</h2><p class="muted">Abra uma regra para ajustar. As mudanças só valem depois de salvar.</p>';
+          for (const [k, title] of Object.entries(titles)) {
+            const el = document.createElement('details');
+            el.innerHTML =
+              '<summary>' +
+              title +
+              ' · <span data-state></span></summary><form><label><input name="enabled" type="checkbox"> Ativar</label>' +
+              rules[k] +
+              '<button class="primary">Salvar regra</button> <button type="button">Desligar</button></form><p data-wstatus="' +
+              k +
+              '"></p>';
+            pane.append(el);
+            const form = el.querySelector('form'),
+              btn = form.elements.enabled;
+            btn.dataset.flag = k;
+            function update() {
+              btn.checked = c[k];
+              el.querySelector('[data-state]').textContent = c[k] ? 'Ligado' : 'Desligado';
+              msg(k, c.status[k] || 'Aguardando configuração.');
+            }
+            el.querySelector('button[type=button]').onclick = () => {
+              c[k] = false;
+              msg(k, 'Desligado.');
+              save();
+              update();
+            };
+            form.onsubmit = (e) => {
+              e.preventDefault();
+              let draft = {};
+              for (const [name, value] of new FormData(form))
+                if (name !== 'enabled')
+                  draft[name] = ['effect', 'focus', 'refSlot', 'enSlot'].includes(name)
+                    ? value
+                    : Number(value);
+              if (k === 'refine') draft.autoRefine = form.elements.autoRefine.checked;
+              if (k === 'ench') draft.autoEnchant = form.elements.autoEnchant.checked;
+              if (
+                btn.checked &&
+                (k === 'refine' || k === 'ench') &&
+                !draft.autoEnchant &&
+                !draft.autoRefine
+              ) {
+                const prefix = k === 'ench' ? 'en' : 'ref',
+                  t = worn(draft[prefix + 'Slot']);
+                if (!t?.id) {
+                  msg(k, 'Aguardando leitura do equipamento.');
+                  return;
+                }
+                if (k === 'refine' && mats.indexOf(t.material) < 2) {
+                  msg(k, 'Selecione uma peça de cobre ou de material superior.');
+                  return;
+                }
+                if (
+                  k === 'ench' &&
+                  !(
+                    { Picareta: ['Eficiência', 'Fortuna', 'Inquebrável'], Arma: ['Inquebrável'] }[
+                      t.slot
+                    ] || ['Proteção']
+                  ).includes(draft.effect)
+                ) {
+                  msg(k, 'Efeito incompatível com a peça.');
+                  return;
+                }
+                draft[prefix + 'Id'] = t.id;
+              }
+              Object.assign(c, draft);
+              c[k] = btn.checked;
+              if (k === 'master') c.masterNext = 0;
+              c.last = 0;
+              c.mineCheck = 0;
+              c.wake = 0;
+              msg(
+                k,
+                c[k] ? 'Regra salva. Aguardando a próxima leitura.' : 'Regra salva e desligada.',
+              );
+              save();
+              update();
+            };
+            update();
+          }
+          container.append(pane);
+        }
+        return { render, tick, checkCraft, finishUpgrade };
+      }
+
+      function createRealView({ state, save, signal }) {
+        // Preços em centavos ou ouro inteiro. Nunca mistura equipamentos com materiais.
+        const pref = (state.realView ??= {}),
+          cache = new Map(),
+          owned = new Set();
+        const money = (c) =>
+          (c / 100).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+            maximumFractionDigits: Math.abs(c) < 1 && c !== 0 ? 6 : 2,
+          });
+        const fmt = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 }),
+          gold = (n) => fmt(n) + ' ouro';
+        const txt = (n) => n?.textContent.trim() || '',
+          one = (p, s) => p?.querySelector(s);
+        const int = (s) => Number(String(s).replace(/\D/g, ''));
+        const median = (xs) => {
+          const a = xs.slice().sort((x, y) => x - y),
+            i = a.length >> 1;
+          return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2;
+        };
+        const opts = { brl: 10, ouro: 15, daily: 1000 };
+        function quote(data) {
+          for (const kind of ['vendas', 'ofertas']) {
+            const groups = new Map();
+            for (const x of data) {
+              if (x.kind !== kind || !(x.price > 0)) continue;
+              if (!groups.has(x.name)) groups.set(x.name, { ouro: [], brl: [] });
+              groups.get(x.name)[x.cur].push(x.price);
+            }
+            const pairs = [];
+            for (const [name, v] of groups)
+              if (v.brl.length && v.ouro.length) {
+                const pick = (xs) => (kind === 'vendas' ? median(xs) : Math.min(...xs));
+                pairs.push({ name, rate: pick(v.brl) / pick(v.ouro) });
+              }
+            if (pairs.length) return { rate: median(pairs.map((x) => x.rate)), kind, pairs };
+          }
+          return { rate: 0, pairs: [] };
+        }
+        function sale(cur, total, pix) {
+          const fee =
+            cur === 'ouro' ? Math.ceil(total * (opts.ouro / 100)) : Math.round((total * opts.brl) / 100);
+          const tariff = cur === 'brl' && pix != null ? Math.round((total * pix) / 100) : 0;
+          return { fee, tariff, net: total - fee - tariff };
+        }
+        function targetPrice(cur, qty, cost, margin, pix) {
+          // Preço unitário para uma venda única do lote inteiro.
+          if (!(cost > 0 && qty > 0 && margin >= 0 && margin < 100)) return null;
+          const enough = (p) => sale(cur, p * qty, pix).net + 1e-8 >= cost + p * qty * (margin / 100);
+          let lo = 1,
+            hi = 1;
+          while (hi * qty < 1e14 && !enough(hi)) hi *= 2;
+          if (hi * qty >= 1e14 || !enough(hi)) return null;
+          while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (enough(mid)) hi = mid;
+            else lo = mid + 1;
+          }
+          return lo;
+        }
+        let panel,
+          bar,
+          ui,
+          observer,
+          scheduled,
+          opened = false,
+          formKey = '',
+          draft = {};
+        const field = (k) => one(ui, '#' + k) || one(bar, '[data-gigi-field="' + k + '"]');
+        function number(k, max = 1e12) {
+          const el = field(k),
+            n = el.valueAsNumber;
+          return el.value !== '' && Number.isFinite(n) && n >= 0 && n <= max ? n : null;
+        }
+        function currency(el, icon) {
+          if (!el || el.matches('.usd')) return null;
+          if (el.matches('.brl') && /R\$/.test(txt(el))) return 'brl';
+          return icon && one(el, 'img')?.src === icon ? 'ouro' : null;
+        }
+        function collect(icon) {
+          const rows = [],
+            samples = new Map(),
+            now = Date.now();
+          for (const node of panel.querySelectorAll('.mc-card,.hs-row,.my-card')) {
+            const hist = node.matches('.hs-row'),
+              mine = node.matches('.my-card');
+            const place = one(node, hist ? '.hs-p' : mine ? '.my-pr' : '.mc-pr');
+            const tag = one(place, hist || mine ? 'b .nw' : '.nw'),
+              cur = currency(tag, icon);
+            if (!cur) continue;
+            const label = txt(one(node, hist ? '.hs-it small' : '.mc-n'));
+            const qty = int(label.match(/×\s*([\d.,\s]+)/)?.[1] || 1) || 1;
+            const total = int(txt(tag)) * (hist ? 1 : qty);
+            if (!Number.isSafeInteger(total) || total <= 0) continue;
+            rows.push({ place, cur, total, qty, hist, mine });
+            if (mine || (!hist && (!label.startsWith('×') || !one(node, '[data-a="mkbuy"]:not(:disabled)'))))
+              continue;
+            if (
+              hist &&
+              (node.matches('.me') ||
+                (/(\d+)d/.test(label) && Number(label.match(/(\d+)d/)[1]) >= 7) ||
+                (qty === 1 && !one(panel, '[data-a="hsf"].on[data-f="k"][data-k="s"]')))
+            )
+              continue;
+            const name = txt(one(node, hist ? '.hs-it b' : '.mc-nm'));
+            if (!name) continue;
+            const kind = hist ? 'vendas' : 'ofertas',
+              key = JSON.stringify([kind, name, cur]);
+            if (!samples.has(key)) samples.set(key, { name, cur, kind, at: now, prices: [] });
+            samples.get(key).prices.push(total / qty);
+          }
+          // Uma leitura por material/moeda/fonte. Reler a tela não multiplica vendas.
+          const active = one(panel, '[data-a="sub"][data-g="rm"].on')?.dataset.k;
+          if (
+            active === 'vit' &&
+            !one(panel, '#mq')?.value &&
+            !one(panel, '[data-a="rmcat"].on')?.dataset.k &&
+            !one(panel, '[data-a="rmcur"].on')?.dataset.k &&
+            int(txt(one(panel, '.mc-cnt'))) <= 80
+          )
+            for (const [key, s] of cache) if (s.kind === 'ofertas') cache.delete(key);
+          for (const [key, s] of samples) cache.set(key, s);
+          for (const [key, s] of cache) if (now - s.at > 15 * 60e3) cache.delete(key);
+          while (cache.size > 500) cache.delete(cache.keys().next().value);
+          return {
+            rows,
+            ref: quote(Array.from(cache.values()).flatMap((s) => s.prices.map((price) => ({ ...s, price })))),
+          };
+        }
+        function mount(tabs) {
+          if (bar?.isConnected && tabs.nextElementSibling === bar) return;
+          bar?.remove();
+          bar = document.createElement('div');
+          bar.dataset.gigiReal = '1';
+          ui = bar.attachShadow({ mode: 'open' });
+          ui.innerHTML = `
+            <style>
+            :host{display:block;margin:8px 0;background:#29241e;color:#fff;border:2px solid #090805;box-shadow:inset 0 0 0 2px #685b48;font:16px/1.4 CIDig,system-ui,sans-serif;padding:10px}
+            summary{cursor:pointer;color:#ffdc80;font-weight:bold}small,p,label{color:#e0d7c9;font-size:14px}p{margin:6px 0}
+            .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:7px}
+            input,select{width:100%;box-sizing:border-box;background:#171410;border:2px solid #655948;color:white;line-height:1.4;font-family:inherit;font-size:17px;padding:5px}
+            #net{font-size:17px;color:#b9ec90;font-weight:700}#calc{margin-top:6px}#note{color:#ffdb84}div[hidden]{display:none}
+            </style>
+            <details><summary id="headline"></summary><p id="evidence"></p>
+            <div class="grid">
+              <label>R$ por 1 milhão de ouro<input id="manual" type="number" min="0" step="any" placeholder="Automático"></label>
+              <label>Pix sobre o total (%)<input id="pix" type="number" min="0" max="89" step="any" placeholder="Desconhecido"></label>
+              <label>Margem desejada (%)<input id="margin" type="number" min="0" max="99" step="any" placeholder="0"></label>
+            </div><p id="fees"></p>
+            <div id="sim" class="grid">
+              <label>Venda em<select id="currency"><option value="ouro">Ouro</option><option value="brl">Reais</option></select></label>
+              <label>Preço por unidade<input id="amount" type="number" min="0" step="any"></label>
+              <label>Quantidade<input id="qty" type="number" min="1" step="1"></label>
+              <label>Dias de vitrine<input id="days" type="number" min="0" max="30" placeholder="0 para material"></label>
+            </div>
+            <p id="source"></p><div class="grid">
+              <label>Custo por unidade<input id="cost" type="number" min="0" step="any" placeholder="Sem custo informado"></label>
+              <label>Custo em<select id="unit"><option value="ouro">Ouro</option><option value="brl">Reais</option></select></label>
+            </div><small>Inclua matéria-prima e produção. A vitrine é somada à parte. Margem = lucro ÷ venda bruta.</small>
+            </details><div id="calc"><div id="net"></div><div id="profit"></div><div id="goal"></div><div id="note"></div></div>`;
+          // O jogo redesenha o mercado a cada segundo, exceto enquanto há um input ativo no painel.
+          // Os controles em slots mantêm o foco real no painel sem alterar o jogo.
+          for (const input of ui.querySelectorAll('input,select')) {
+            const slot = document.createElement('slot');
+            const k = input.id;
+            slot.name = input.slot = input.dataset.gigiField = k;
+            input.removeAttribute('id');
+            input.setAttribute('aria-label', input.parentElement.firstChild.textContent.trim());
+            input.style.cssText =
+              'width:100%;box-sizing:border-box;background:#171410;border:2px solid #655948;color:white;font:17px/1.4 CIDig,system-ui,sans-serif;padding:5px';
+            input.replaceWith(slot);
+            bar.append(input);
+          }
+          for (const k of ['manual', 'pix', 'margin']) field(k).value = pref[k] ?? '';
+          for (const k of ['currency', 'amount', 'qty', 'days', 'cost', 'unit'])
+            field(k).value = draft[k] ?? { qty: 1, currency: 'ouro', unit: 'ouro' }[k] ?? '';
+          const fold = one(ui, 'details');
+          fold.open = opened;
+          fold.ontoggle = () => {
+            if (fold.isConnected) opened = fold.open;
+          };
+          bar.addEventListener('input', (ev) => {
+            const k = ev.target.dataset.gigiField;
+            if (!k) return;
+            if (['manual', 'pix', 'margin'].includes(k)) pref[k] = ev.target.value;
+            else draft[k] = ev.target.value;
+            paint();
+          });
+          bar.addEventListener('change', (ev) => {
+            if (['manual', 'pix', 'margin'].includes(ev.target.dataset.gigiField)) save();
+          });
+          tabs.after(bar);
+        }
+      
+        let live;
+        function paint() {
+          if (!live || signal?.aborted) return;
+          const { rows, ref } = live,
+            manual = number('manual'),
+            rate = manual ? manual / 1e4 : ref.rate,
+            pix = number('pix', 89);
+          const val = (c, n) => (c === 'ouro' ? gold(n) : money(n));
+          const as = (c, n) =>
+            c === 'ouro'
+              ? gold(n) + (rate ? ' ≈ ' + money(n * rate) : '')
+              : money(n) + (rate ? ' ≈ ' + gold(Math.round(n / rate)) : '');
+          const out = (id, s) => {
+            if (field(id).textContent !== s) field(id).textContent = s;
+          };
+          const label = manual
+            ? 'manual'
+            : (ref.kind === 'ofertas' ? 'ofertas, sem venda confirmada' : ref.kind) +
+              (ref.pairs.length === 1 ? ' · amostra única' : ' · ' + ref.pairs.length + ' materiais');
+          out(
+            'headline',
+            'Gigi · ' +
+              (rate
+                ? '1 milhão de ouro ≈ ' + money(1e6 * rate) + ' (' + label + ')'
+                : 'Cotação indisponível') +
+              ' · Calcular venda',
+          );
+          out(
+            'evidence',
+            ref.pairs.length
+              ? 'Estimativa antes das taxas. Os valores variam por material. Não há câmbio oficial nesta tela. Mediana das ' +
+                  (ref.kind === 'vendas' ? 'vendas dos últimos 7 dias' : 'menores ofertas visíveis') +
+                  ' por material. ' +
+                  ref.pairs
+                    .slice(0, 6)
+                    .map((x) => x.name + ' ≈ ' + money(x.rate * 1e6) + '/milhão')
+                    .join(' · ')
+              : 'Sem material nas duas moedas. Veja o Histórico de vendas ou a Vitrine nas duas moedas, ou digite sua referência. Apague o campo para voltar ao automático.',
+          );
+          out(
+            'fees',
+            'Comissão de ' +
+              opts.ouro +
+              '% em ouro ou ' +
+              opts.brl +
+              '% em reais. Equipamentos custam ' +
+              gold(opts.daily) +
+              '/dia. ' +
+              (pix == null
+                ? 'Pix desconhecido. Os cálculos em reais ficam antes do Pix.'
+                : 'Pix estimado em ' + fmt(pix) + '% do preço bruto.') +
+              ' Lote vendido de uma vez. Vendas parciais podem mudar o arredondamento.',
+          );
+          for (const { place, cur, total, qty, hist } of rows) {
+            let chip = one(place, '[data-gigi-price]');
+            if (!chip) {
+              chip = document.createElement('span');
+              chip.dataset.gigiPrice = '1';
+              chip.style.cssText =
+                'display:block;color:#bfe996;line-height:1.25;font-size:14px;white-space:normal;overflow-wrap:anywhere';
+              place.append(chip);
+              owned.add(chip);
+            }
+            const s = sale(cur, total, pix),
+              each = total / qty;
+            const hint = rate
+              ? '≈ ' +
+                (cur === 'ouro' ? money(each * rate) : gold(each / rate)) +
+                (qty > 1 ? '/un.' : '') +
+                ' · '
+              : '';
+            const line =
+              hint +
+              (hist ? 'Após taxa' : 'Sobra') +
+              ' ' +
+              val(cur, s.net) +
+              (qty > 1 ? ' no lote' : '') +
+              (cur === 'brl' && pix == null ? ' antes do Pix' : '');
+            if (chip.textContent !== line) chip.textContent = line;
+            chip.title =
+              'Venda integral de ' +
+              as(cur, total) +
+              ' · Comissão de ' +
+              val(cur, s.fee) +
+              (cur === 'brl' && pix != null ? ' · Pix estimado em ' + money(s.tariff) : '') +
+              ' · Sem descontar vitrine nem produção';
+          }
+          for (const c of owned) if (!c.isConnected) owned.delete(c);
+          const form = one(panel, '.lform [data-ch="acur"]')?.closest('.lform');
+          const key = form
+            ? one(panel, '[data-ch="akey"]')?.value ||
+              one(panel, '[data-a="apick"] .sel')?.closest('[data-a]')?.dataset.id ||
+              one(form, '[data-a="publish"]')?.dataset.sel ||
+              'item'
+            : 'livre';
+          if (formKey !== key) {
+            formKey = key;
+            draft.cost = field('cost').value = '';
+          }
+          field('sim').hidden = !!form;
+          out(
+            'source',
+            form ? 'Usando os valores de Anunciar.' : 'Simulação local. Nenhum anúncio será criado.',
+          );
+          const cur = form ? one(form, '[data-ch="acur"]').value : field('currency').value;
+          const qty = form ? Number(one(form, '[data-ch="aq"]')?.value ?? 1) : number('qty');
+          const days = form ? Number(one(form, '[data-ch="ad"]')?.value ?? 0) : (number('days') ?? 0);
+          const raw = form ? Number(one(form, '[data-ch="apr"],[data-ch="aprb"]')?.value) : number('amount');
+          const price = cur === 'brl' ? Math.round(raw * 100) : raw,
+            total = qty * price;
+          const cost = number('cost'),
+            unit = field('unit').value,
+            margin = number('margin', 99) ?? 0;
+          const convert = (v, from) =>
+            !v || from === cur ? v : rate ? (from === 'ouro' ? v * rate : v / rate) : NaN;
+          const paid =
+            convert(days * opts.daily, 'ouro') + convert((cost ?? 0) * qty * (unit === 'brl' ? 100 : 1), unit);
+          const before = cur === 'brl' && pix == null ? ' antes do Pix' : '';
+          for (const k of ['net', 'profit', 'goal', 'note']) out(k, '');
+          if (!['ouro', 'brl'].includes(cur)) return out('note', 'Selecione ouro ou reais para calcular.');
+          if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isInteger(days) || days < 0 || days > 30)
+            return out('note', 'Verifique a quantidade e os dias de vitrine.');
+          if (!Number.isFinite(paid))
+            out('note', 'Falta a cotação do ouro para descontar o custo ou a vitrine.');
+          else if (cost != null && paid > 0) {
+            const target = targetPrice(cur, qty, paid, margin, pix);
+            out(
+              'goal',
+              target
+                ? 'Para ' + fmt(margin) + '% de margem' + before + ' · ' + val(cur, target) + ' por unidade'
+                : 'Margem inviável com essas taxas.',
+            );
+          }
+          if (!Number.isSafeInteger(price) || price < 1 || !Number.isSafeInteger(total)) return;
+          const s = sale(cur, total, pix);
+          out('net', 'Comprador paga ' + as(cur, total) + ' · Vendedor recebe ' + as(cur, s.net) + before);
+          const desc =
+            'Comissão ' +
+            val(cur, s.fee) +
+            (cur === 'brl' && pix != null ? ' · Pix estimado ' + money(s.tariff) : '') +
+            (days ? ' · Vitrine ' + gold(days * opts.daily) : '');
+          const profit = s.net - paid;
+          out(
+            'profit',
+            desc +
+              (cost != null && Number.isFinite(paid)
+                ? ' · Lucro' + before + ' ' + as(cur, profit) + ' (' + fmt((100 * profit) / total) + '%)'
+                : ' · Informe o custo para ver a margem.'),
+          );
+          if (form && cur === 'brl') {
+            const limits = [...txt(one(form, 'p.muted')).matchAll(/R\$\s*([\d.,]+)/g)].map((x) => int(x[1]));
+            if (limits.length === 2 && (total < limits[0] || total > limits[1]))
+              out('note', 'Fora do limite por Pix de ' + money(limits[0]) + ' a ' + money(limits[1]) + '.');
+          }
+        }
+        function tick() {
+          if (signal?.aborted) return;
+          const p = document.querySelector('#panel');
+          if (p !== panel) {
+            observer?.disconnect();
+            panel = p;
+            if (p && signal) {
+              observer = new MutationObserver((changes) => {
+                if (
+                  changes.some((m) =>
+                    [...m.addedNodes].some(
+                      (n) =>
+                        n.nodeType === 1 &&
+                        !n.matches('[data-gigi-price],[data-gigi-real]') &&
+                        (n.matches('.mc-top,.ptabs,.lform,.mc-card,.hs-row,.my-card') ||
+                          one(n, '[data-g="rm"]')),
+                    ),
+                  )
+                )
+                  tick();
+              });
+              observer.observe(p, { childList: true, subtree: true });
+              p.addEventListener(
+                'input',
+                (e) => {
+                  if (e.target.closest('.lform')) schedule();
+                },
+                { signal },
+              );
+            }
+          }
+          const tabs = one(p, '[data-a="sub"][data-g="rm"]')?.closest('.ptabs');
+          if (!tabs || !one(p, '.mc-top')) {
+            bar?.remove();
+            owned.clear();
+            live = null;
+            return;
+          }
+          const icon = one(p, '.mc-wal .nw img')?.src;
+          for (const row of p.querySelectorAll('table.tbl tr')) {
+            const name = txt(row.cells[0]),
+              v = txt(row.cells[1]),
+              n = int(v.match(/^[\d.]+/)?.[0] || 0);
+            if (n > 0 && n < 100 && v.includes('%')) {
+              if (name === 'Anúncio em reais') opts.brl = n;
+              if (name === 'Anúncio em Ouro') opts.ouro = n;
+            }
+            if (n > 0 && name === 'Vitrine de equipamento') opts.daily = n;
+          }
+          live = collect(icon);
+          mount(tabs);
+          paint();
+        }
+        function schedule() {
+          if (!scheduled)
+            scheduled = setTimeout(() => {
+              scheduled = 0;
+              tick();
+            }, 80);
+        }
+        signal?.addEventListener(
+          'abort',
+          () => {
+            observer?.disconnect();
+            clearTimeout(scheduled);
+            bar?.remove();
+            for (const x of owned) x.remove();
+            owned.clear();
+          },
+          { once: true },
+        );
+        return { tick };
+      }
+      
+      function marketScan(p, own) {
+        const q = (s) => p.querySelector(s),
+          all = (s) => [...p.querySelectorAll(s)],
+          txt = (e) => e?.textContent.trim() || '',
+          num = (e) => Number(txt(e).replace(/\D/g, '')),
+          click = (s) => q(s)?.click();
+        const pick = (f, k) => {
+          const b = q('[data-a=hsf][data-f="' + f + '"][data-k="' + k + '"]');
+          if (!b) throw Error('Filtro indisponível');
+          if (!b.classList.contains('on')) b.click();
+        };
+        const input = (f, k) => {
+          const e = q('[data-ch=hf' + f + ']');
+          if (e && e.value !== k) {
+            e.value = k;
+            e.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        };
+        if (!q('[data-g=rm]')) return;
+        click('[data-g=rm][data-k=prec]');
+        if (!q('.hs-top')) return;
+        const buyers = new Map();
+        const buyerId = (e) => {
+          const b = txt(e.querySelectorAll('.hs-who .nt')[1]);
+          if (!b) return 0;
+          if (!buyers.has(b)) buyers.set(b, buyers.size + 1);
+          return buyers.get(b);
+        };
+        const old = Object.fromEntries(all('[data-a=hsf].on').map((e) => [e.dataset.f, e.dataset.k])),
+          prev = all('[data-ch^=hf]').map((e) => [e.dataset.ch.slice(2), e.value]);
+        const icon = q('.mc-wal .nw img')?.src,
+          count = () => num(q('.hs-cnt b'));
+        function read(material) {
+          return all('.hs-row')
+            .map((e) => {
+              const g = (s) => e.querySelector(s),
+                tag = g('.hs-p b .nw'),
+                desc = txt(g('.hs-it small')),
+                name = txt(g('.hs-it b')),
+                qty = Number((desc.match(/×\s*([\d.]+)/)?.[1] || '1').replace(/\./g, '')),
+                cur = tag?.matches('.usd')
+                  ? 'usdc'
+                  : tag?.matches('.brl')
+                    ? 'brl'
+                    : icon && g('.hs-p b .nw img')?.src === icon
+                      ? 'ouro'
+                      : '';
+              const time = desc.split('·')[0].trim(),
+                age = [...time.matchAll(/(\d+)\s*(min|h|d|s)/g)].reduce(
+                  (a, x) => a + Number(x[1]) * { min: 60, h: 3600, d: 86400, s: 1 }[x[2]],
+                  0,
+                );
+              const value =
+                cur === 'ouro'
+                  ? num(tag)
+                  : Number(
+                      txt(tag)
+                        .replace(/[^\d.,]/g, '')
+                        .replace(/\./g, '')
+                        .replace(',', '.'),
+                    );
+              return {
+                buyer: buyerId(e),
+                name,
+                cur,
+                qty,
+                value,
+                age,
+                time,
+                material: material || qty > 1,
+                me: txt(g('.hs-who .nt')) === own,
+                grade: txt(g('.mc-n')),
+              };
+            })
+            .filter((r) => r.name && r.qty > 0 && r.value > 0 && r.cur);
+        }
+        let rows = [],
+          total;
+        try {
+          pick('v', 'g');
+          click('[data-a=hsclr]');
+          input('o', 'rec');
+          total = count();
+          if (!total) return;
+          const cats = all('.hs-cats button')
+            .map((b) => b.dataset.k)
+            .filter(Boolean);
+          for (const k of cats) {
+            pick('k', k);
+            if (count() <= 100) {
+              rows.push(...read(k === 's'));
+              continue;
+            }
+            for (const c of ['ouro', 'brl', 'usdc']) {
+              if (!q('[data-a=hsf][data-f=c][data-k=' + c + ']')) continue;
+              pick('c', c);
+              if (count() <= 100) {
+                rows.push(...read(k === 's'));
+                continue;
+              }
+              const expected = count(),
+                part = [];
+              if (expected <= 200) {
+                input('o', 'pb');
+                const lo = read(k === 's');
+                input('o', 'pa');
+                const hi = read(k === 's');
+                input('o', 'rec');
+                const merged = lo.concat(hi.filter((x) => x.value > lo.at(-1)?.value));
+                const other = hi.concat(lo.filter((x) => x.value < hi.at(-1)?.value));
+                if (merged.length === expected || other.length === expected) {
+                  rows.push(...(merged.length === expected ? merged : other));
+                  continue;
+                }
+              }
+              for (const o of [...q('[data-ch=hft]').options].slice(1)) {
+                input('t', o.value);
+                part.push(...read(k === 's'));
+              }
+              input('t', '');
+              rows.push(...(part.length >= 100 && part.length <= expected ? part : read(k === 's')));
+            }
+            pick('c', '');
+          }
+          if (rows.length > total || rows.length < Math.min(total, 100)) {
+            pick('k', '');
+            rows = read(false);
+          }
+          return { rows, total, at: Date.now() };
+        } finally {
+          click('[data-a=hsclr]');
+          for (const f of ['v', 's', 'c', 'k'])
+            if (old[f] != null && q('[data-a=hsf][data-f=' + f + ']')) pick(f, old[f]);
+          for (const [f, v] of prev) input(f, v);
+        }
+      }
+      function groupedMarket(data, seconds = Infinity) {
+        const groups = new Map();
+        for (const x of data.rows) {
+          if (x.age + (Date.now() - data.at) / 1000 >= seconds) continue;
+          const key = x.name + '|' + x.cur;
+          if (!groups.has(key))
+            groups.set(key, {
+              name: x.name,
+              cur: x.cur,
+              material: x.material,
+              buyers: new Set(),
+              big: 0,
+              n: 0,
+              qty: 0,
+              sum: 0,
+              prices: [],
+              age: Infinity,
+            });
+          const r = groups.get(key);
+          if (x.buyer) r.buyers.add(x.buyer);
+          r.big = Math.max(r.big, x.qty);
+          r.n++;
+          r.qty += x.qty;
+          r.sum += x.value;
+          r.prices.push(x.value / x.qty);
+          r.age = Math.min(r.age, x.age);
+        }
+        return [...groups.values()]
+          .map((r) => {
+            const a = r.prices.sort((a, b) => a - b),
+              n = a.length;
+            return {
+              ...r,
+              people: r.buyers.size,
+              median: (a[Math.floor(n / 2)] + a[Math.floor((n - 1) / 2)]) / 2,
+              avg: r.sum / r.qty,
+            };
+          })
+          .sort((a, b) => b.n - a.n || b.qty - a.qty);
+      }
+      const realView = createRealView({ state, save: mods.save, signal });
+      let globalBook = state.globalBook,
+        marketNext = 0,
+        bookOpen = false,
+        dayOnly = true,
+        bookTop = 0;
+      const iron = (state.ironTrade ??= {
+        enabled: false,
+        phase: 'idle', price: 0, cost: 0, started: 0, reason: 'Desligado',
+      });
+      function marketDisplay() {
+        const line = root.querySelector('#ironWhy');
+        if (line && line.textContent !== iron.reason) line.textContent = iron.reason;
+        const p = document.querySelector('#panel'),
+          bar = p?.querySelector('[data-gigi-real]');
+        if (bar && !globalBook && !bar.nextElementSibling?.hasAttribute('data-volume-gigi')) {
+          const wait = document.createElement('small');
+          wait.dataset.volumeGigi = '';
+          wait.textContent = 'Gigi · Aguardando a primeira leitura do histórico global.';
+          bar.after(wait);
+        }
+        if (!bar || !globalBook || bar.nextElementSibling?.hasAttribute('data-volume-gigi')) return;
+        const w = document.createElement('div');
+        w.dataset.volumeGigi = '';
+        bar.after(w);
+        const ui = w.attachShadow({ mode: 'open' });
+        ui.innerHTML =
+          '<style>:host{display:block;color:#fff;font:16px/1.45 system-ui;background:#211c17;margin:6px 0}summary{color:#ffda78;cursor:pointer;padding:6px;font-weight:700}div{max-height:305px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #594d40}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#382f25}button{background:#526e33;color:white;font:inherit;cursor:pointer}small{font-size:14px;color:#ded3bd}</style><details><summary>Gigi · O que vendeu?</summary><button type="button"></button> <small></small><div><table><thead><tr><th>Item</th><th>Compras</th><th>Compradores</th><th>Unidades</th><th>Mediana/un.</th><th>Última</th><th>Maior lote</th></tr></thead><tbody></tbody></table></div><small>Maior lote em % das unidades. Equipamentos agrupados por nome, com notas diferentes. Sem registro não significa sem procura.</small></details>';
+        const f = (s) => ui.querySelector(s),
+          d = f('details');
+        d.open = bookOpen;
+        d.ontoggle = () => {
+          if (w.isConnected) bookOpen = d.open;
+        };
+        f('div').onscroll = () => (bookTop = f('div').scrollTop);
+        function draw() {
+          const rows = groupedMarket(globalBook, dayOnly ? 86400 : Infinity),
+            t = f('tbody');
+          t.replaceChildren();
+          f('button').textContent = dayOnly ? '24 horas · Ver tudo' : 'Tudo · Ver 24 horas';
+          f('small').textContent =
+            globalBook.rows.length +
+            ' de ' +
+            globalBook.total +
+            ' registros disponíveis · ' +
+            new Date(globalBook.at).toLocaleTimeString('pt-BR') +
+            (globalBook.rows.length !== globalBook.total ? ' · parcial' : '');
+          for (const x of rows) {
+            const tr = t.insertRow(),
+              age = Math.floor((x.age + (Date.now() - globalBook.at) / 1000) / 60);
+            for (const v of [
+              x.name,
+              fmt(x.n),
+              fmt(x.people),
+              fmt(x.qty),
+              x.median.toLocaleString('pt-BR', { maximumFractionDigits: 6 }) +
+                ' ' +
+                { ouro: 'ouro', brl: 'R$', usdc: 'USDC' }[x.cur],
+              age < 60 ? age + ' min' : Math.floor(age / 60) + ' h',
+              Math.round((100 * x.big) / x.qty) + '%',
+            ])
+              tr.insertCell().textContent = v;
+          }
+          f('div').scrollTop = bookTop;
+        }
+        f('button').onclick = () => {
+          dayOnly = !dayOnly;
+          bookTop = 0;
+          draw();
+        };
+        draw();
+      }
+      const marketWatcher = new MutationObserver(() => {
+        if (!signal.aborted && document.querySelector('#panel [data-gigi-real]')) marketDisplay();
+      });
+      if (document.querySelector('#panel'))
+        marketWatcher.observe(document.querySelector('#panel'), { childList: true });
+      signal.addEventListener(
+        'abort',
+        () => {
+          marketWatcher.disconnect();
+          document.querySelector('[data-volume-gigi]')?.remove();
+        },
+        { once: true },
+      );
+      function tradeControls() {
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML =
+          '<h2>Ferro no mercado</h2><label><input type="checkbox"> Fundir e vender por ouro</label><p id="ironWhy"></p><p>Uma unidade por vez. Só repete após a venda. Prioridade para poções e reserva.</p>';
+        const cb = card.querySelector('input');
+        cb.checked = iron.enabled;
+        cb.onchange = () => {
+          iron.enabled = cb.checked;
+          mods.save();
+        };
+        root.append(card);
+        marketDisplay();
+      }
+      
+      function ironPlan(rows, offers) {
+        const sales = rows.filter(
+          (x) => !x.me && x.name === 'Lingote de Ferro' && x.cur === 'ouro' && x.age < 86400 && x.buyer > 0,
+        );
+        const price = (name) => Math.min(...offers.filter((x) => x.name === name).map((x) => x.price));
+        const ore = price('Minério de Ferro'),
+          coal = price('Carvão'),
+          bar = price('Lingote de Ferro');
+        if (![ore, coal, bar].every((n) => Number.isSafeInteger(n) && n > 0))
+          return 'Sem preço em ouro para minério, carvão ou lingote.';
+        const fair = Math.min(bar, ...sales.map((x) => Math.floor(x.value / x.qty)));
+        const near = sales.filter((x) => x.value / x.qty >= fair && x.value / x.qty <= fair * 2);
+        if (new Set(near.map((x) => x.buyer)).size < 2)
+          return 'Poucos compradores perto do preço atual nas últimas 24 h.';
+        const cost = ore + coal,
+          net = fair - Math.ceil((fair * 15) / 100);
+        if (net - cost < Math.max(1, Math.ceil(fair * 0.2)))
+          return 'Margem menor que 20% depois de carvão e comissão.';
+        return { price: fair, net, cost, ore, coal };
+      }
+      function marketCycle() {
+        const now = Date.now(),
+          t = iron,
+          w = state.workshop;
+        if (!clearGame() || !player() || now < marketNext)
+          return;
+        const active = ['buy', 'melt'].includes(t.phase);
+        marketNext = now + (active ? 8500 : 180000);
+        const q = (s) => document.querySelector(s),
+          p = q('#panel'),
+          get = (s) => p.querySelector(s),
+          txt = (e) => e?.textContent.trim() || '',
+          num = (s) => Number(String(s || '').replace(/\./g, '')),
+          click = (e) => {
+            if (!player() || !e || e.disabled || !e.offsetWidth) return false;
+            e.click();
+            return true;
+          };
+        function save(reason, phase = t.phase) {
+          t.reason = reason;
+          t.phase = phase;
+          mods.save();
+          marketDisplay();
+        }
+        const close = () => {
+          if (
+            !q('#modal')?.offsetWidth &&
+            p.offsetWidth &&
+            q('.tab[aria-pressed=true][data-k=rmt],.tab[aria-pressed=true][data-k=fornalha]')
+          )
+            q('.side [data-a=pclose]')?.click();
+        };
+        const open = (k) => {
+          close();
+          return clearGame() && click(q('.tab[data-k=' + k + ']')) && !!p.offsetWidth;
+        };
+        const sub = (k) => click(get('[data-g=rm][data-k=' + k + ']'));
+        const set = (k, v) => {
+          const el = get('[data-ch=' + k + ']');
+          if (!el) return;
+          el.value = String(v);
+          for (const ev of ['input', 'change']) el.dispatchEvent(new Event(ev, { bubbles: true }));
+        };
+        const free = (k) => {
+          const s = txt(get('select[data-ch=akey] option[value=' + k + ']'));
+          return !s ? 0 : num(s.match(/\(([\d.]+) livres?\)/)?.[1]);
+        };
+        const stock = () => {
+          if (
+            !open('fornalha') ||
+            !get('.fz-card') ||
+            get('.fz-card.on .fl[title="Minério de Ferro"]') ||
+            !/Fornalha \d+\nlivre/.test(p.innerText)
+          )
+            return;
+          const ore = num(txt(get('[data-a=fzsel][data-k=min_ferro] small'))),
+            bar = num(p.innerText.match(/Ferro\s+4s · NPC [\d.]+ · tem ([\d.]+)/)?.[1]),
+            coal = num(p.innerText.match(/([\d.]+)\s+Carvão\s+dá para/)?.[1]);
+          return { ore, bar, coal };
+        };
+        const cancel = () => q('#mbody [data-a=mclose]')?.click();
+        try {
+          if (active && now - t.started > 120000)
+            return save('Lote sem confirmação. Nenhuma nova compra.', 'stop');
+          const s = t.enabled && ['idle', 'buy', 'melt'].includes(t.phase) ? stock() : null;
+          if (!s && t.phase === 'idle' && globalBook && now - globalBook.at <= 150000) {
+            marketNext = now + 30000;
+            return;
+          }
+          if (!open('rmt') || !get('.mc-top')) return;
+          const icon = get('.mc-wal .nw img')?.src;
+          if (!icon) return;
+          if (!active && (!globalBook || now - globalBook.at > 150000 || t.phase === 'listed')) {
+            const data = marketScan(p, account);
+            if (data) {
+              globalBook = state.globalBook = data;
+              mods.save();
+            }
+            if (!data || data.total !== data.rows.length)
+              return save('Histórico parcial. Aguardando nova leitura.');
+          }
+          if (!t.enabled || t.phase === 'stop' || !globalBook || globalBook.total !== globalBook.rows.length)
+            return;
+          if (!sub('meus') || !get('.my-sum')) return;
+          const own = [...p.querySelectorAll('.my-card')].find(
+            (x) => txt(x.querySelector('.my-info b')) === 'Lingote de Ferro',
+          );
+          if (t.phase === 'listed') {
+            if (own) return save('À venda por ' + t.price + ' ouro · aguardando comprador.');
+            const sold = globalBook.rows.find(
+              (x) =>
+                x.me &&
+                x.name === 'Lingote de Ferro' &&
+                x.cur === 'ouro' &&
+                x.qty === 1 &&
+                x.value === t.price &&
+                x.age * 1000 <= now - t.started + 1500,
+            );
+            if (!sold) return save('Sem venda confirmada no histórico. Compra em espera.');
+            const gain = t.price - Math.ceil(t.price * 0.15) - t.cost;
+            notice('Ferro vendido · ganho estimado de ' + gain + ' ouro');
+            t.lastGain = gain;
+            return save('Vendido · ganho estimado de ' + gain + ' ouro.', 'idle');
+          }
+          if (own || p.querySelectorAll('.my-card').length >= 20) return save('Aguardando vaga no mercado.');
+          if (t.phase === 'idle' && !s) marketNext = now + 30000;
+          if (!w.smelt || w.smeltPending || !s || !(s.bar > 0) || s.coal <= w.coal)
+            return save('Aguardando vaga, carvão e estoque confirmado.');
+          if (!sub('anu') || !click(get('[data-a=ak][data-k=s]')) || !get('select[data-ch=akey]')) return;
+          const bars = free('lin_ferro'),
+            ores = free('min_ferro');
+          if (t.phase === 'buy') {
+            if (s.ore - ores !== 1 || s.bar !== t.bar || bars !== t.bars)
+              return save('Conferindo o minério comprado.');
+            if (!open('fornalha') || !click(get('[data-a=fzsel][data-k=min_ferro][data-s=m]'))) return;
+            const x = get('#fzn');
+            if (!x) return;
+            x.value = '1';
+            x.dispatchEvent(new Event('input', { bubbles: true }));
+            if (
+              x.value !== '1' ||
+              txt(get('#fzc')) !== '1' ||
+              !simGate({
+                action: 'Fornalha',
+                item: '1 ferro',
+                materials: [{ name: 'Carvão', qty: 1, have: s.coal, keep: w.coal }],
+              })
+            )
+              return;
+            save('Fundindo uma unidade.', 'melt');
+            click(get('[data-a=fzput]'));
+            return;
+          }
+          if (t.phase === 'melt') {
+            if (bars !== t.bars + 1 || s.bar !== t.bar + 1 || s.ore !== ores)
+              return save('Conferindo se o lingote ficou livre.');
+            set('akey', 'lin_ferro');
+            set('acur', 'ouro');
+            set('aq', 1);
+            set('apr', t.price);
+            if (
+              ['akey', 'acur', 'aq', 'apr'].map((k) => get('[data-ch=' + k + ']')?.value).join('/') !==
+                'lin_ferro/ouro/1/' + t.price ||
+              !click(get('[data-a=publish][data-sel=lin_ferro]'))
+            )
+              return;
+            const a = q('#mbody .ask'),
+              tags = [...(a?.querySelectorAll('.nw') || [])];
+            if (
+              txt(a?.querySelector('b')) !== '1× Lingote de Ferro' ||
+              tags.length !== 2 ||
+              !tags.every((x) => x.querySelector('img')?.src === icon) ||
+              num(txt(tags[0])) !== t.price ||
+              num(txt(tags[1])) !== t.net ||
+              txt(q('#mbody [data-a=myes]')) !== 'Publicar'
+            ) {
+              cancel();
+              return save('Confirmação divergente. Venda pausada.', 'stop');
+            }
+            save('Aguardando anúncio por ' + t.price + ' ouro.', 'listed');
+            click(q('#mbody [data-a=myes]'));
+            marketNext = now + 180000;
+            return;
+          }
+          if (
+            t.phase !== 'idle' ||
+            s.ore !== ores ||
+            !bank.enabled ||
+            finances().economy?.paused ||
+            (hudStock() ?? 0) < safeReturnStock()
+          )
+            return save('Aguardando banca, poções e minério livre.');
+          if (!sub('vit')) return;
+          click(get('[data-a=rmcat][data-k=""]'));
+          click(get('[data-a=rmcur][data-k=ouro]'));
+          const offers = [...p.querySelectorAll('.mc-card')]
+            .map((e) => ({
+              name: txt(e.querySelector('.mc-nm')),
+              seller: txt(e.querySelector('.mc-sel')),
+              tag: e.querySelector('.mc-pr .nw'),
+              btn: e.querySelector('[data-a=mkbuy]'),
+            }))
+            .filter(
+              (x) =>
+                x.btn &&
+                !x.btn.disabled &&
+                x.seller &&
+                x.seller !== account && !(state.blockedSellers || []).includes(x.seller) &&
+                x.tag?.querySelector('img')?.src === icon,
+            )
+            .map((x) => ({ ...x, price: num(txt(x.tag)) }));
+          const plan = ironPlan(globalBook.rows, offers);
+          if (typeof plan === 'string') return save(plan);
+          const b = finances(),
+            limit = Math.min(b.available, b.gold - b.reserve - healingBuffer());
+          if (
+            !(plan.cost <= limit && plan.cost <= Math.floor(b.income / 100)) ||
+            !simGate({
+              action: 'Mercado',
+              item: 'Minério de Ferro',
+              gold: plan.ore,
+              benefit: 'Se vender, sobram ' + (plan.net - plan.cost) + ' ouro',
+              materials: [{ name: 'Carvão', have: s.coal, qty: 1, keep: w.coal }],
+            })
+          )
+            return save('Reserva ou renda insuficiente.');
+          const offer = offers.find((x) => x.name === 'Minério de Ferro' && x.price === plan.ore);
+          if (!click(offer?.btn)) return;
+          const x = q('#bq'),
+            btn = q('#mbody [data-a=mkbuy2]'),
+            tag = q('#mbody .nw');
+          if (
+            !x ||
+            !btn ||
+            btn.dataset.id !== offer.btn.dataset.id ||
+            +btn.dataset.p !== plan.ore ||
+            txt(q('#mbody .li b')) !== 'Minério de Ferro' ||
+            tag?.querySelector('img')?.src !== icon ||
+            num(txt(tag)) !== plan.ore
+          ) {
+            cancel();
+            return;
+          }
+          x.value = '1';
+          if (x.value !== '1' || !debit('Ferro', plan.ore)) {
+            cancel();
+            return;
+          }
+          Object.assign(t, plan, { started: now, bar: s.bar, bars });
+          save('Conferindo a compra de 1 minério.', 'buy');
+          marketNext = now + 8500;
+          click(btn);
+        } finally {
+          close();
+        }
+      }
+      const workshop = createWorkshop({
+        state,
+        save: mods.save,
+        notice,
+        clearGame,
+        lowerGold,
+        withFicha,
+        fmt,
+      });
+      function createMapHelper({ state, save, notice, clearGame }) {
+        const cfg = (state.mapAdvance ??= { enabled: false, limit: 159000 });
+        const riskNames = ['Baixo', 'Médio', 'Alto'];
+        if (![0, 1, 2].includes(cfg.risk)) cfg.risk = 0;
+        const levels = [
+          1, 4, 8, 13, 18, 24, 30, 35, 40, 47, 56, 66, 77, 91, 110, 125, 150, 175, 205, 235, 275,
+          320, 370, 430, 500, 545, 595, 650, 705, 770, 840, 915, 1000, 1150, 1300, 1500, 1750, 2000,
+          2300, 2600, 3000, 3500, 4050, 4700, 5500, 6350, 7400, 8600, 10000, 11000, 12500, 14000,
+          16000, 17500, 20000, 22500, 25000, 26500, 28000, 30000, 31500, 33500, 35500, 37500, 40000,
+          43500, 47000, 50500, 55000, 59000, 64000, 69500, 75000, 77500, 80500, 83500, 86500, 90000,
+          93000, 96500, 100000, 107000, 114000, 122000, 130500, 139500, 149000, 159000,
+        ];
+        const regions = [
+          'Campos Verdes',
+          'Bosque Sombrio',
+          'Dunas Escaldantes',
+          'Pântano Fétido',
+          'Picos Gelados',
+          'Selva Esmeralda',
+          'Cavernas Profundas',
+          'Mar Abissal',
+          'Forja do Mundo',
+          'Ilhas do Céu',
+          'Vazio Primordial',
+        ];
+        const regionAt = (i) => regions[Math.floor(i / 8)];
+        const fmt = (n) => n.toLocaleString('pt-BR');
+        const num = (s) => Number(s?.replace(/\./g, ''));
+        const q = (s) => document.querySelector(s);
+        let card, hold;
+        // O chamador mede a vida e valida a identidade, a caça comum e a ação visível.
+        // Guardar o estado por personagem. Um acampamento manual nunca inicia a volta.
+        function emergencyStep(prev, sample = {}) {
+          const { now, mode, hp, maxHp, potions, ready, enabled, area } = sample;
+          const idle = { phase: 'idle' };
+          const old = prev || idle;
+          const result = (state, reason, action = null) => ({ state, reason, action });
+          if (enabled !== true) return result(idle, 'Recuo desligado.');
+          if (!Number.isSafeInteger(now) || now < 0) return result(idle, 'Horário inválido.');
+          const valid =
+            Number.isSafeInteger(hp) &&
+            Number.isSafeInteger(maxHp) &&
+            maxHp > 0 &&
+            hp > 0 &&
+            hp <= maxHp + 1;
+          const known = area != null && String(area).trim().length > 0;
+          const threshold = Number.isFinite(sample.threshold)
+            ? Math.max(1, Math.min(60, sample.threshold))
+            : 22;
+          const origin = old.area != null && String(old.area).trim().length > 0;
+          const pending =
+            origin &&
+            ['retreat', 'rest', 'return'].includes(old.phase) &&
+            Number.isSafeInteger(old.at) &&
+            old.at <= now &&
+            now - old.at <= 86400000;
+          if (mode === 'hunt') {
+            if (pending && old.phase === 'retreat' && old.area === area && now - old.at < 3500) {
+              return result(old, 'Aguardando confirmação do recuo.');
+            }
+            if (!valid || !known) return result(idle, 'Aguardando vida e área de caça.');
+            const lastReturn = pending && old.phase === 'return' ? old.sent : old.lastReturn;
+            const normal =
+              Number.isSafeInteger(lastReturn) && now >= lastReturn && now - lastReturn < 60000
+                ? { ...idle, lastReturn }
+                : idle;
+            if (!sample.shortage && hp * 100 > maxHp * threshold)
+              return result(normal, 'Vida acima do limite de recuo.');
+            if (ready !== true)
+              return result(normal, 'Vida baixa. Aguardando acesso seguro ao acampamento.');
+            const repeat =
+              Number.isSafeInteger(lastReturn) && now >= lastReturn && now - lastReturn < 60000;
+            return result(
+              { phase: 'retreat', area, at: now, restMs: repeat ? 60000 : 2000 },
+              (sample.shortage
+                ? 'Estoque crítico · ' + potions + ' poções'
+                : 'Vida em ' + Math.ceil((hp * 100) / maxHp) + '%') +
+                '. Recuando para o acampamento.',
+              'retreat',
+            );
+          }
+          if (!pending) return result(idle, 'Nenhum recuo automático pendente.');
+          if (mode !== 'camp') {
+            return result(
+              now - old.at < 120000 || old.phase === 'rest' ? old : idle,
+              'Aguardando confirmação do acampamento.',
+            );
+          }
+          if (old.phase === 'return') {
+            if (now - old.sent < 8000) return result(old, 'Aguardando confirmação da caça.');
+            return result(
+              { ...old, phase: 'rest', retryAt: now + 30000 },
+              'Retorno não confirmado. Nova tentativa em 30 s.',
+            );
+          }
+          const state = old.phase === 'retreat' ? { ...old, phase: 'rest', arrived: now } : old;
+          if (!valid || hp < maxHp) return result(state, 'Descansando até a vida encher.');
+          if (!Number.isSafeInteger(potions) || potions < safeReturnStock())
+            return result(state, 'Aguardando estoque seguro para voltar.');
+          if (!Number.isSafeInteger(state.arrived) || now - state.arrived < (state.restMs || 2000))
+            return result(state, 'Vida cheia. Aguardando retorno seguro.');
+          if (ready !== true) return result(state, 'Aguardando acesso à área anterior.');
+          return result(
+            { ...state, phase: 'return', sent: now },
+            'Vida cheia. Voltando à área anterior.',
+            'return',
+          );
+        }
+
+        cfg.rescue ??= true;
+        if (!Number.isInteger(cfg.hpLimit) || cfg.hpLimit < 5 || cfg.hpLimit > 50) cfg.hpLimit = 22;
+        let retreatState = cfg.retreatState || { phase: 'idle' };
+        if (retreatState.phase === 'rest' && cfg.rescueMessage?.includes('90 s de combate'))
+          retreatState.retryAt = 0;
+        let lastAttempt = 0;
+
+        let lastRecoveryCheck = 0;
+        document.addEventListener(
+          'click',
+          (e) => {
+            if (
+              !e.isTrusted ||
+              !player() ||
+              !e.target.closest?.('button[data-a=camp],button[data-a=whunt]')
+            )
+              return;
+            cfg.autoStop = false;
+            cfg.manualAt = Date.now();
+            cfg.retreatState = retreatState = { phase: 'idle' };
+            save();
+          },
+          { capture: true, signal },
+        );
+        function restoreAfterStock(hud, stock) {
+          const now = Date.now();
+          if (!cfg.rescue || !Number.isSafeInteger(stock) || now - lastRecoveryCheck < 1000) return;
+          lastRecoveryCheck = now;
+          const why = [...hud.querySelectorAll('button')].some(
+            (b) => b.innerText.trim() === 'Por que parei?',
+          );
+          if (!why) return;
+          const log = state.history || [];
+          const confirmed = log.some(
+            (l) => l.includes('Reposição confirmada') || l.includes('Estoque aumentado · Poção'),
+          );
+          const recent =
+            policy.lastBuy > Math.max(cfg.manualAt || 0, cfg.resumedAt || 0, now - 3600000) &&
+            confirmed;
+          const route = cfg.lastHunt || cfg.lastArea;
+          if (!levels.includes(route) || route > cfg.limit) return;
+          if (!cfg.autoStop && !recent && stock > 0) return;
+          if (!cfg.autoStop && stock === 0 && (!cfg.manualAt || cfg.lastHuntAt > cfg.manualAt)) {
+            cfg.autoStop = true;
+            save();
+          }
+          if (!cfg.autoStop && !recent) return;
+          cfg.retreatState = retreatState = {
+            phase: 'rest',
+            area: route,
+            at: now,
+            arrived: now - 2500,
+            restMs: 2000,
+            afterStop: true,
+          };
+          cfg.pending = null;
+          notice('Parada por desmaio · retomada preparada para a área ' + fmt(route) + '.');
+        }
+
+        function renderRescue() {
+          const label = document.createElement('section');
+          label.innerHTML =
+            '<label><input name="rescue" type="checkbox"> Recuar para o acampamento</label><label>Vida para recuar (%)<input type="number" name="hpLimit" min="5" max="50" step="1" required></label><p class="muted">Caça comum · recua também com ' +
+            escapeStock() +
+            ' poções ou menos. Volta com vida cheia e pelo menos ' +
+            safeReturnStock() +
+            ' poções. Retoma após desmaio sem poções e reposição. Pausas manuais são preservadas.</p><p class="good" data-rescue></p>';
+          card.append(label);
+          const check = label.querySelector('[name=rescue]'),
+            limit = label.querySelector('[name=hpLimit]');
+          check.checked = cfg.rescue;
+          limit.value = cfg.hpLimit;
+          label.querySelector('[data-rescue]').textContent =
+            cfg.rescueMessage || 'Aguardando a caçada.';
+          check.onchange = () => {
+            cfg.rescue = check.checked;
+            cfg.autoStop = false;
+            cfg.manualAt = Date.now();
+            cfg.retreatState = retreatState = { phase: 'idle' };
+            rescueStatus(cfg.rescue ? 'Monitorando vida.' : 'Recuo desligado.');
+            save();
+          };
+          limit.onchange = () => {
+            if (!limit.reportValidity()) {
+              limit.value = cfg.hpLimit;
+              return;
+            }
+            cfg.hpLimit = Number(limit.value);
+            save();
+          };
+        }
+        function rescueStatus(message) {
+          cfg.rescueMessage = message;
+          const line = card?.querySelector('[data-rescue]');
+          if (line) line.textContent = message;
+        }
+        function rescue() {
+          if (!cfg.rescue || !player() || !host.isConnected) return;
+          const hud = q('#hud'),
+            bar = q('#hpw'),
+            fight = q('#rFight')?.textContent || '';
+          if (!hud || !bar) return;
+          const text = hud.textContent,
+            area = num(text.match(/Nv\s*([\d.]+)\s*·/)?.[1]),
+            idx = levels.indexOf(area);
+          const hunt =
+            idx >= 0 &&
+            text.includes('· ' + regionAt(idx)) &&
+            !/Ermos|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(text) &&
+            /Combate\s*lutando/i.test(fight);
+          const camp =
+            hud.querySelector('.tl b')?.textContent.trim() === 'Acampamento' &&
+            /Combate\s*parado/i.test(fight);
+          if (hunt) {
+            if (cfg.lastHunt !== area || !cfg.lastHuntAt || cfg.lastHuntAt <= cfg.manualAt) {
+              cfg.lastHunt = area;
+              cfg.lastHuntAt = Date.now();
+              save();
+            }
+            if (retreatState.phase === 'return') {
+              cfg.resumedAt = Date.now();
+              cfg.autoStop = false;
+              cfg.retreatState = retreatState = { phase: 'idle', lastReturn: Date.now() };
+              notice(
+                'Caça retomada · ' +
+                  regionAt(idx) +
+                  ' · nível ' +
+                  fmt(area) +
+                  ' · ' +
+                  hudStock() +
+                  ' poções.',
+              );
+            }
+          }
+          if (camp && retreatState.phase === 'idle') restoreAfterStock(hud, hudStock());
+          if (!hunt && retreatState.phase === 'idle') return;
+          const health = bar.textContent.match(/([\d.]+)\s*\/\s*([\d.]+)/),
+            potions = num(bar.textContent.match(/Poções:\s*([\d.]+)/)?.[1]);
+          if (!health) return;
+          const hp = num(health[1]),
+            maxHp = num(health[2]),
+            now = Date.now();
+          const shortage = Number.isSafeInteger(potions) && potions <= escapeStock();
+          if (hunt && retreatState.phase === 'idle' && !shortage && hp * 100 > cfg.hpLimit * maxHp)
+            return;
+          const buttons = hunt
+            ? [...hud.querySelectorAll('button[data-a=camp]')].filter(
+                (b) =>
+                  b.offsetWidth &&
+                  !b.disabled &&
+                  b.getAttribute('aria-disabled') !== 'true' &&
+                  b.innerText.trim() === 'Acampamento' &&
+                  !b.closest('#panel,#modal'),
+              )
+            : [];
+          const index = levels.indexOf(retreatState.area);
+          const ready = hunt
+            ? buttons.length === 1 && now - lastAttempt > 4000
+            : camp &&
+              index >= 0 &&
+              now >= (retreatState.retryAt || 0) &&
+              levels[index] <= cfg.limit &&
+              clearGame() &&
+              now - lastMove > 1800;
+          const result = emergencyStep(retreatState, {
+            now,
+            hp,
+            maxHp,
+            potions,
+            mode: hunt ? 'hunt' : camp ? 'camp' : 'other',
+            area: hunt ? area : null,
+            enabled: cfg.rescue,
+            ready,
+            threshold: cfg.hpLimit,
+            shortage,
+          });
+          const changed = retreatState.phase !== result.state.phase;
+          retreatState = cfg.retreatState = result.state;
+          rescueStatus(result.reason);
+          if (result.action === 'retreat') {
+            lastAttempt = now;
+            cfg.pending = null;
+            cfg.lastArea = area;
+            cfg.until = now + 600000;
+            save();
+            buttons[0].click();
+            notice(result.reason);
+            return;
+          }
+          if (result.action === 'return') {
+            hold = '';
+            if (!advance(index, true)) {
+              cfg.retreatState = retreatState = {
+                ...retreatState,
+                phase: 'rest',
+                retryAt: now + (hold ? 120000 : 30000),
+              };
+              rescueStatus(hold || 'Área indisponível. Nova tentativa em 30 s.');
+            } else {
+              cfg.lastArea = levels[index];
+              cfg.until = now + 600000;
+            }
+            notice(cfg.rescueMessage);
+          }
+          if (changed) save();
+        }
+
+        function status(txt) {
+          cfg.message = txt;
+          if (card) card.querySelector('[data-status]').textContent = txt;
+        }
+        function render(container) {
+          card = document.createElement('section');
+          card.className = 'card';
+          card.innerHTML =
+            '<h2>Mapa</h2><label><input type="checkbox" name="autoMap"> Avançar na caça</label><label>Risco ' +
+            'máximo<select name="maxRisk"><option value="0">Baixo</option><option value="1">Médio</option>' +
+            '<option value="2">Alto</option></select></label><p class="muted" data-risk></p><label>Nível ' +
+            'máximo da área<input type="number" min="1" max="159000" step="1" required name="maxArea">' +
+            '</label><p class="good" data-status></p><p class="muted">Avança uma área por vez, com pelo ' +
+            'menos 2 min entre trocas e 50% de vida. Pausa após morte, sem poções ou ao mudar a rota ' +
+            'manualmente.</p>';
+          renderRescue();
+          const enabled = card.querySelector('[name=autoMap]'),
+            limit = card.querySelector('[name=maxArea]');
+          const risk = card.querySelector('[name=maxRisk]');
+          const explain = () => {
+            risk.value = String(cfg.risk);
+            card.querySelector('[data-risk]').textContent = [
+              'Só risco baixo.',
+              'Aceita risco baixo ou médio.',
+              'Aceita risco baixo, médio ou alto. A chance de desmaiar e perder XP pode aumentar.',
+            ][cfg.risk];
+          };
+          risk.onchange = () => {
+            if (!['0', '1', '2'].includes(risk.value)) return;
+            cfg.risk = Number(risk.value);
+            explain();
+            if (cfg.enabled && !cfg.pending && !(Date.now() < cfg.until))
+              status('Limite salvo. Aguardando a próxima leitura.');
+            save();
+          };
+          explain();
+          enabled.checked = cfg.enabled;
+          limit.value = cfg.limit;
+          function reset() {
+            cfg.pending = null;
+            cfg.lastArea = null;
+            cfg.until = 0;
+            cfg.deaths = null;
+            status(cfg.enabled ? 'Aguardando a próxima leitura da caça.' : 'Avanço desligado.');
+            save();
+          }
+          enabled.onchange = () => {
+            cfg.enabled = enabled.checked;
+            reset();
+          };
+          limit.onchange = () => {
+            if (!limit.reportValidity()) {
+              limit.value = cfg.limit;
+              return;
+            }
+            cfg.limit = Number(limit.value);
+            reset();
+          };
+          status(
+            cfg.enabled
+              ? cfg.message || 'Aguardando a primeira leitura da caça.'
+              : 'Avanço desligado.',
+          );
+          const before = container.querySelector('#potForm')?.closest('section');
+          if (before) before.before(card);
+          else container.append(card);
+        }
+        function pause(ms, message) {
+          cfg.until = Date.now() + ms;
+          status(message + ' Até ' + new Date(cfg.until).toLocaleTimeString('pt-BR') + '.');
+          notice('Mapa · ' + cfg.message);
+        }
+        function tick() {
+          if (ai.trial || !cfg.enabled || !clearGame() || retreatState.phase !== 'idle') return;
+          const now = Date.now(),
+            profile = q('.prof'),
+            fight = q('#rFight')?.textContent || '';
+          if (!profile || !player() || !/Combate\s*lutando/i.test(fight)) return;
+          const hud = q('#hud')?.textContent || '',
+            hp = q('#hpw')?.textContent || '';
+          const area = num(hud.match(/Nv\s*([\d.]+)\s*·/)?.[1]),
+            i = levels.indexOf(area);
+          if (
+            i < 0 ||
+            !hud.includes('· ' + regionAt(i)) ||
+            /Ermos|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(hud)
+          )
+            return;
+          const deaths = num(q('#cSess')?.textContent?.match(/Mortes\s*([\d.]+)/i)?.[1]);
+          const pots = num(hp.match(/Poções:\s*([\d.]+)/)?.[1]);
+          const next = levels[i + 1];
+          if (!Number.isFinite(deaths)) return status('Aguardando o contador de mortes.');
+          const died = cfg.deaths != null && deaths > cfg.deaths;
+          cfg.deaths = deaths;
+          if (died) {
+            cfg.pending = null;
+            cfg.lastArea = area;
+            return pause(15 * 60000, 'Morte detectada. Avanço pausado.');
+          }
+          if (cfg.pending) {
+            const target = cfg.pending;
+            if (area === target) {
+              cfg.pending = null;
+              cfg.lastArea = area;
+              status('Caçando em ' + regionAt(i) + ' · nível ' + fmt(area) + '.');
+              notice('Mapa · ' + cfg.message);
+              return;
+            }
+            if (now < cfg.until) return;
+            cfg.pending = null;
+            cfg.lastArea = area;
+            cfg.enabled = false;
+            if (card) card.querySelector('[name=autoMap]').checked = false;
+            status('Troca não confirmada. Confira o mapa e reative o avanço.');
+            return notice('Mapa · ' + cfg.message);
+          }
+          if (cfg.lastArea != null && cfg.lastArea !== area) {
+            cfg.lastArea = area;
+            return pause(10 * 60000, 'Mudança de área detectada. Rota preservada.');
+          }
+          cfg.lastArea = area;
+          if (now < cfg.until) return;
+          if (!next || next > cfg.limit)
+            return status('Limite alcançado na área ' + fmt(area) + '.');
+          if (!(pots >= safeReturnStock())) return status('Aguardando estoque seguro de poções.');
+          const health = hp.match(/([\d.]+)\s*\/\s*([\d.]+)/);
+          if (!health || !(num(health[2]) > 0) || num(health[1]) < 0.5 * num(health[2]))
+            return status('Aguardando pelo menos 50% de vida.');
+          const hero = heroLevel(profile);
+          if (!Number.isSafeInteger(hero) || hero <= 0)
+            return status('Aguardando o nível do herói.');
+          if (next > hero)
+            return status('Área ' + fmt(area) + ' · próxima no nível ' + fmt(next) + '.');
+          hold = '';
+          if (!advance(i + 1))
+            return status(hold || 'Aguardando a área ' + fmt(next) + ' ficar disponível.');
+          cfg.pending = next;
+          cfg.until = now + 120000;
+          status('Confirmando a área ' + fmt(next) + ' em ' + regionAt(i + 1) + '.');
+          save();
+        }
+        function heroLevel(profile) {
+          return num(profile.querySelector('.lvn')?.textContent.trim());
+        }
+        function forecastArea(txt, rank, index) {
+          // A prévia da própria área já pondera o equipamento, a formação e o risco.
+          // O custo de cura no destino é desconhecido. Use o consumo observado como cenário.
+          const b = finances(),
+            e = b.economy;
+          const amounts = [
+            ...txt.matchAll(
+              /(?:^|[\s·])((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?:\s*(?:mil|mi|bi))?)\s*ouro\s*\/\s*h\b/gi,
+            ),
+          ];
+          const gross = amounts.length === 1 ? lowerGold(amounts[0][1]) : null;
+          const item = regionAt(index) + ' · Nv ' + fmt(levels[index]);
+          const risk = riskNames[rank].toLowerCase();
+          const role = solo ? 'solo' : position || 'equipe';
+          const base = 'Risco ' + risk + ' · ' + role;
+          const send = (benefit, reason = '') => {
+            const ok = simGate({ action: 'Mapa', item, gold: 0, benefit, reason });
+            if (reason || !ok) hold = reason || 'Aguardando margem para avançar.';
+            return !reason && !!ok;
+          };
+          if (!Number.isSafeInteger(gross))
+            return send(base, 'Sem previsão de ouro/h para a próxima área.');
+          if (!e?.ready || !Number.isFinite(e.cost) || !(e.unit > 0))
+            return send(
+              base + ' · ' + fmt(gross) + ' ouro/h brutos',
+              'Aguardando 90 s de combate e custo das poções.',
+            );
+          const margin = gross - e.cost;
+          const result =
+            base +
+            ' · ' +
+            fmt(gross) +
+            ' brutos − ' +
+            fmt(e.cost) +
+            ' de cura = ' +
+            fmt(margin) +
+            ' ouro/h se o consumo continuar igual.';
+          if (margin <= 0)
+            return send(
+              result,
+              'Próxima área sem margem após a cura (' + fmt(margin) + ' ouro/h).',
+            );
+          // Verifica a reposição para o primeiro minuto sem tocar nas reservas do perfil.
+          const currentStock = hudStock();
+          if (!Number.isSafeInteger(currentStock) || !Number.isFinite(e.perHour))
+            return send(result, 'Aguardando leitura do estoque de cura.');
+          const deficit = Math.max(0, Math.ceil(e.perHour / 60) + escapeStock() - currentStock);
+          const refill = deficit * e.unit;
+          if (refill > 0 && (!policy.buy || refill > potionFunds(b)))
+            return send(
+              result,
+              'Sem cobertura para 1 min de cura. Faltam ' +
+                fmt(deficit) +
+                ' poções (' +
+                fmt(refill) +
+                ' ouro).',
+            );
+          return send(result);
+        }
+        function advance(index, returning = false) {
+          const r = Math.floor(index / 8),
+            i = index % 8,
+            s = r === 0 ? 0 : Math.floor(i / 3);
+          const panel = q('#panel'),
+            tab = q('.tab[data-k=mapa]');
+          if (!clearGame() || !panel || !tab?.offsetWidth || tab.disabled) return false;
+          tab.click();
+          let close;
+          try {
+            const part = panel.querySelector(
+              '[data-a=wpart][data-i="' + r + '"][data-s="' + s + '"]',
+            );
+            if (
+              !part?.offsetWidth ||
+              part.disabled ||
+              part.classList.contains('lock') ||
+              part.getAttribute('aria-disabled') === 'true'
+            )
+              return false;
+            part.click();
+            const body = q('#mbody');
+            if (!body || !q('#modal')?.offsetWidth) return false;
+            close = body.querySelector('[data-a=mclose]');
+            const choices = body.querySelectorAll(
+              'button[data-a=whunt][data-r="' + r + '"][data-i="' + i + '"]',
+            );
+            const target = choices[0];
+            if (
+              !close ||
+              choices.length !== 1 ||
+              !target.offsetWidth ||
+              target.disabled ||
+              target.classList.contains('lock') ||
+              target.getAttribute('aria-disabled') === 'true' ||
+              target.innerText.trim() !== 'Caçar'
+            )
+              return false;
+            let safe = false;
+            for (let el = target.parentElement; el && el !== body; el = el.parentElement) {
+              const txt = el.innerText || '';
+              const matches = [...txt.matchAll(/\bNv\.?\s*([\d.]+)\s*·/gi)];
+              if (!matches.length) continue;
+              if (
+                matches.length !== 1 ||
+                num(matches[0][1]) !== levels[index] ||
+                /Ermos|Arena|Chefe|Dark|Guardião|Selo|Diamantes|Comprar/i.test(txt)
+              )
+                return false;
+              if (!/risco/i.test(txt)) continue;
+              const labels = [...txt.matchAll(/\brisco\s+([a-záéíóúãêç-]+)/gi)];
+              const rank = ['baixo', 'medio', 'alto'].indexOf(
+                labels[0]?.[1]
+                  ?.normalize('NFD')
+                  .replace(/[\u0300-\u036f]/g, '')
+                  .toLowerCase(),
+              );
+              if (labels.length !== 1 || rank < 0) {
+                hold = 'Área ' + fmt(levels[index]) + ' sem risco reconhecido. Aguardando.';
+                return false;
+              }
+              if (rank > cfg.risk) {
+                hold =
+                  'Área ' +
+                  fmt(levels[index]) +
+                  ' · risco ' +
+                  riskNames[rank].toLowerCase() +
+                  ' acima do limite ' +
+                  riskNames[cfg.risk].toLowerCase() +
+                  '.';
+                return false;
+              }
+              // A retomada da mesma área não depende de renda medida durante a pausa.
+              if (returning) {
+                if (retreatState.phase !== 'return' || retreatState.area !== levels[index]) return false;
+              } else if (!forecastArea(txt, rank, index)) return false;
+              safe = true;
+              break;
+            }
+            if (!safe) return false;
+            target.click();
+            return true;
+          } finally {
+            if (close && q('#modal')?.offsetWidth && q('#mbody [data-a=mclose]') === close)
+              close.click();
+            if (panel.offsetWidth && panel.querySelector('[data-a=wpart]'))
+              q('.side [data-a=pclose]')?.click();
+          }
+        }
+        return { tick, render, rescue };
+      }
+
+      const mapa = createMapHelper({ state, save: mods.save, notice, clearGame });
+      function controls() {
+        const check = (k, title) =>
+          '<label><input type="checkbox" name="' +
+          k +
+          '" ' +
+          (policy[k] ? 'checked' : '') +
+          '> ' +
+          title +
+          '</label>';
+        root.innerHTML =
+          '<section class="card"><h2>Equipamento e coleta</h2><p>Na tela de caça, com a aba carregada e os ' +
+          'menus livres. Ações executadas pelos controles do jogo.</p>' +
+          check('equip', 'Equipar a melhor peça') +
+          check('loot', 'Coletar itens do chão') +
+          ('<p class="muted">Armas usam o dano da ficha ajustado pela posição quando disponível. Em empate, mantém a equipada.</p><div id="lootCount"></div>' +
+            '</section><section class="card"><h2>Poções do NPC</h2><form id="potForm">') +
+          check('buy', 'Ativar compras com ouro') +
+          check('adaptive', 'Ajustar o estoque ao consumo') +
+          '<p id="healPlan"></p>' +
+          '<label>Poção<select name="type">' +
+          Object.keys(prices)
+            .map(
+              (n) =>
+                '<option ' +
+                (n === policy.type ? 'selected' : '') +
+                ' value="' +
+                n +
+                '">' +
+                n +
+                ' · ' +
+                fmt(prices[n]) +
+                ' ouro</option>',
+            )
+            .join('') +
+          '</select></label><div class="grid">' +
+          Object.entries({
+            low: 'Comprar abaixo de (modo fixo)',
+            goal: 'Máximo de poções',
+            reserve: bank.reserveMinutes
+              ? 'Reserva extra de ouro'
+              : 'Preservar ouro',
+            cap: 'Máximo por compra',
+            budget: 'Teto por hora (modo fixo)',
+          })
+            .map(
+              ([k, v]) =>
+                '<label>' +
+                v +
+                '<input type="number" required min="' +
+                (k === 'reserve' ? 0 : 1) +
+                '" max="' +
+                (['low', 'goal'].includes(k) ? 9999 : 999999999999) +
+                '" name="' +
+                k +
+                '" value="' +
+                policy[k] +
+                '"></label>',
+            )
+            .join('') +
+          ('</div><p id="preview" class="muted"></p><button class="primary">Salvar regra</button> <button ' +
+            'type="button" id="stopBuy">Parar compras</button><p class="warn" id="cfgMsg"></p></form><p>Ouro ' +
+            'em poções nos últimos 60 min · ') +
+          fmt(potionSpent()) +
+          ('. Cura dinâmica prioriza o estoque necessário acima da reserva e respeita o máximo por compra. O teto por hora só vale no modo fixo.</p>' +
+            '</section><section class="card"><h3>Últimas ações</h3><div style="white-space:pre-line" ' +
+            'id="glog"></div></section>');
+        for (const k of ['equip', 'loot'])
+          root.querySelector('[name=' + k + ']').onchange = (e) => {
+            policy[k] = e.target.checked;
+            mods.save();
+            stamp = 0;
+          };
+        const form = $('#potForm'),
+          msg = $('#cfgMsg');
+        const values = () => {
+          let v = Object.fromEntries(new FormData(form));
+          for (let k of ['low', 'goal', 'reserve', 'cap', 'budget']) v[k] = Number(v[k]);
+          v.buy = !!v.buy;
+          v.adaptive = !!v.adaptive;
+          return v;
+        };
+        function preview() {
+          const v = values();
+          $('#preview').textContent =
+            'Preço unitário de ' +
+            fmt(prices[v.type]) +
+            ' ouro. Até ' +
+            fmt(
+              Math.max(
+                0,
+                Math.floor(
+                  Math.min(v.cap, v.adaptive ? v.cap : v.budget - potionSpent()) / prices[v.type],
+                ),
+              ),
+            ) +
+            ' por compra, respeitando a meta e a reserva.';
+        }
+        form.oninput = () => {
+          preview();
+          msg.textContent = 'Alterações ainda não salvas.';
+        };
+        form.onsubmit = (e) => {
+          e.preventDefault();
+          const v = values();
+          if (
+            (!v.adaptive && v.goal < v.low) ||
+            v.cap < prices[v.type] ||
+            (v.buy && !v.adaptive && v.budget < prices[v.type])
+          ) {
+            msg.textContent = 'Confira a meta, o teto e o saldo do orçamento.';
+            return;
+          }
+          Object.assign(policy, v);
+          mods.save();
+          msg.textContent = policy.buy ? 'Compras ligadas.' : 'Compras desligadas.';
+          stamp = 0;
+        };
+        $('#stopBuy').onclick = () => {
+          policy.buy = false;
+          mods.save();
+          controls();
+        };
+        $('#glog').textContent = (state.history || []).join('\n') || 'Sem ações registradas.';
+        preview();
+        countLoot();
+        mapa.render(root);
+        renderSales();
+        bankUI();
+        altarUI();
+        workshop.render(root);
+        tradeControls();
+        easyMenu();
+      }
+
+      function player() {
+        return !signal.aborted && activeName() === account;
+      }
+      function wornByPlayer(box) {
+        return (
+          player() &&
+          box.innerText.split(/\r?\n/).some((line) => line.trim() === 'Em uso por ' + account)
+        );
+      }
+      function clearGame() {
+        return (
+          player() &&
+          !document.querySelector('.tab[aria-pressed=true],dialog[open],#fpan:not([hidden])') &&
+          !document.querySelector('#modal')?.offsetWidth &&
+          !document.querySelector('.side')?.offsetWidth &&
+          !document.activeElement?.matches('input,textarea,select,[contenteditable=true]')
+        );
+      }
+      function equipOne(t) {
+        if (!clearGame() || !names[t.slot] || !t.id || !t.power) return false;
+        const p = document.querySelector('#panel');
+        document.querySelector('.tab[data-a=tab][data-k=mochila]')?.click();
+        try {
+          const eq = p.querySelector('[data-a=sub][data-g=moc][data-k=eq]');
+          if (!eq) return false;
+          const original = p.querySelector('[data-a=sub][data-g=moc][aria-pressed=true]')?.dataset
+            .k;
+          if (!['eq', 'mat', 'rar', 'bst', 'baus', 'altar'].includes(original)) return false;
+          if (original !== 'eq') eq.click();
+          try {
+            const b = p.querySelector('[data-a=tpick][data-h="-1"][data-s=' + names[t.slot] + ']');
+            if (!b || !b.offsetWidth) return false;
+            b.click();
+            const box = document.querySelector('#mbody');
+            const button = [...box.querySelectorAll('button.icard[data-a=tpickdo]')].find(
+              (e) => e.dataset.id === t.id,
+            );
+            const pow = (b) => Number(b?.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g, ''));
+            const worn = pow(box.querySelector('.icard[data-a=ficha]'));
+            if (
+              !button ||
+              button.disabled ||
+              !button.offsetWidth ||
+              !Number.isFinite(worn) ||
+              pow(button) !== t.power ||
+              worn !== state.items.find((i) => i.equipped && i.slot === t.slot)?.power ||
+              box.querySelector('.icard[data-a=ficha]')?.dataset.id !== t.reference ||
+              !changes.some((x) => x.id === t.id && x.reference === t.reference) ||
+              !button.innerText.startsWith(t.name + '\n')
+            )
+              return false;
+            button.click();
+            return true;
+          } finally {
+            const box = document.querySelector('#mbody');
+            if (box.querySelector('.icard[data-a=tpickdo], [data-a=dolluneq]'))
+              box.querySelector('[data-a=mclose]')?.click();
+            if (original !== 'eq')
+              p.querySelector('[data-a=sub][data-g=moc][data-k=' + original + ']')?.click();
+          }
+        } finally {
+          if (p.querySelector('.moc') && p.offsetWidth)
+            document.querySelector('.side [data-a=pclose]')?.click();
+        }
+      }
+      function lowerGold(str) {
+        const m = str
+          ?.trim()
+          .toLowerCase()
+          .match(/^([\d.]+)(?:,(\d+))?\s*(mil|mi|bi)?$/);
+        if (!m) return 0;
+        const scale = { mil: 1e3, mi: 1e6, bi: 1e9 }[m[3]] || 1;
+        const n = Number(m[1].replace(/\./g, '') + '.' + (m[2] || '0'));
+        return Math.max(
+          0,
+          Math.floor(n * scale - (scale === 1 ? 0 : scale / 10 ** (m[2]?.length || 0))),
+        );
+      }
+      function quantity(have, gold, c) {
+        const cost = prices[c.type];
+        if (
+          !c.buy ||
+          !cost ||
+          !Number.isSafeInteger(have) ||
+          have < 0 ||
+          have >= c.low ||
+          c.goal < c.low
+        )
+          return 0;
+        const qty = Math.min(
+          9999,
+          c.goal - have,
+          Math.floor(
+            Math.min(c.cap, dynamicHeal() ? c.cap : c.budget - potionSpent(), gold - c.reserve) /
+              cost,
+          ),
+        );
+        return Number.isSafeInteger(qty) && qty > 0 ? qty : 0;
+      }
+      function replenish() {
+        if (
+          !clearGame() ||
+          !policy.buy ||
+          policy.pending ||
+          Date.now() - (policy.lastBuy || 0) < 8000 ||
+          Date.now() - lastPotionCheck < 5000
+        )
+          return;
+        lastPotionCheck = Date.now();
+        if (potionFunds(finances()) < prices[policy.type]) {
+          noteBlock('Reposição aguardando saldo acima da reserva ou renovação do teto de poções.');
+          return;
+        }
+        const p = document.querySelector('#panel'),
+          name = policy.type,
+          cost = prices[name];
+        document.querySelector('.tab[data-a=tab][data-k=npc]')?.click();
+        try {
+          if (!p.innerText.includes('Mercado (NPC)')) return;
+          const buttons = () =>
+            [...p.querySelectorAll('button')].filter((b) => b.offsetWidth && !b.disabled);
+          buttons()
+            .find((b) => b.dataset.a === 'mkcat' && b.innerText.trim() === 'Poções')
+            ?.click();
+          const item = buttons().find(
+            (b) =>
+              b.dataset.a === 'mksel' &&
+              b.innerText.split('\n').includes(name) &&
+              b.innerText.split('\n').at(-1).replace(/\./g, '') === String(cost),
+          );
+          if (!item) return;
+          item.click();
+          const detail = () => p.innerText.split('\n' + name + '\n').at(-1);
+          const have = Number(
+            detail()
+              .match(/Você tem\s*([\d.]+)/)?.[1]
+              ?.replace(/\./g, ''),
+          );
+          const n = Math.min(
+            Math.floor(potionFunds(finances()) / cost),
+            quantity(
+              dynamicHeal() ? Math.max(have, hudStock() ?? 0) : have,
+              lowerGold(document.querySelector('#hGold')?.textContent),
+              { ...policy, ...healPlan() },
+            ),
+          );
+          const input = p.querySelector('#mkqi');
+          if (!n || !input || !p.innerText.includes('\n' + name + '\n')) return;
+          input.value = String(n);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          if (input.isConnected) input.dispatchEvent(new Event('change', { bubbles: true }));
+          const pay = buttons().find(
+            (b) =>
+              b.dataset.a === 'buy' &&
+              b.dataset.k === item.dataset.k &&
+              Number(b.dataset.q) === n &&
+              b.innerText.trim() === 'Comprar ' + n,
+          );
+          const total = Number(
+            detail()
+              .match(/Total\s*([\d.]+)/)?.[1]
+              ?.replace(/\./g, ''),
+          );
+          if (
+            !pay ||
+            total !== n * cost ||
+            Number(p.querySelector('#mkqi')?.value) !== n ||
+            !detail().includes('Você tem') ||
+            !p.innerText.includes('\n' + name + '\n')
+          )
+            return;
+          const burn = finances().economy;
+          if (
+            !simGate({
+              action: 'Poções',
+              item: name,
+              gold: total,
+              benefit:
+                'Estoque ' +
+                fmt(have) +
+                ' → ' +
+                fmt(have + n) +
+                (burn.ready && burn.type === name && burn.perHour > 0
+                  ? ' · cerca de ' +
+                    fmt(Math.floor((60 * (have + n)) / burn.perHour)) +
+                    ' min de cura'
+                  : '') +
+                ' · reposição prioritária',
+            })
+          )
+            return;
+          if (!debit('Poções', total)) return;
+          policy.pending = { name, have, n, initialHud: hudStock() };
+          policy.spent = potionSpent();
+          lastBlock = '';
+          policy.lastBuy = Date.now();
+          mods.save();
+          pay.click();
+          notice('Pedido no NPC · ' + n + ' × ' + name + ' · ' + fmt(total) + ' ouro');
+        } finally {
+          if (p.innerText.includes('Mercado (NPC)') && p.offsetWidth)
+            document.querySelector('.side [data-a=pclose]')?.click();
+        }
+      }
+      function runActions(inv) {
+        if (!clearGame()) return;
+        if (policy.pending) {
+          const { name, have, n } = policy.pending;
+          if ((inv.consumables[name] || 0) > have) {
+            notice('Estoque aumentado · ' + name);
+            policy.pending = null;
+            mods.save();
+          } else if (Date.now() - policy.lastBuy > 60000) {
+            policy.pending = null;
+            policy.lastBuy = Date.now();
+            notice('Compra não confirmada. Nova leitura do NPC antes de tentar novamente.');
+          }
+        }
+        if (policy.wait) {
+          const t = policy.wait;
+          policy.wait = null;
+          if (inv.items.some((i) => i.id === t.id && i.equipped)) {
+            ai.blocked[t.reference] = Date.now() + 900000;
+            if (t.baseline && !t.rollback && t.slot !== 'Picareta')
+              ai.trial = { id: t.id, old: t.reference, before: t.baseline, at: Date.now() };
+            recordDecision('Equipado · ' + t.name + ' · ' + t.reason);
+            notice('Equipado · ' + t.name + ' · ' + t.reason);
+          } else {
+            ai.blocked[t.id] = Date.now() + 600000;
+            policy.skip = null;
+            notice('Troca não confirmada · ' + t.name);
+          }
+          mods.save();
+        }
+        const t = changes.find((i) => i.id !== policy.skip);
+        if (
+          policy.equip &&
+          !holdGear() &&
+          t &&
+          Date.now() - actionAt > 4000 &&
+          simGate({
+            action: 'Equipar',
+            item: t.name,
+            benefit: t.reason || 'Troca pela comparação da build',
+          }) &&
+          equipOne(t)
+        ) {
+          policy.wait = { ...t, baseline: ai.baseline };
+          actionAt = Date.now();
+          notice('Troca solicitada · ' + t.name);
+          stamp = Date.now() - 24500;
+          return;
+        }
+        if (
+          policy.buy &&
+          (inv.consumables[policy.type] || 0) < healPlan().low &&
+          (!dynamicHeal() || (hudStock() ?? 0) < healPlan().low)
+        )
+          replenish();
+      }
+
+      let clicks = 0,
+        lootStatus = 'Verificando o chão…';
+      function countLoot(status) {
+        if (status) lootStatus = status;
+        const box = $('#lootCount');
+        if (!box) return;
+        const confirmed = [...sessionGround].filter((e) => e.collected).length;
+        const text =
+          lootStatus +
+          '\nNesta página · ' +
+          sessionGround.size +
+          ' no chão · ' +
+          clicks +
+          (clicks === 1 ? ' clique' : ' cliques') +
+          ' · ' +
+          confirmed +
+          (confirmed === 1 ? ' coleta confirmada' : ' coletas confirmadas') +
+          ' na mochila';
+        if (box.textContent !== text) {
+          box.style.whiteSpace = 'pre-line';
+          box.textContent = text;
+        }
+      }
+      const seen = new WeakMap(),
+        triesById = new Map();
+      function collect() {
+        if (!host.isConnected) {
+          clearInterval(pickTimer);
+          return;
+        }
+        const ground = document.querySelector('.scene #loot');
+        if (!policy.loot) return countLoot('Coleta desligada');
+        if (nativeCheck('autoloot')?.checked)
+          return countLoot('Aguardando desligar a coleta do jogo.');
+        if (!player() || !ground) return countLoot('Aguardando a tela de caça');
+        if (!ground.children.length) return countLoot('Coleta ligada · aguardando item no chão');
+        if (!clearGame()) return countLoot('Item no chão · aguardando fechar o menu do jogo');
+        let reason = 'Item detectado · aguardando ficar clicável';
+        for (const el of ground.children) {
+          const record = groundEntry(el),
+            attempt = record.id ? triesById.get(record.id) : seen.get(el);
+          if (attempt?.n >= 3) {
+            reason = 'Três cliques sem confirmação · veja o histórico';
+            continue;
+          }
+          if (attempt && Date.now() - attempt.at < 3000) {
+            reason = 'Aguardando resposta da coleta';
+            continue;
+          }
+          if (
+            el.matches('a,input,[disabled]') ||
+            el.querySelector('a,input,form') ||
+            !el.getClientRects().length
+          )
+            continue;
+          const r = el.getBoundingClientRect(),
+            style = getComputedStyle(el);
+          if (
+            r.width < 1 ||
+            r.height < 1 ||
+            r.width > 200 ||
+            r.height > 200 ||
+            style.visibility === 'hidden' ||
+            style.opacity === '0'
+          )
+            continue;
+          if (
+            !el.contains(
+              document
+                .elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+                .find((node) => node !== host) ?? null,
+            )
+          ) {
+            reason = 'Item coberto ou fora da área visível';
+            continue;
+          }
+          const next = { at: Date.now(), n: (attempt?.n || 0) + 1 };
+          if (record.id) triesById.set(record.id, next);
+          else seen.set(el, next);
+          noteChange(record, { tries: (record.tries || 0) + 1 });
+          el.click();
+          clicks++;
+          countLoot('Clique enviado · aguardando a mochila');
+          return;
+        }
+        countLoot(reason);
+      }
+      const pickTimer = setInterval(() => guarded('Coleta', collect), 650);
+
+      function tick() {
+        if (!host.isConnected) {
+          clearInterval(timer);
+          window.removeEventListener('error', ownError);
+          window.removeEventListener('unhandledrejection', ownError);
+          return;
+        }
+        if (!player()) return;
+        mark();
+        guarded('Mercado RMT',()=>{realView.tick();marketDisplay()});
+        guarded('Automação nativa', syncNative);
+        guarded('Rentabilidade', sampleEconomy);
+        renderSim();
+        bankDisplay();
+
+        latest = read();
+        latest ??= {};
+        guarded('Reposição prioritária', priorityHeal);
+        const idle = Date.now() - lastMove > 1800;
+        if (
+          idle &&
+          Date.now() - stamp > 30000 &&
+          (sheet.hidden || !shadow.activeElement?.matches('input:not([type=checkbox]),textarea')) &&
+          !root.querySelector('#ci-item-form')
+        ) {
+          if (document.querySelector('#fpan:not([hidden])')) return;
+          guarded('Wiki', refreshMeta);
+          const inv = scanBag(fillCatalog);
+          if (inv) {
+            sync(inv);
+            workshop.checkCraft(inv);
+            workshop.finishUpgrade(inv);
+            if (ai.upgrading) return;
+            if (state.workshop.craftPending) return;
+            if (bank.trial) {
+              const test = bank.trial,
+                found = inv.items.find(
+                  (t) => t.slot === 'Picareta' && !test.ids.includes(t.id) && t.name === test.name,
+                );
+              if (found) {
+                bank.reason = 'Forjada ' + found.name + ' · Poder ' + found.power;
+                guarded('Resultado da picareta',()=>compareCraft(test,inv));
+                notice(bank.reason);
+                bank.trial = null;
+              } else if (Date.now() - test.at > 20000) {
+                const used = Number(inv.materials?.['Tábua']) < test.planks;
+                bank.reason = used
+                  ? 'Não saiu picareta nova. Tentativa descontada.'
+                  : 'Forja sem confirmação. Próxima tentativa pausada.';
+                if (!used) bank.pick = false;
+                bank.trial = null;
+                notice(bank.reason);
+              }
+            }
+            mods.save();
+            runActions(inv);
+            if (!policy.wait && !policy.pending && clearGame()) {
+              const last = bank.lastPick;
+              const wasPending = !!sales.pending;
+              if (wasPending) saleCycle();
+              if (!state.mapAdvance.pending) {
+                guarded('Mercado de ferro',marketCycle);
+                if (!['buy','melt'].includes(iron.phase)||!iron.enabled||Date.now()-iron.started>120000) guarded('Oficina', workshop.tick);
+              }
+              if (
+                bank.lastPick === last &&
+                !ai.upgrading &&
+                !bank.trial &&
+                !state.workshop.craftPending &&
+                clearGame()
+              ) {
+                let acted = false;
+                if (!wasPending && !sales.pending)
+                  guarded('Altar', () => {
+                    acted = altarTick(inv);
+                  });
+                if (acted) return;
+                if (!wasPending && !sales.pending) saleCycle();
+                if (!sales.pending) guarded('Mapa', mapa.tick);
+              }
+            }
+          }
+        }
+        if (latest.hero >= state.goal) {
+          state.goal = latest.hero + 1;
+          if (current === 0 && $('#goal')) $('#goal').value = state.goal;
+        }
+        for (const k of ['xp', 'gold', 'kills', 'blocks', 'mine', 'hero', 'left', 'pots', 'deaths'])
+          if (
+            Number.isFinite(latest[k]) &&
+            (!shadow.activeElement || shadow.activeElement.id !== k)
+          ) {
+            state[k] = latest[k];
+            if (current === 0 && $('#' + k)) $('#' + k).value = latest[k];
+          }
+        if (current === 7) renderBrain();
+        if (current === 2 && $('#forgeWhy')) $('#forgeWhy').textContent = forgeWarning();
+        if (current === 0) {
+          calc();
+          display();
+        }
+      }
+
+      function guide() {
+        const sections = [
+          [
+            'O que roda localmente',
+            'O navegador mostra a interface, cenas, barras, som e animações. O painel calcula comparações, ' +
+              'custos, probabilidade, tempo e prioridades no dispositivo. Salva só neste navegador. A versão ' +
+              'em arquivo funciona sem o jogo.',
+          ],
+          [
+            'O que usa o servidor',
+            'O histórico de recursos da aba mostrou comunicação para autenticação, contas, apelido, ' +
+              'personagem, sincronização, mercado e histórico, rankings, arena, chat e suporte, amigos, ' +
+              'comunidade, resgates e castelos. A presença de uma chamada não mostra quais fórmulas são ' +
+              'validadas remotamente.',
+          ],
+          [
+            'Sistemas compartilhados e incertos',
+            'Guilda, raid, guerra, grupo Dark, torneios e compras dependem de dados compartilhados. A Wiki ' +
+              'não informa onde são calculados dano, sorteios, XP, drops, inventário, venda ao NPC, refino, ' +
+              'forja, encantamento, fornalha, bônus, stamina ou progresso offline. Trate qualquer mudança de ' +
+              'conta como potencialmente sincronizada.',
+          ],
+          [
+            'Ações automáticas',
+            'Use Automação para desligar as trocas e a coleta ou configurar o NPC. As ações na interface ' +
+              'podem ser sincronizadas pelo jogo.',
+          ],
+          [
+            'Combate e equipe',
+            'O ataque passa pela defesa do alvo e varia entre 85% e 100% do dano calculado. Lança, arco e ' +
+              'Grimório mantêm o dano atrás. Espada, maça e machado caem para 70% atrás. A frente recebe a ' +
+              'maior parte dos golpes. Parceiros gratuitos nos níveis 50, 250 e 1.000. A família diária começa ' +
+              'no 80 e muda às 18h de Brasília.',
+          ],
+          [
+            'Mapa, lendas e chefes',
+            'Novas regiões em 1, 40, 150, 500, 1.000, 3.000, 10.000, 25.000, 40.000, 75.000 e 100.000. Ermos ' +
+              'a partir de 150 favorecem ouro com menor taxa de equipamento. Lendas aparecem em média 3 vezes ' +
+              'por 24 h de caça. Primeiro chefe no 300, material Ouro, um selo e 3 min. A Arena Ancestral ' +
+              'exige chave e concede Relíquia na vitória.',
+          ],
+          [
+            'Itens, Altar e mascotes',
+            'Material, qualidade, grau de forja e atributos influem na peça. Compare o Poder por espaço. A ' +
+              'nota de nascimento permanece após refino e encantamento. Altar aceita 3,5+ dentro da faixa de ' +
+              'materiais e dá +20% de XP por tempo limitado. Até 3 mascotes ativos. Cavalos aceleram a caça e ' +
+              'carrinhos aceleram a mina.',
+          ],
+          [
+            'Offline e passe',
+            'VIP armazena 2 minutos para cada minuto de caça, até 12 h. Três quedas em 10 min podem causar ' +
+              'recuo. Sem poções a equipe para. Fornalha, cofres e boosts seguem o relógio. Passe diário vira ' +
+              'à meia-noite de Brasília. Bônus de voto duram 12 h.',
+          ],
+          [
+            'Guildas e modos competitivos',
+            'Arena no nível 20. Domínio é 5 contra 5. Copa aos sábados às 20h e raid às quartas às 20h de ' +
+              'Brasília. Castelos dão XP à guilda por áreas. Continente Dark começa com média 500 e 2 a 4 ' +
+              'amigos, só com o jogo aberto.',
+          ],
+          [
+            'Limites do assistente',
+            'Fonte principal: as 24 seções da Wiki e os painéis observados no CraftIdle. A mochila é lida na ' +
+              'tela de caça. A venda usa a identificação, o preço do NPC, a nota e o Poder de cada ficha. ' +
+              'Dados incompletos mantêm a peça guardada. A automação altera a partida. O jogo proíbe trapaça e ' +
+              'comércio externo.',
+          ],
+        ];
+        root.innerHTML =
+          '<h2>Ajuda</h2>' +
+          sections
+            .map(
+              ([h, p], i) =>
+                '<details ' +
+                (i === 0 ? 'open' : '') +
+                '><summary>' +
+                h +
+                '</summary><p>' +
+                p +
+                '</p></details>',
+            )
+            .join('');
+      }
+      const ui = document.createElement('style');
+      ui.textContent = `
+:host{--txt:17px;--num:22px;--big:26px}
+:host([data-grande]){--txt:20px;--num:25px;--big:29px}
+.sheet,#toggle{font-family:"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;line-height:1.4;font-size:var(--txt)}
+.sheet{scrollbar-color:#8c806e #201d19;scrollbar-width:thin;padding:12px!important}
+.sheet header{position:sticky;top:-12px;z-index:3;background:#1b1815;padding-top:8px}
+.sheet h1,.sheet h2{font-size:1.2em}.sheet h3{font-size:1.06em}
+.sheet header .row{gap:6px}.sheet header h1{flex:1;margin:0}
+.sheet button,.sheet label,.sheet summary,.sheet .muted,.sheet footer,.sheet small{font:inherit;letter-spacing:normal}
+.sheet button,.sheet summary{font-weight:600;cursor:pointer}
+.sheet button,.sheet summary,.sheet select,.sheet input:not([type=checkbox]){min-height:44px;padding:7px}
+.sheet input:not([type=checkbox]),.sheet select{font:600 var(--txt)/1.3 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+.sheet input[type=number],.sheet input[inputmode=decimal],.sheet input[inputmode=numeric],.sheet .card b,.sheet strong{font-size:var(--num);color:#ffdf91;font-variant-numeric:tabular-nums}
+.sheet :focus-visible,#toggle:focus-visible{outline:3px solid #ffdd79;outline-offset:1px}
+.sheet label:has(input[type=checkbox]){display:flex;gap:12px;align-items:center;padding:10px 2px;min-height:48px;cursor:pointer;border-bottom:1px solid #65594a;color:#fff}
+.sheet input[type=checkbox]{flex:none;width:24px;height:24px;accent-color:#a9de6a}
+.sheet nav,.subnav{display:grid;grid-template-columns:1fr 1fr 1.15fr 1.42fr;gap:5px;margin:9px 0 12px;padding-bottom:8px}
+.sheet nav button,.subnav button{padding:5px 2px}
+.sheet .card,.sheet details{padding:12px}
+.sheet details summary{color:#b8ee88}
+.sheet .grid,#live{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#live>div{background:#191815;padding:8px 12px;color:#e5d8c7;box-shadow:inset 2px 2px #110f0c}
+.sheet .metric,#live strong{display:block;font-size:var(--big);font-weight:700;line-height:1.3}
+#live strong{color:#fff0ba}#live{margin:10px 0}
+#import{font-size:var(--txt);color:#c6eda3}
+.sheet .muted,.sheet label,.sheet footer{color:#e0d5c6}
+.sheet footer{padding-bottom:10px}
+.sheet .quick{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0;border-bottom:1px solid #534b40}
+.quick span{margin-right:auto}.quick em{font-style:normal;font-weight:700}
+.sheet .grow{width:100%;margin-top:12px}
+.sheet .easyGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.sheet .easyGrid>div{padding:9px;background:#191815;color:#e5d8c7;overflow-wrap:anywhere;border:2px solid #100e0c}
+.sheet .easyGrid strong{display:block;font-size:var(--num);line-height:1.35}
+.sheet .simpleFold{margin:10px 0;padding:6px 10px}
+.sheet .simpleFold>summary{display:list-item;line-height:1.5}
+.sheet .simpleFold>.card{padding:4px 0;border:none;margin:0;box-shadow:none}
+.sheet .simpleFold .simpleFold{background:#201e1b;border:1px solid #675944}
+.sheet .simpleFold summary,.sheet .simpleFold p,.sheet .simpleFold label{overflow-wrap:anywhere}
+#craftForecast p,#craftHistory p{white-space:pre-line;border-top:1px solid #675944;padding-top:8px}
+#simpleProfit.warn strong{color:#ffbb86}
+#simpleProfit:not(.easyGrid){display:block}
+.sheet table,.sheet tbody,.sheet tr{display:block}
+.sheet thead{display:none}.sheet tr{border-top:2px solid #73644e;padding:7px 0}
+.sheet td{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:var(--txt);font-weight:700;border:none}
+.sheet td:before{content:attr(data-title);color:#e0d5c6;font-weight:400}
+#toggle{font-weight:700;font-size:var(--txt);min-height:44px}
+@container(max-width:450px){.sheet nav,.subnav{grid-template-columns:1fr 1fr}.sheet header{position:static;padding:0}.sheet .card{padding:10px}}
+@container(max-width:345px){.sheet .grid{grid-template-columns:1fr}#live>div{padding:6px}#live strong{font-size:22px}.sheet header h1{font-size:1em}}
+:host([data-grande]) .sheet nav,:host([data-grande]) .subnav{grid-template-columns:1fr 1fr}
+`;
+      ui.textContent +=
+        '.sheet #gigiAlerts{padding:0 10px;margin:0 0 12px;overflow-wrap:anywhere;background:#25221e}\n.sheet #gigiAlerts summary{padding:8px 2px;color:#ffda71}\n#alertsCount{color:#b8ee88}\n#alertsPreview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#fff;font-weight:400;line-height:1.36;margin-top:4px}\n#gigiAlerts[open] #alertsPreview{display:none}\n#alertsList{list-style:none;padding:0;margin:4px 0 10px;overflow:auto;max-height:min(38dvh,340px);overscroll-behavior:contain;overflow-anchor:none;scrollbar-color:#94806b #191714}\n#alertsList li{border-top:1px solid #625442;padding:8px 4px;color:#fff;line-height:1.4}\n#alertsList li b{color:#b8ee88;font-size:.94em}\n#alertsList li[data-kind=Jogo] b{color:#9fd7ff}\n#alertsList li[data-kind=Erro] b{color:#ff9d86}\n#gigiAlerts .alertsHint{color:#e0d5c6;font-size:.94em}\r\n';
+      shadow.append(ui);
+      const head = shadow.querySelector('header .row');
+      head.innerHTML =
+        '<h1>Gigi • Assistente</h1><button id="fontSize" aria-label="Alternar tamanho da fonte"></button>' +
+        '<button id="help">Ajuda</button>';
+      function resizeFont() {
+        host.toggleAttribute('data-grande', !!state.large);
+        $('#fontSize').textContent = state.large ? 'A−' : 'A+';
+        $('#fontSize').setAttribute('aria-pressed', String(!!state.large));
+      }
+      resizeFont();
+      $('#fontSize').onclick = () => {
+        state.large = !state.large;
+        resizeFont();
+        mods.save();
+      };
+      if (state.errors?.length) $('#help').textContent = 'Erros (' + state.errors.length + ')';
+      $('#help').onclick = () => show(5);
+      function show(i) {
+        current = i;
+        root.replaceChildren();
+        shadow.querySelectorAll('nav button').forEach((b) => {
+          const active = +b.dataset.page === (i === 3 ? 2 : i);
+          b.classList.toggle('on', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        [home, catalog.render, mods.oficina, mods.encanto, controls, guide, logPage, brainPage][i](
+          root,
+          state,
+        );
+        if (i === 5) renderErrors();
+        if (i === 2 || i === 3) {
+          const row = document.createElement('div');
+          row.className = 'subnav';
+          for (const [mode, title] of Object.entries({
+            forge: 'Forja',
+            smelt: 'Fornalha',
+            refine: 'Refino',
+            ench: 'Encantar',
+          })) {
+            const b = document.createElement('button');
+            b.textContent = title;
+            b.classList.toggle('primary', mode === (i === 3 ? 'ench' : state.oficina.mode));
+            b.onclick = () => {
+              if (mode === 'ench') return show(3);
+              state.oficina ??= {};
+              state.oficina.mode = mode;
+              mods.save();
+              show(2);
+            };
+            row.append(b);
+          }
+          const auto = document.createElement('button');
+          auto.textContent = 'Oficina automática';
+          auto.className = 'grow';
+          auto.onclick = () => {
+            show(4);
+            if($('#easyWorkshop'))$('#easyWorkshop').open=true;
+            root
+              .querySelector('[data-flag=mine]')
+              ?.closest('section')
+              .scrollIntoView({ block: 'center' });
+          };
+          const warning = document.createElement('p');
+          warning.id = 'forgeWhy';
+          warning.className = 'warn';
+          warning.textContent = forgeWarning();
+          root.prepend(warning);
+          foldPanel(warning,'O que falta para melhorar?');
+          root.prepend(auto);
+          root.prepend(row);
+        }
+        sheet.scrollTop = 0;
+      }
+      for (const [i, title] of [
+        [0, 'Início'],
+        [1, 'Itens'],
+        [2, 'Oficina'],
+        [4, 'Automação'],
+      ]) {
+        const b = document.createElement('button');
+        b.textContent = title;
+        b.dataset.page = i;
+        b.onclick = () => show(i);
+        $('nav').append(b);
+      }
+
+      if (!state.workshop.smart170) {
+        Object.assign(state.workshop, {
+          smart170: true,
+
+          focus: 'Automático',
+          chance: 70,
+          forge: false,
+        });
+        mods.save();
+      }
+      if (!ai.initialized) {
+        ai.initialized = true;
+        policy.skip = null;
+        mods.save();
+      }
+      installAlerts();
+      show(0);
+      toggle.onclick = () => {
+        sheet.hidden = !sheet.hidden;
+        toggle.textContent = sheet.hidden ? toggle.dataset.caption || 'Gigi' : '× Fechar';
+        if (!sheet.hidden) display();
+      };
+      const hpObserver = new MutationObserver(() => {
+        if (!signal.aborted && host.isConnected) guarded('Recuo', mapa.rescue);
+      });
+      const hpNode = document.querySelector('#hpw');
+      if (hpNode)
+        hpObserver.observe(hpNode, { childList: true, characterData: true, subtree: true });
+      signal.addEventListener('abort', () => hpObserver.disconnect(), { once: true });
+      const rescueTimer = setInterval(() => {
+        if (signal.aborted || !host.isConnected) return clearInterval(rescueTimer);
+        guarded('Recuo', mapa.rescue);
+      }, 250);
+      const timer = setInterval(() => guarded('Leitura e automação', tick), 2500);
+      setTimeout(() => guarded('Leitura e automação', tick), 500);
+    })();
+  }
+})();
