@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.8
+// @version      2.3.9
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -158,6 +158,61 @@
       return data;
     }
 
+    function partyPicker(panel, action) {
+      const seat = () => panel.querySelector('.moside[data-h]')?.dataset.h;
+      const original = seat();
+      function select(id) {
+        if(seat() !== id) panel.querySelector('.mowho [data-a=mhsel][data-h="'+id+'"]')?.click();
+        return seat()===id;
+      }
+      if(!/^(?:-1|0|1|2)$/.test(original||''))return null;
+      try{return action(select)}finally{select(original)}
+    }
+    function partyRead(panel) {
+      const modal=document.querySelector('#modal');
+      const members=[...panel.querySelectorAll('.mowho [data-a=mhsel]')];
+      const count=members.length;
+      const slots={arma:'Arma',picareta:'Picareta',capacete:'Capacete',peitoral:'Peitoral',calcas:'Calças',botas:'Botas',amuleto:'Amuleto'};
+      const lines=[...document.querySelectorAll('#fpan .frow select[data-ch=fslot]')];
+      const result={valid:false, members:[]};
+      const roster=members.map(b=>({id:b.dataset.h,name:b.textContent.trim()}));
+      if(count<2){
+        result.valid=!!panel.querySelector('.moside[data-h="-1"]')&&!lines.some(e=>Number(e.value.split(':')[1])>0);
+        return result;
+      }
+      if(count>4||roster[0].id!=='-1'||new Set(roster.map(m=>m.id)).size!==count)return result;
+      return partyPicker(panel,select=>{
+        for(const person of roster.slice(1)){
+          const id=person.id;
+          if(!/^[012]$/.test(id)||!person.name||!select(id))return result;
+          const field=lines.find(e=>e.value.split(':')[1]===String(+id+1));
+          person.line=field?.closest('.frow')?.querySelector('.frl b')?.textContent.trim()||'';
+          person.worn={};person.options={};result.members.push(person);
+          for(const [k,slot] of Object.entries(slots)){
+            const b=panel.querySelector('[data-a=tpick][data-h="'+id+'"][data-s="'+k+'"]');
+            if(!b?.offsetWidth||b.disabled||modal.offsetWidth)return result;
+            b.click();
+            const box=document.querySelector('#mbody');
+            try{
+              if(!modal.offsetWidth||!box?.querySelector('[data-a=mclose]')||
+                box.querySelector('h2 .nt')?.textContent.trim()!==person.name)return result;
+              box.querySelector('[data-a=tpmore]')?.click();
+              const read=e=>({id:e.dataset.id,name:e.innerText.split('\n')[0].trim(),
+                power:Number(e.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,'')),
+                special:/Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(e.innerText)});
+              const current=box.querySelector('.icard[data-a=ficha]');
+              if(!current&&!b.classList.contains('em'))return result;
+              person.worn[slot]=current?read(current):null;
+              if(current&&(!person.worn[slot].id||!Number.isFinite(person.worn[slot].power)))return result;
+              person.options[slot]=[...box.querySelectorAll('button.icard[data-a=tpickdo]:not(:disabled)')].map(read);
+            }finally{box?.querySelector('[data-a=mclose]')?.click()}
+          }
+        }
+        result.valid=true;
+        return result;
+      })||result;
+    }
+
     function scanBag(fillCatalog) {
       const one = (s) => document.querySelector(s),
         tab = one('.tab[data-a=tab][data-k=mochila]'),
@@ -182,7 +237,7 @@
         consumables = {},
         count;
       const number = (t) => Number(t.replace(/\./g, ''));
-      const before = document.activeElement;
+      let squad,originalSeat;const before = document.activeElement;
       try {
         tab.click();
         opened = true;
@@ -191,6 +246,9 @@
         orig = active.dataset.k;
         if (!['mat', 'eq', 'rar', 'bst', 'baus', 'altar'].includes(orig)) return;
         if (orig !== 'eq') sub('eq').click();
+        originalSeat=panel.querySelector('.moside[data-h]')?.dataset.h;
+        squad=partyRead(panel);
+        if(originalSeat&&originalSeat!=='-1')panel.querySelector('.mowho [data-a=mhsel][data-h="-1"]')?.click();
         count = Number(sub('eq').textContent.match(/\((\d+)\)/)?.[1]);
         const grid = [...panel.querySelectorAll('.msl[data-a=ficha]')].map((b) => ({
           id: b.dataset.id,
@@ -267,7 +325,7 @@
           if (m) consumables[m[1]] = number(m[2]);
         }
         if (!Number.isFinite(count) || items.filter((i) => !i.equipped).length !== count) return;
-        return { items, materials, consumables, count };
+        return { items, materials, consumables, count, squad };
       } finally {
         if (
           orig &&
@@ -275,6 +333,7 @@
           sub(orig)?.getAttribute('aria-pressed') === 'false'
         )
           sub(orig).click();
+        if(originalSeat&&originalSeat!=='-1')panel.querySelector('.mowho [data-a=mhsel][data-h="'+originalSeat+'"]')?.click();
         if (opened && panel.querySelector('.moc') && panel.offsetWidth)
           one('.side [data-a=pclose]')?.click();
         if (
@@ -355,7 +414,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.8';
+    host.dataset.version = '2.3.9';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2247,7 +2306,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const item = inventory.get(id);
           if (
             !item ||
-            !allowed.includes(item.material) ||
+            teamKeeps(item) || !allowed.includes(item.material) ||
             !slots.includes(item.slot) ||
             item.equipped !== false
           )
@@ -2702,6 +2761,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
 
       function sync(inv) {
+        party=inv.squad;
         if (latest.hero) state.hero = latest.hero;
         if (latest.mine) state.mine = latest.mine;
         position = readPosition();
@@ -2731,7 +2791,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         });
         catalog.update(list);
         const changed = JSON.stringify(list) !== JSON.stringify(prev);
-        state.items = list;
+        state.items = list;teamInfo();
         stamp = Date.now();
         saleSummary();
         const m = inv.materials,
@@ -2860,6 +2920,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (match.length !== 1 || key(match[0]) !== key(t))
             return invalid('Identificação incerta');
           if (!slots.includes(t.slot)) return invalid('Espaço desconhecido');
+          if(!t.equipped&&teamKeeps(t))return invalid('Reservado para a equipe');
           if (t.equipped === true || match[0].equipped === true) return invalid('Em uso');
           if (t.equipped !== false || match[0].equipped !== false)
             return invalid('Uso não confirmado');
@@ -3715,6 +3776,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(k==='equip'||k==='loot'){
           section.querySelector(k==='equip'?'[name=loot]':'[name=equip]').parentElement.hidden=true;
           $('#lootCount').hidden=k==='equip';
+          if(k==='equip'){
+            const report=document.createElement('div');report.id='partnerInfo';section.append(report);teamInfo();
+          }
         }
         if(k==='pick'){
           const label=field.closest('label');
@@ -4629,7 +4693,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           b.getAttribute('aria-disabled') !== 'true';
         let pane;
         function msg(k, v) {
-          c.status[k] = v;
+          c.status[k] = v; if(k==='forge')teamInfo();
           const e = pane?.querySelector('[data-wstatus=' + k + ']');
           if (e) e.textContent = v;
           return false;
@@ -4861,6 +4925,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           )
             return wait('Aguardando confirmação da ação anterior.');
           if (!policy.equip) return wait('Equipar melhor peça está desligado.');
+          if (!party?.valid||state.partnerWait||projectTeam().length) return wait('Conferindo os equipamentos da equipe.');
           if (plan?.hold) return wait(plan.forge);
           const seconds = Math.ceil((120000 - (Date.now() - (c.craftAt || 0))) / 1000);
           if (seconds > 0)
@@ -4906,7 +4971,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return msg('forge', 'Aguardando nível e formação.');
           const thresholds = [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000];
           const weapons = ['Espada', 'Machado', 'Maça', 'Lança', 'Arco', 'Grimório'];
-          const equipped = gearNames
+          const needs=missingTeam().filter(t=>c.focus==='Automático'||c.focus===t.slot);
+          const equipped = needs.length?needs:gearNames
             .filter((slot) => slot !== 'Picareta' && (c.focus === 'Automático' || c.focus === slot))
             .map(worn)
             .filter(
@@ -4916,7 +4982,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 state.items.filter((x) => x.slot === t.slot && x.equipped).length === 1,
             );
           if (!equipped.length) return msg('forge', 'Aguardando leitura das peças equipadas.');
-          const slots = equipped.filter(
+          const slots = needs.length?needs:equipped.filter(
             (t) =>
               !changes.some((x) => x.slot === t.slot) &&
               !state.items.some(
@@ -4953,7 +5019,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 level +
                 ').'
               : '';
-          const target = [weapon, ...slots].find((t) => t && rank(t) >= 0 && rank(t) < ceiling);
+          const target = needs[0]||[weapon, ...slots].find((t) => t && rank(t) >= 0 && rank(t) < ceiling);
           const next = thresholds[ceiling + 1];
           const locked = next
             ? 'Nível ' + level + '/' + next + ' para ' + mats[ceiling + 1] + '.'
@@ -5006,8 +5072,35 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if (!select('ft', type) || !select('fti', i) || !select('fc', ''))
                 return fail('receita bloqueada ou indisponível.');
               const text = p.innerText,
-                metal = mats[i],
+                metal = t.partner&&i===0&&['Peitoral','Capacete','Botas','Calças'].includes(t.slot)?'Couro':mats[i],
                 name = kind + ' de ' + metal;
+              if(t.partner){
+                const bench=p.querySelector('.fgbench');
+                const output=bench?.querySelector('.fgout');
+                const title=output?.querySelector('b')?.textContent.trim();
+                const req=output?.querySelector('small')?.textContent.trim().match(/^(Nível|Mineração) ([\d.]+)$/);
+                const entries=[...(bench?.querySelectorAll('.fgin .fging')||[])].map(e=>[
+                  e.querySelector('small')?.textContent.trim(),e.querySelector('b')?.textContent.trim()]);
+                const cost=entries.pop();
+                const fee=num(cost?.[1]);
+                if(!req||req[1]!== (t.slot==='Picareta'?'Mineração':'Nível')||
+                  !(num(req[2])<=(t.slot==='Picareta'?state.mine:level))||
+                  title!==name||cost?.[0]!=='Ouro'||!Number.isSafeInteger(fee)||fee<=0||
+                  !entries.length||entries.length>2)return fail('receita ou nível sem confirmação.');
+                const materials=[];
+                for(const [j,[mat,amount]] of entries.entries()){
+                  const expected=j?'Tábua':i===0?(metal==='Couro'?'Couro':'Tábua'):i===1?'Pedra':'Lingote de '+metal;
+                  if(mat!==expected||!/^([\d.]+)\/([\d.]+)$/.test(amount))return fail('material sem confirmação.');
+                  const [have,qty]=amount.split('/').map(num);
+                  if(!Number.isSafeInteger(have)||!Number.isSafeInteger(qty)||qty<1||have<qty)return fail('Falta '+mat+' ('+amount+').');
+                  materials.push({name:mat,have,qty});
+                }
+                if(fee>budget)return fail('Faltam '+fmt(fee-budget)+' de ouro livre.');
+                const btn=p.querySelector('button[data-a=craft][data-n="1"]');
+                if(!ok(btn)||btn.innerText.trim()!=='Forjar'||active('fc')!=='')return fail('Forja indisponível.');
+                return {t,kind,i,name,fee,type,btn,stock:materials[0].name,before:materials[0].have,qty:materials[0].qty,
+                  projection:{materials,score:i,benefit:t.partner+' · preencher '+t.slot+' vazio. Qualidade aleatória.'}};
+              }
               const recipe = text
                 .split('BANCADA\n')
                 .at(-1)
@@ -5122,9 +5215,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             try {
               for (const t of slots) {
                 const tier = t.material === 'Couro' ? 0 : mats.indexOf(t.material);
-                if (tier < 0) continue;
+                if (tier < 0&&!t.partner) continue;
                 for (let i = mats.length - 1; i > tier; i--) {
-                  if (level < thresholds[i]) continue;
+                  if ((t.partner&&t.slot==='Picareta'?state.mine:level) < thresholds[i]) continue;
+                  if(t.partner){
+                    const o=inspect(t,t.name,i);
+                    if(o?.projection){options.push(o);break}
+                    continue;
+                  }
                   const list = [];
                   for (const kind of t.slot === 'Arma' ? weapons : [t.slot]) {
                     const o = inspect(t, kind, i);
@@ -5138,7 +5236,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const best = options.sort(
                 (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
               )[0];
-              previewCraft('Forja',options,budget,reason||locked);
+              if(!needs.length)previewCraft('Forja',options,budget,reason||locked);
               if (!best) return msg('forge', reason || locked);
               const { t, kind, i } = best,
                 check = inspect(t, kind, i);
@@ -5169,7 +5267,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 return wait('Saldo, receita ou seleção mudou. Reavaliando no próximo ciclo.');
               c.craftAt = Date.now();
               c.craftPending = {
-                prediction:craftTicket(check.projection,t),
+                partner:t.partner,prediction:t.partner?null:craftTicket(check.projection,t),
                 at: c.craftAt,
                 slot: t.slot,
                 name: check.name,
@@ -5179,7 +5277,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 oldId: t.id,
                 ids: state.items.map((x) => x.id),
               };
-              const line =
+              const line = t.partner?check.name+' para '+t.partner+' · '+fmt(check.fee)+' ouro':
                 check.name +
                 ' · ' +
                 check.chance +
@@ -5252,7 +5350,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               item.name +
               ' · Poder ' +
               fmt(item.power) +
-              (changes.some((t) => t.id === item.id)
+              (test.partner?' · para a equipe':changes.some((t) => t.id === item.id)
                 ? ' · melhor peça na fila de equipar'
                 : ' · sem troca automática');
           } else if (Date.now() - test.at > 20000) {
@@ -8139,7 +8237,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         root.innerHTML =
           '<section class="card"><h2>Equipamento e coleta</h2><p>Na tela de caça, com a aba carregada e os ' +
           'menus livres. Ações executadas pelos controles do jogo.</p>' +
-          check('equip', 'Equipar a melhor peça') +
+          check('equip', 'Equipar herói e parceiros') +
           check('loot', 'Coletar itens do chão') +
           ('<p class="muted">Armas usam o dano da ficha ajustado pela posição quando disponível. Em empate, mantém a equipada.</p><div id="lootCount"></div>' +
             '</section><section class="card"><h2>Poções do NPC</h2><form id="potForm">') +
@@ -8278,6 +8376,128 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           !document.activeElement?.matches('input,textarea,select,[contenteditable=true]')
         );
       }
+      function missingTeam(){
+        if(!party?.valid||state.partnerWait||!policy.equip)return [];
+        const needs=[];
+        for(const m of party.members){
+          if(!['Frente','Atrás'].includes(m.line))continue;
+          for(const slot of ['Arma','Peitoral','Capacete','Calças','Botas','Amuleto','Picareta']){
+            if(m.worn[slot]!==null||m.options[slot]?.length!==0||
+              state.items.some(t=>t.slot===slot&&!t.equipped&&!t.manualLock)||
+              (slot==='Picareta'&&!bank.pick))continue;
+            const kind=slot==='Arma'?(m.line==='Atrás'?'Arco':'Espada'):slot;
+            needs.push({partner:m.name,seat:m.id,line:m.line,slot,name:kind,material:'',id:null});
+          }
+        }
+        return needs;
+      }
+      let party = null;
+      function effectiveGear(t,line){
+        if(!t)return 0;
+        if(t.slot!=='Arma')return t.power;
+        if(!['Frente','Atrás'].includes(line))return NaN;
+        const reach=/^(Arco|Grimório|Lança) de /.test(t.name);
+        if(!/^(Arco|Grimório|Lança|Machado|Maça|Espada) de /.test(t.name))return NaN;
+        return t.power*(line==='Atrás'?(reach?100:70):/^(Arco|Grimório) de /.test(t.name)?92:100)/100;
+      }
+      function partnerGain(m,t){
+        const old=m.worn[t.slot];
+        if(!Object.hasOwn(m.worn,t.slot)||!m.options[t.slot]?.some(x=>x.id===t.id&&t.power===x.power&&t.name===x.name))return NaN;
+        return effectiveGear(t,m.line)-effectiveGear(old&&{...old,slot:t.slot},m.line);
+      }
+      function teamKeeps(t){
+        if(!party?.valid||!t||state.partnerWait||state.partnerBlocked?.[t.id]>Date.now())return true;
+        return party.members.some(m=>{
+          const gain=partnerGain(m,t);
+          return !Number.isFinite(gain)||gain>=0||!m.worn[t.slot]||t.power>=m.worn[t.slot].power;
+        });
+      }
+      function projectTeam(){
+        if(!party?.valid)return [];
+        const moves=[];
+        for(const m of party.members)for(const t of state.items){
+          if(t.equipped!==false||t.manualLock||!t.id||!t.power||t.id===ai.trial?.old||
+             ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now()||
+             !names[t.slot]||changes.some(x=>x.id===t.id))continue;
+          const old=m.worn[t.slot], gain=partnerGain(m,t);
+          if(!Number.isFinite(gain)||gain<=0||old?.special||old&&t.slot==='Arma'&&old.power>t.power&&gain<1)continue;
+          moves.push({member:m.id,owner:m.name,line:m.line,slot:t.slot,id:t.id,name:t.name,power:t.power,
+            old:old?.id||null,gain,empty:!old});
+        }
+        return moves.sort((a,b)=>Number(b.empty)-Number(a.empty)||b.gain-a.gain);
+      }
+      function teamInfo(){
+        const el=$('#partnerInfo');if(!el)return;
+        el.replaceChildren();
+        if(!party?.valid){el.textContent='Lendo a equipe. Venda e Altar aguardam a conferência.';return}
+        if(!party.members.length){el.textContent='Só o herói principal na equipe.';return}
+        for(const m of party.members){
+          const h=document.createElement('h3');h.textContent=m.name+' · '+(m.line||'posição pendente')+' · '+Object.values(m.worn).filter(Boolean).length+'/7';el.append(h);
+          for(const [slot,it] of Object.entries(m.worn)){
+            const row=document.createElement('div');row.className='quick';
+            const label=document.createElement('span');label.textContent=it?.name||slot;
+            const val=document.createElement('b');val.textContent=it?'⚔ '+fmt(it.power):'Vazio';
+            val.className=it?'good':'muted';row.append(label,val);el.append(row);
+          }
+        }
+        const note=document.createElement('p');
+        note.textContent=!policy.equip?'Equipamento automático desligado.':projectTeam().length?'Usar primeiro as peças da mochila.':missingTeam().length?
+          (!state.workshop.forge?'Ative Forjar para preencher os espaços vazios.':'Forja · '+(state.workshop.status?.forge||'Consultando materiais e saldo.')):'';
+        el.append(note);
+      }
+      function partnerTick(){
+        const wait=state.partnerWait;
+        if(wait){
+          const found=party?.members.find(m=>m.id===wait.member&&m.name===wait.owner);
+          if(found?.worn[wait.slot]?.id===wait.id)notice(wait.owner+' equipou '+wait.name+' · '+fmt(wait.power)+' de poder');
+          else if(Date.now()-wait.at<20000){stamp=Date.now()-24500;return true}
+          else{
+            (state.partnerBlocked??={})[wait.id]=Date.now()+300000;
+            notice('Troca de '+wait.owner+' sem confirmação. Peça em espera.');
+          }
+          state.partnerWait=null;mods.save();
+        }
+        if(!policy.equip||!party?.valid||!party.members.length||!clearGame()||holdGear()||
+           altar.pending||sales.pending||policy.wait||policy.pending||ai.trial||Date.now()-actionAt<4000)return false;
+        const move=projectTeam()[0];
+        if(!move||!simGate({action:'Equipar',item:move.name,benefit:move.owner+' · '+move.line+' · ganho ajustado '+fmt(Math.round(move.gain))}))return false;
+        const p=document.querySelector('#panel'),tab=document.querySelector('.tab[data-k=mochila]');
+        if(!tab?.offsetWidth||!p)return false;
+        tab.click();
+        const sub=k=>p.querySelector('[data-g=moc][data-k='+k+']'),orig=p.querySelector('[data-g=moc][aria-pressed=true]')?.dataset.k;
+        try{
+          if(!orig||!sub('eq'))return false;
+          if(orig!=='eq')sub('eq').click();
+          return !!partyPicker(p,select=>{
+            const who=p.querySelector('.mowho [data-a=mhsel][data-h="'+move.member+'"]');
+            if(who?.textContent.trim()!==move.owner||!select(move.member))return false;
+            const btn=p.querySelector('[data-a=tpick][data-h="'+move.member+'"][data-s="'+names[move.slot]+'"]');
+            if(!btn?.offsetWidth||btn.disabled)return false;
+            btn.click();
+            const box=document.querySelector('#mbody');
+            let sent=false;
+            try{
+              if(box?.querySelector('h2 .nt')?.textContent.trim()!==move.owner)return false;
+              box.querySelector('[data-a=tpmore]')?.click();
+              const current=box.querySelector('.icard[data-a=ficha]');
+              if((current?.dataset.id||null)!==move.old||(!current&&!btn.classList.contains('em')))return false;
+              const picks=[...box.querySelectorAll('button.icard[data-a=tpickdo]')].filter(e=>e.dataset.id===move.id);
+              const item=picks[0];
+              if(picks.length!==1||!item.offsetWidth||item.disabled||!player()||!policy.equip||
+                 item.innerText.split('\n')[0].trim()!==move.name||
+                 Number(item.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,''))!==move.power)return false;
+              state.partnerWait={...move,at:Date.now()};actionAt=Date.now();stamp=Date.now()-24500;mods.save();
+              item.click();sent=true;
+              notice('Equipando '+move.owner+' · '+move.name);
+              return true;
+            }finally{if(!sent)box?.querySelector('[data-a=mclose]')?.click()}
+          });
+        }finally{
+          if(orig&&orig!=='eq')sub(orig)?.click();
+          if(p.offsetWidth&&p.querySelector('.moc'))document.querySelector('.side [data-a=pclose]')?.click();
+        }
+      }
+
       function equipOne(t) {
         if (!clearGame() || !names[t.slot] || !t.id || !t.power) return false;
         const p = document.querySelector('#panel');
@@ -8289,6 +8509,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             .k;
           if (!['eq', 'mat', 'rar', 'bst', 'baus', 'altar'].includes(original)) return false;
           if (original !== 'eq') eq.click();
+          const seat=p.querySelector('.moside[data-h]')?.dataset.h;
+          if(seat&&seat!=='-1')p.querySelector('.mowho [data-a=mhsel][data-h="-1"]')?.click();
           try {
             const b = p.querySelector('[data-a=tpick][data-h="-1"][data-s=' + names[t.slot] + ']');
             if (!b || !b.offsetWidth) return false;
@@ -8317,6 +8539,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const box = document.querySelector('#mbody');
             if (box.querySelector('.icard[data-a=tpickdo], [data-a=dolluneq]'))
               box.querySelector('[data-a=mclose]')?.click();
+            if(seat&&seat!=='-1')p.querySelector('.mowho [data-a=mhsel][data-h="'+seat+'"]')?.click();
             if (original !== 'eq')
               p.querySelector('[data-a=sub][data-g=moc][data-k=' + original + ']')?.click();
           }
@@ -8665,7 +8888,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               }
             }
             mods.save();
+            if(state.partnerWait&&partnerTick())return;
             runActions(inv);
+            if(!policy.pending&&!policy.wait&&partnerTick())return;
             if (!policy.wait && !policy.pending && clearGame()) {
               const last = bank.lastPick;
               const wasPending = !!sales.pending;
