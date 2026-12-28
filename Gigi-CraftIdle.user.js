@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.5
+// @version      2.4.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.5';
+    host.dataset.version = '2.4.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -5416,6 +5416,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             : state.workshop;
           if (pick) {
             const t = worn('Picareta');
+            if(bank.pick&&t&&!bank.trial){
+              const f=finances();
+              if(f.available<=0)bank.reason=f.settling?'Aguardando o saldo atualizar após a última compra.':'Sem ouro livre após cura, reserva e limite por hora.';
+              else if(Date.now()-(bank.lastPick||0)<90000)bank.reason='Aguardando o intervalo de 90 s entre tentativas.';
+              else bank.reason='Mantendo '+t.name+' · aguardando material, nível ou receita com ganho suficiente.';
+            }
             if (
               !bank.pick ||
               bank.trial ||
@@ -5546,7 +5552,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                     prob = parse(chance[1]);
                   if (!(delta > 0 && typical > delta)) return null;
                   const gain = delta / (typical - delta);
-                  if (gain + 1e-10 < 0.02) return null;
+                  if (gain + 1e-10 < 0.02) {
+                    if(pick)bank.reason=r[7]+' · ganho típico +'+fmt(gain*100)+'% ('+fmt(delta)+' de rendimento). Mínimo 2%. Mantendo '+t.name+'.';
+                    return null;
+                  }
                   const recipe = r.slice();
                   recipe[3] = 'Lingote de ' + metal;
                   const projection = forgeProjection(
@@ -8731,7 +8740,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return effectiveGear(t,m.line)-effectiveGear(old&&{...old,slot:t.slot},m.line);
       }
       function teamKeeps(t){
-        if(!party?.valid||!t||state.teamProtected?.includes(t.id)||state.partnerWait||state.partnerBlocked?.[t.id]>Date.now())return true;
+        if(state.armorSwap||!party?.valid||!t||state.teamProtected?.includes(t.id)||state.partnerWait||state.partnerBlocked?.[t.id]>Date.now())return true;
         return party.members.some(m=>{
           const gain=partnerGain(m,t);
           return !Number.isFinite(gain)||gain>=0||!m.worn[t.slot]||t.power>=m.worn[t.slot].power;
@@ -8776,6 +8785,109 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         note.textContent=!policy.equip?'Equipamento automático desligado.':projectTeam().length?'Usar primeiro as peças da mochila.':missingTeam().length?
           (!state.workshop.forge?'Ative Forjar para preencher os espaços vazios.':'Forja · '+(state.workshop.status?.forge||'Consultando materiais e saldo.')):'';
         el.append(note);
+        const rule=document.createElement('p');rule.textContent='Armaduras · compara as duas filas e troca as peças se a frente resistir mais sem comprometer a retaguarda.';el.append(rule);
+      }
+      function swapCard(p,source,dest,slot,send){
+        return partyPicker(p,select=>{
+          if(!select(source.id))return;
+          const from=source.worn[slot],to=dest.worn[slot],key=names[slot];
+          const open=p.querySelector('[data-a=tpick][data-h="'+source.id+'"][data-s="'+key+'"]');
+          if(!open?.offsetWidth||open.disabled)return;
+          open.click();
+          const box=document.querySelector('#mbody');
+          try{
+            if(box.querySelector('h2 .nt')?.textContent.trim()!==source.name)return;
+            const current=box.querySelector('.icard[data-a=ficha]');
+            if(!current?.offsetWidth||current.dataset.id!==from.id)return;
+            current.click();
+            const who=id=>box.querySelector('[data-a=fcmp][data-h="'+id+'"]');
+            const b=who(dest.id);
+            if(!b?.offsetWidth||b.textContent.trim()!==dest.name)return;
+            if(!b.classList.contains('on'))b.click();
+            const active=who(dest.id);
+            if(!active?.classList.contains('on')||active.textContent.trim()!==dest.name)return;
+            const button=box.querySelector('button[data-a=eqto][data-h="'+dest.id+'"]');
+            if(!button?.offsetWidth||button.disabled||button.textContent.trim()!=='Trocar'||button.dataset.id!==from.id)return;
+            const t={id:from.id,name:from.name,slot};
+            readComparison(t,box,[{...to,slot,equipped:true}]);
+            return send(button,t.comparison,box);
+          }finally{
+            if(box.querySelector('.ficha,.icard'))box.querySelector('[data-a=mclose]')?.click();
+          }
+        });
+      }
+      let checkedPairs=new Map();
+      function armorTradeScore(front,rear){
+        if(front?.metric!=='Tempo até cair'||rear?.metric!==front.metric||!(front.delta>0)||
+          !(front.estimate>front.delta)||!(rear.estimate>0)||!(rear.estimate>rear.delta))return 0;
+        // Compara o tempo de sobrevivência proporcional à exposição de cada fila.
+        const score=.85*front.delta/(front.estimate-front.delta)+.15*rear.delta/(rear.estimate-rear.delta);
+        return score>0&&rear.estimate>=.9*(rear.estimate-rear.delta)?score:0;
+      }
+      function swapEquipment(){
+        const pending=state.armorSwap;
+        const now=Date.now();
+        const main={id:'-1',name:account,line:position,worn:Object.fromEntries(state.items.filter(x=>x.equipped).map(x=>[x.slot,x]))};
+        const roster=[main,...(party?.members||[])];
+        if(pending){
+          const {slot,front,rear,wasFront,wasRear}=pending;
+          const equipped=(owner)=>roster.find(m=>m.name===owner.name&&m.id===owner.id)?.worn[slot]?.id;
+          const ok=party?.valid&&equipped(front)===wasRear&&equipped(rear)===wasFront;
+          if(!ok&&now-pending.at<25000){stamp=now-24500;return true}
+          state.armorSwap=null;
+          if(!ok)state.swapPause=now+300000;
+          notice(ok?'Troca confirmada · '+slot+' · '+front.name+' e '+rear.name+' · frente +'+fmt(pending.gain)+' s':
+            'Troca de '+slot+' sem confirmação. Aguardando 5 min para conferir de novo.');
+          mods.save();return true;
+        }
+        if(!policy.equip||!party?.valid||roster.length<2||!position||!clearGame()||holdGear()||ai.trial||
+           policy.wait||policy.pending||state.partnerWait||altar.pending||sales.pending||state.swapPause>now||
+           now-actionAt<4000||state.mapAdvance?.retreatState?.phase&&state.mapAdvance.retreatState.phase!=='idle')return false;
+        const pairs=[];
+        for(const front of roster.filter(m=>m.line==='Frente'))for(const rear of roster.filter(m=>m.line==='Atrás'))
+          for(const slot of ['Peitoral','Calças','Capacete','Botas']){
+            const a=front.worn[slot],b=rear.worn[slot];
+            if(!a?.id||!b?.id||a.id===b.id||a.manualLock||b.manualLock||a.special||b.special||a.rare||b.rare||
+              changes.some(x=>x.slot===slot))continue;
+            const key=JSON.stringify([front.id,rear.id,slot,a.id,b.id,a.power,b.power,state.hero]);
+            if(checkedPairs.get(key)>now)continue;
+            pairs.push({front,rear,slot,key});
+          }
+        if(!pairs.length)return false;
+        if(checkedPairs.size>150)checkedPairs.clear();
+        const p=document.querySelector('#panel'),tab=document.querySelector('.tab[data-k=mochila]');
+        if(!tab?.offsetWidth||!p)return false;
+        tab.click();
+        const sub=k=>p.querySelector('[data-g=moc][data-k='+k+']'),orig=p.querySelector('[data-g=moc][aria-pressed=true]')?.dataset.k;
+        try{
+          if(!orig||!sub('eq'))return false;
+          if(orig!=='eq')sub('eq').click();
+          const read=(a,b,k)=>swapCard(p,a,b,k,(button,c)=>c);
+          for(const {front,rear,slot,key} of pairs.slice(0,2)){
+            checkedPairs.set(key,now+60000);
+            const gain=read(rear,front,slot);
+            if(!gain||gain.delta<=0)continue;
+            const loss=read(front,rear,slot);
+            if(!armorTradeScore(gain,loss))continue;
+            const sent=swapCard(p,rear,front,slot,(button,c)=>{
+              if(!player()||!policy.equip||!button.isConnected||!armorTradeScore(c,loss)||
+                c.delta!==gain.delta||c.estimate!==gain.estimate||button.closest('.pbr')?.querySelector('b')?.textContent.trim()!==front.name)return false;
+              const benefit=front.name+' +'+fmt(c.delta)+' s · '+rear.name+' '+(loss.delta>0?'+':'')+fmt(loss.delta)+' s';
+              if(!simGate({action:'Equipar',item:slot,benefit}))return false;
+              const owner=m=>({id:m.id,name:m.name});
+              state.armorSwap={at:now,front:owner(front),rear:owner(rear),slot,wasRear:rear.worn[slot].id,wasFront:front.worn[slot].id,gain:c.delta};
+              actionAt=now;stamp=now-24500;mods.save();
+              button.click();
+              notice('Trocando '+slot+' · '+benefit);
+              return true;
+            });
+            if(sent)return true;
+          }
+          return false;
+        }finally{
+          if(orig&&orig!=='eq')sub(orig)?.click();
+          if(p.offsetWidth&&p.querySelector('.moc'))document.querySelector('.side [data-a=pclose]')?.click();
+        }
       }
       function partnerTick(){
         const wait=state.partnerWait;
@@ -9228,9 +9340,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               }
             }
             mods.save();
+            if(state.armorSwap&&swapEquipment())return;
             if(state.partnerWait&&partnerTick())return;
             runActions(inv);
             if(!policy.pending&&!policy.wait&&partnerTick())return;
+            if(swapEquipment())return;
             if (!policy.wait && !policy.pending && clearGame()) {
               const last = bank.lastPick;
               const wasPending = !!sales.pending;
