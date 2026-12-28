@@ -8,15 +8,21 @@
 
 O Tampermonkey verifica atualizações pelo link da branch main, conforme o intervalo configurado na extensão. Para conferir na hora, use a verificação de atualizações do painel do Tampermonkey. Instale apenas uma cópia por navegador.
 
+## Acesso rápido na versão 2.3.8
+
+No Início, toque em **Ouro** para mudar a reserva, em **Poções** para ajustar a reposição ou na estimativa de tempo para escolher uma meta de nível. Use **Histórico** para consultar coletas e vendas.
+
+**Equipes** — a comparação automática de equipamentos considera o herói principal. Antes de ativar vendas e sacrifícios, confira se as peças livres podem servir aos parceiros.
+
 ## Antes de ativar
 
-As configurações ficam no navegador, por personagem. A 2.3.4 ativa automações em instalações novas e nos perfis com os padrões antigos, incluindo os que só ligaram o mapa. Em perfis personalizados, use **Automação → Automação completa → Ativar conjunto** se quiser ativar todas. Desligue funções individuais na aba Automação. As alterações são salvas por personagem.
+As configurações ficam no navegador, por personagem. A 2.3.4 ativa automações em instalações novas e nos perfis com os padrões antigos, incluindo os que só ligaram o mapa. Em perfis personalizados, use **Início → Ativar todas… → Ativar conjunto** se quiser ativar todas. Na tela inicial, use Sim ou Não para ligar e desligar cada função. Toque no nome para ver os seus ajustes. As alterações são salvas por personagem.
 
 A Gigi pode comprar poções, avançar no mapa até risco baixo, equipar itens, coletar loot, vender sobras abaixo de nota 3,5 ao NPC, usar o Altar, minerar, fundir, melhorar a picareta, forjar, refinar, encantar e negociar ferro em ouro. As operações são condicionadas ao estoque, à banca e às proteções do assistente. Não há compras automáticas em reais ou diamantes. A venda, o sacrifício de equipamentos e o consumo de recursos podem ser irreversíveis.
 
 ## Ouro e reserva · 2.3.7
 
-Em **Automação → Ouro e reserva**, o modo automático separa primeiro o custo de reposição de poções de cura. A reserva usa 5 a 20 minutos de renda conforme a faixa de nível e fica limitada a 20% do saldo estimado. Sem renda disponível, o teto é 10%. A reserva pode cair a zero para permitir a cura. Se só houver ouro para parte do lote, a compra respeita o saldo disponível e os limites configurados.
+Em **Início → Ouro**, o modo automático separa primeiro o custo de reposição de poções de cura. A reserva usa 5 a 20 minutos de renda conforme a faixa de nível e fica limitada a 20% do saldo estimado. Sem renda disponível, o teto é 10%. A reserva pode cair a zero para permitir a cura. Se só houver ouro para parte do lote, a compra respeita o saldo disponível e os limites configurados.
 
 Para usar um valor fixo, desmarque **Ajustar reserva ao meu progresso** e informe quanto guardar, inclusive zero. A reserva manual vale também para poções. Ao atualizar, os padrões antigos de 500 mil e 5 mil de ouro passam ao modo automático. A reserva separada de poções deixa de existir. Se houver valores personalizados, a Gigi usa o maior deles como reserva única.
 
