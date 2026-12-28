@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.3
+// @version      2.4.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.3';
+    host.dataset.version = '2.4.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -6914,23 +6914,28 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return attempts;
         }
         let bookRef,priceAt=0,unitPrices=new Map();
-        const queue=new Map();
+        const queue=new Map(),finished=new Map();
         let frame=0,lastPaint=0;
+        function writePrice(chip,line,title,value){
+          const label=line+'\n'+value[0],info=title+'\n'+value[1];
+          if(chip.textContent!==label)chip.textContent=label;
+          if(chip.title!==info)chip.title=info;
+        }
         function drain(){
           frame=0;
-          if(signal.aborted||!bar?.isConnected){queue.clear();return}
+          if(signal.aborted||!panel?.querySelector('.mc-card')){queue.clear();return}
           const end=performance.now()+3;
           while(queue.size&&performance.now()<end){
-            const [chip,j]=queue.entries().next().value;
-            if(!chip.isConnected){queue.delete(chip);continue}
-            const r=j.iterator.next();
+            const [key,j]=queue.entries().next().value;
+            let r;
+            try{r=j.iterator.next()}catch(e){queue.delete(key);guarded('Custo da forja',()=>{throw e});continue}
             if(!r.done)continue;
-            queue.delete(chip);
-            const label=j.line+'\n'+r.value[0],title=j.title+'\n'+r.value[1];
-            if(chip.textContent!==label)chip.textContent=label;
-            if(chip.title!==title)chip.title=title;
+            queue.delete(key);
+            if(finished.size>=400)finished.clear();
+            finished.set(key,r.value);
+            for(const chip of j.chips)if(chip.isConnected&&chip.dataset.gigiKey===key)writePrice(chip,j.line,j.title,r.value);
           }
-          if(queue.size)frame=requestAnimationFrame(drain);
+          if(queue.size)frame=setTimeout(drain,8);
         }
         function materialPrice(name){
           const h=state.globalBook;
@@ -7061,8 +7066,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               (cur==='brl'&&pix!=null?' · Pix estimado em '+money(s.tariff):'')+' · Sem descontar vitrine nem produção';
             if(card&&one(card,'.mc-ped[data-a=lficha]')){
               if(!chip.textContent){chip.style.whiteSpace='pre-line';chip.textContent=line;chip.title=title}
-              if(!queue.has(chip))queue.set(chip,{line,title,iterator:craftLabel(card,cur==='ouro'?each:0)});
-              if(!frame)frame=requestAnimationFrame(drain);
+              const key=[txt(one(card,'.mc-nm')),txt(one(card,'.mc-n')),txt(one(card,'.mc-bd')),cur,each,state.globalBook?.at,Math.floor(Date.now()/60000)].join('|');
+              chip.dataset.gigiKey=key;
+              if(finished.has(key))writePrice(chip,line,title,finished.get(key));
+              else{
+                if(!queue.has(key))queue.set(key,{chips:new Set(),iterator:craftLabel(card,cur==='ouro'?each:0)});
+                const j=queue.get(key);j.line=line;j.title=title;
+                for(const old of j.chips)if(!old.isConnected)j.chips.delete(old);
+                j.chips.add(chip);
+                if(!frame)frame=setTimeout(drain,1);
+              }
             }else{
               if(chip.textContent!==line)chip.textContent=line;
               if(chip.title!==title)chip.title=title;
@@ -7155,7 +7168,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                     ),
                   )
                 )
-                  schedule();
+                  schedule(5);
               });
               observer.observe(p, { childList: true, subtree: true });
               p.addEventListener(
@@ -7193,18 +7206,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           mount(tabs);
           paint();
         }
-        function schedule() {
+        function schedule(delay=80) {
           if (!scheduled)
             scheduled = setTimeout(() => {
               scheduled = 0;
               tick();
-            }, 80);
+            }, typeof delay==='number'?delay:80);
         }
         signal?.addEventListener(
           'abort',
           () => {
             observer?.disconnect();
-            clearTimeout(scheduled);cancelAnimationFrame(frame);queue.clear();
+            clearTimeout(scheduled);clearTimeout(frame);queue.clear();finished.clear();
             bar?.remove();
             for (const x of owned) x.remove();
             owned.clear();
