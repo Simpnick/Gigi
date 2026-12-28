@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.0
+// @version      2.4.1
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -270,6 +270,9 @@
             close = box?.querySelector('[data-a=mclose]');
           if (!close) return;
           try {
+            box.querySelector('[data-a=tpmore]')?.click();
+            const vacant=b.classList.contains('em')&&!box.querySelector('.icard[data-a=ficha]')&&
+              box.querySelector('h2 .nt')?.textContent.trim()===activeName();
             for (const el of box.querySelectorAll('.icard[data-id]')) {
               const txt = el.innerText,
                 id = el.dataset.id,
@@ -283,6 +286,7 @@
                 slot,
                 material: name.split(' de ').pop(),
                 equipped: el.dataset.a === 'ficha',
+                firstFit:vacant&&el.matches('button[data-a=tpickdo]:not(:disabled)'),
                 quality: txt.match(/\bQ\s+([\d,]+)/)?.[1],
                 roll: txt.match(/\bIV\s+([\d·]+)/)?.[1],
                 forge: txt.match(/Forja [IVX]+/)?.[0],
@@ -414,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.0';
+    host.dataset.version = '2.4.1';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2764,6 +2768,21 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         };
       }
 
+      function firstGear(list){
+        if(holdGear()||ai.trial||changes.some(t=>t.rollback))return;
+        for(const slot of Object.keys(names)){
+          const old=list.filter(t=>t.slot===slot&&t.equipped);
+          if(old.length&&(slot!=='Amuleto'||old.length!==1))continue;
+          const free=list.filter(t=>t.slot===slot&&t.equipped===false&&t.id&&t.id!==policy.skip&&t.power>0&&
+            !t.manualLock&&!(ai.blocked[t.id]>Date.now())&&list.filter(x=>x.id===t.id).length===1);
+          if(old.length&&!free.some(t=>Number.isFinite(t.attackDiff)))continue;
+          changes=changes.filter(t=>t.slot!==slot);
+          const t=free.filter(t=>old.length?t.attackDiff>0:t.firstFit)
+            .sort((a,b)=>(b.attack||0)-(a.attack||0)||b.power-a.power)[0];
+          if(t)changes.unshift({...t,reference:old[0]?.id,firstFit:!old.length,gain:t.attackDiff||t.power,
+            reason:(!old.length?'Espaço vazio':'Melhora de ataque')+(t.attackDiff>0?' · +'+fmt(t.attackDiff)+(slot==='Arma'?' dano/s':' de ataque'):'')});
+        }
+      }
       function sync(inv) {
         party=inv.squad;
         if (latest.hero) state.hero = latest.hero;
@@ -2822,14 +2841,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         ai.wornSince = Object.fromEntries(
           list.filter((t) => t.equipped).map((t) => [t.id, ai.wornSince?.[t.id] || Date.now()]),
         );
-        buildCycle(list);
+        buildCycle(list);firstGear(list);
         const hint = changes[0];
         toggle.dataset.caption = hint
           ? '⚔ ' +
             hint.name +
-            ' +' +
-            (hint.percent || 0) +
-            '%' +
+            (hint.percent?' +'+hint.percent+'%':'') +
             (changes.length > 1 ? ' · mais ' + (changes.length - 1) : '')
           : 'Gigi • ' + inv.count + ' na mochila';
         if (sheet.hidden) toggle.textContent = toggle.dataset.caption;
@@ -3170,16 +3187,26 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           .filter((t) => t.id && t.power && Number.isFinite(t.grade))
           .sort((a, b) => (verifiedAt.get(a.id) || 0) - (verifiedAt.get(b.id) || 0))) {
           const cached = verifiedAt.get(t.id) || 0;
+          const priority=t.firstFit||(!t.equipped&&t.slot==='Amuleto');
           if (
             (t.equipped ||
               !['Arma', 'Calças', 'Capacete', 'Peitoral', 'Botas', 'Picareta'].includes(t.slot)) &&
-            time - cached < (t.verified ? 300000 : 45000)
+            !priority&&time - cached < (t.verified ? 300000 : 45000)
           )
             continue;
-          if ((t.slot!=='Arma'||t.equipped||!squad?.members.length)&&budget--<=0)continue;
+          if (!priority&&(t.slot!=='Arma'||t.equipped||!squad?.members.length)&&budget--<=0)continue;
           const info = withFicha(t, (box) => {
             readComparison(t, box, items);
             readTeamDps(box,t,squad);
+            if(!t.equipped&&(t.firstFit||t.slot==='Amuleto')){
+              const text=box.innerText;
+              const row=text.split('\n').find(r=>r.startsWith((t.slot==='Arma'?'Dano por segundo':'Ataque')+'\t'));
+              const n=v=>Number(v?.replace(/\./g,'').replace(',','.').replace('−','-'));
+              const parts=row?.split('\t');
+              if(parts&&n(parts[1])>0&&(!t.firstFit||text.includes('Se equipar (espaço vazio)'))){
+                t.attack=n(parts[1]);t.attackDiff=parts[2]==='—'?0:n(parts[2]);
+              }
+            }
             const details = detailsFor(t, box);
             if (
               t.equipped &&
@@ -8599,9 +8626,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               !button ||
               button.disabled ||
               !button.offsetWidth ||
-              !Number.isFinite(worn) ||
               pow(button) !== t.power ||
-              worn !== state.items.find((i) => i.equipped && i.slot === t.slot)?.power ||
+              box.querySelector('h2 .nt')?.textContent.trim()!==account ||
+              (t.firstFit ? (!b.classList.contains('em')||box.querySelector('.icard[data-a=ficha]')||
+                state.items.some(i=>i.equipped&&i.slot===t.slot)) :
+                (!Number.isFinite(worn)||worn !== state.items.find((i) => i.equipped && i.slot === t.slot)?.power)) ||
               box.querySelector('.icard[data-a=ficha]')?.dataset.id !== t.reference ||
               !changes.some((x) => x.id === t.id && x.reference === t.reference) ||
               !button.innerText.startsWith(t.name + '\n')
@@ -8779,8 +8808,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const t = policy.wait;
           policy.wait = null;
           if (inv.items.some((i) => i.id === t.id && i.equipped)) {
-            ai.blocked[t.reference] = Date.now() + 900000;
-            if (t.baseline && !t.rollback && t.slot !== 'Picareta')
+            if(t.reference)ai.blocked[t.reference] = Date.now() + 900000;
+            if (t.reference && t.baseline && !t.rollback && t.slot !== 'Picareta')
               ai.trial = { id: t.id, old: t.reference, before: t.baseline, at: Date.now() };
             recordDecision('Equipado · ' + t.name + ' · ' + t.reason);
             notice('Equipado · ' + t.name + ' · ' + t.reason);
