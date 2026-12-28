@@ -8,11 +8,17 @@
 
 O Tampermonkey verifica atualizações pelo link da branch main, conforme o intervalo configurado na extensão. Para conferir na hora, use a verificação de atualizações do painel do Tampermonkey. Instale apenas uma cópia por navegador.
 
-## Acesso rápido na versão 2.3.8
+## Mercado RMT · 2.4.2
+
+Na vitrine em ouro ou reais, **Forjar similar** estima o custo médio bruto em ouro de obter uma arma comum do mesmo tipo e material com nota, qualidade exibida e grau de Forja iguais ou superiores. Passe o mouse sobre a estimativa para ver a receita, as fontes dos preços e as tentativas médias.
+
+O cálculo considera quebras e novos sorteios de atributos, sem catalisadores, bônus, revenda das sobras ou melhorias posteriores. Os IVs individuais podem mudar. O resultado depende das regras conhecidas do jogo e não garante um preço de venda. Se faltar preço de material, a Gigi indica o mínimo estimado. Em peças sem modelo de probabilidade, mostra apenas o custo por tentativa.
+
+## Acesso rápido
 
 No Início, toque em **Ouro** para mudar a reserva, em **Poções** para ajustar a reposição ou na estimativa de tempo para escolher uma meta de nível. Use **Histórico** para consultar coletas e vendas.
 
-**Equipe na 2.3.9** — Em Equipar, veja as peças de cada parceiro. A Gigi consulta a mochila antes de vender ou sacrificar e protege melhorias, empates e peças com leitura incerta. Com Equipar e Forja ligados, tenta fabricar uma peça por vez para espaços vazios sem opção livre, respeitando o foco da Forja, o saldo para poções e a reserva. A picareta também exige a opção Picareta ligada. A qualidade é aleatória. A comparação usa poder e posição para armas e mantém peças especiais já equipadas.
+**Equipe** — Em Equipar, veja as peças de cada parceiro. A Gigi consulta a mochila antes de vender ou sacrificar e protege melhorias, empates e peças com leitura incerta. Com Equipar e Forja ligados, tenta fabricar uma peça por vez para espaços vazios sem opção livre, respeitando o foco da Forja, o saldo para poções e a reserva. A picareta também exige a opção Picareta ligada. A qualidade é aleatória. A Gigi usa a previsão de dano da ficha para comparar armas na formação. Armas repetidas podem ficar quando dão mais dano na caça.
 
 ## Antes de ativar
 
