@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.7
+// @version      2.3.8
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -355,7 +355,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.7';
+    host.dataset.version = '2.3.8';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2055,9 +2055,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function home() {
         root.innerHTML =
           '<section class="card accent"><h2 id="status"></h2><div id="live"></div><p id="huntProfit"></p><div id="import"></div>' +
-          '<button class="grow" data-tab="6">Itens coletados e vendidos</button></section><section ' +
-          'class="card"><h2>Automação</h2><div id="quick"></div><button class="grow" data-tab="4">Ajustar ' +
-          'automação</button></section><details><summary>Tempo até o próximo nível</summary><div ' +
+          '</section><section><div id="quick"></div></section><details><summary>Tempo até o próximo nível</summary><div ' +
           'class="grid">' +
           Object.entries({
             hero: 'Nível atual',
@@ -2118,6 +2116,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           left <= total(hero + 1) - total(hero) &&
           ![...root.querySelectorAll('input')].some((e) => !e.value || !e.validity.valid);
         const diff = total(goal) - total(hero + 1) + left;
+        if ($('#timeNow')) { $('#timeNow').textContent=target?duration(diff/xp):'Calculando'; $('#timeLabel').textContent='Até o nível '+fmt(goal); }
         $('#estimate').innerHTML = target
           ? '<div class="grid"><div><strong class="metric good">' +
             duration(diff / xp) +
@@ -2174,38 +2173,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           .join('');
         renderBrain();
         showEconomy();
-        $('#quick').innerHTML = [
-          ['Refinar equipamento', state.workshop.refine],
-          ['Encantar equipamento', state.workshop.ench],
-          ['Avançar na mina', state.workshop.mine],
-          ['Fundir minérios', state.workshop.smelt],
-          ['Melhorar picareta', bank.pick],
-          ['Recuo · ' + state.mapAdvance.hpLimit + '% de vida', state.mapAdvance.rescue],
-          ['Bancada do Mestre', state.workshop.master],
-          ['Forja de equipamentos', state.workshop.forge],
-          ['Equipar melhor peça', policy.equip],
-          ['Coletar itens', policy.loot],
-          ['Vender ao NPC', sales.enabled],
-          ['Altar · ' + altarTarget() + ' · ' + (altar.status || ''), altar.enabled],
-          ['Comprar poções · ' + (hudStock() ?? '—') + ' em estoque', policy.buy],
-          [
-            'Mapa · até risco ' + ['baixo', 'médio', 'alto'][state.mapAdvance?.risk ?? 0],
-            state.mapAdvance?.enabled ?? true,
-          ],
-        ]
-          .map(
-            ([label, on]) =>
-              '<div class="quick"><span>' +
-              label +
-              '</span><em class="' +
-              (on ? 'good' : 'muted') +
-              '">' +
-              (on ? 'Ligado' : 'Desligado') +
-              '</em></div>',
-          )
-          .join('');
-        const summary=$('#easySummary');
-        if(summary)summary.textContent='Automações · '+$('#quick').querySelectorAll('em.good').length+' ligadas';
+        drawQuick();
         $('#import').textContent = stamp
           ? 'Mochila lida às ' +
             new Date(stamp).toLocaleTimeString('pt-BR') +
@@ -3688,25 +3656,125 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         panel.append(head,el);
         return panel;
       }
+      let selectedRule = 'bank', returnScroll = 0;
+      const workshopKeys = ['mine','smelt','master','forge','refine','ench'];
+      function quickSettings(){
+        const m=state.mapAdvance,w=state.workshop;
+        return [
+          ['buy','Poções',policy.buy,'#potForm [name=buy]'],
+          ['rescue','Recuo',m.rescue,'[name=rescue]'],
+          ['autoMap','Mapa',m.enabled,'[name=autoMap]'],
+          ['loot','Coleta',policy.loot,'[name=loot]'],
+          ['equip','Equipar',policy.equip,'[name=equip]'],
+          ['sales','Venda NPC',sales.enabled,'#saleOn'],
+          ['altar','Altar',altar.enabled,'#autoAltar'],
+          ['iron','Vender ferro',iron.enabled,'#ironSwitch'],
+          ['mine','Mina',w.mine],['smelt','Fornalha',w.smelt],
+          ['pick','Picareta',bank.pick,'#autoPick'],['master','Bancada',w.master],
+          ['forge','Forja',w.forge],['refine','Refino',w.refine],['ench','Encantar',w.ench]
+        ];
+      }
+      function makeButton(text,fn,cls=''){
+        const b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls;b.onclick=fn;return b;
+      }
+      function openRule(k){
+        if(current===0)returnScroll=sheet.scrollTop;
+        selectedRule=k;show(4);
+      }
+      function goHome(){
+        show(0);sheet.scrollTop=returnScroll;
+      }
+      function backBar(title){
+        const row=document.createElement('div');row.className='directBar';
+        const name=document.createElement('strong');name.textContent=title;
+        row.append(makeButton('‹ Início',goHome),name);
+        return row;
+      }
       function easyMenu(){
-        for(const section of [...root.querySelectorAll(':scope > section.card')]){
-          const h=section.querySelector(':scope > h2,:scope > h3');
-          if(!h)continue;
-          const name=h.textContent;
-          const title=({Formação:'Formação e Altar','Equipamento e coleta':'Equipar e coletar','Vendas ao NPC':'Venda automática','Poções do NPC':'Comprar poções','Banca automática':'Ouro e reserva','Mapa':'Mapa e recuo','Oficina automática':'Oficina'})[name]||name;
-          const panel=foldPanel(section,title);
-          if(name!=='Formação')h.hidden=true;
-          for(const p of section.querySelectorAll('p:not([id]):not([data-status]):not([data-rescue]):not([data-risk]):not([data-wstatus])')){
-            if(p.textContent.length>78&&!p.querySelector('input,button,select'))foldPanel(p,'Como funciona');
-          }
-          if(name==='Oficina automática')panel.id='easyWorkshop';
-          if(name==='Banca automática')foldPanel($('#huntProfit'),'Custo das poções');
-          for(const group of section.querySelectorAll('details')){
-            if(group.classList.contains('simpleFold'))continue;
-            const text=group.querySelector('summary');
-            if(text)text.style.whiteSpace='normal';
-          }
+        const k=selectedRule, entry=quickSettings().find(x=>x[0]===k);
+        const workshopRule=workshopKeys.includes(k);
+        const selector=workshopRule?'[data-flag='+k+']':entry?.[3]||({bank:'#autoReserve',all:'#fullPreset',log:'#glog'})[k];
+        const field=root.querySelector(selector||'#autoReserve');
+        const section=field?.closest('section.card');
+        if(!section)return;
+        for(const el of root.children)el.hidden=el!==section;
+        const title=({bank:'Ouro e reserva',all:'Automação completa',log:'Últimas ações',iron:'Venda de ferro',autoMap:'Mapa e risco',sales:'Venda ao NPC',rescue:'Recuo e retorno',pick:'Picareta',equip:'Equipamento',loot:'Coleta'})[k]||entry?.[1]||'Ajustes';
+        section.querySelector('h2,h3')?.setAttribute('hidden','');
+        if(workshopRule){
+          const match=field.closest('details');
+          for(const d of section.querySelectorAll(':scope > details'))d.hidden=d!==match;
+          match.open=true;
+          match.querySelector('summary').hidden=true;
+          section.querySelector(':scope > p').textContent='Os ajustes desta tela valem depois de salvar.';
         }
+        if(k==='rescue'||k==='autoMap'){
+          const safety=section.querySelector('[name=rescue]').closest('section');
+          for(const el of section.children)el.hidden=el.tagName==='H2'||(k==='rescue'?el!==safety:el===safety);
+        }
+        if(k==='altar')section.querySelectorAll('h2').forEach(el=>el.hidden=true);
+        if(k==='equip'||k==='loot'){
+          section.querySelector(k==='equip'?'[name=loot]':'[name=equip]').parentElement.hidden=true;
+          $('#lootCount').hidden=k==='equip';
+        }
+        if(k==='pick'){
+          const label=field.closest('label');
+          for(const el of section.children)el.hidden=el!==label&&el.id!=='pickReason';
+          section.append(makeButton('Ver saldo e reserva',()=>openRule('bank'),'grow'));
+        }else if(k==='bank')$('#autoPick').closest('label').hidden=true;
+        if(k==='buy'){
+          const adapt=section.querySelector('[name=adaptive]');
+          const mode=()=>{for(const key of ['low','budget'])section.querySelector('[name='+key+']').parentElement.hidden=adapt.checked};
+          adapt.addEventListener('change',mode);mode();
+        }
+        if(k==='loot'||k==='sales')section.append(makeButton('Ver histórico',()=>show(6),'grow'));
+        root.prepend(backBar(title));
+      }
+      function switchQuick(k){
+        if(!player())return;
+        const entry=quickSettings().find(x=>x[0]===k);
+        if(!entry)return;
+        const desired=!entry[2];
+        openRule(k);
+        const el=root.querySelector(entry[3]||'[data-flag='+k+']');
+        if(!el||el.disabled)return;
+        if(workshopKeys.includes(k)){
+          if(!desired)el.form.querySelector('button[type=button]').click();
+          else {el.checked=true;el.form.requestSubmit()}
+        }else if(k==='buy'){
+          if(desired){el.checked=true;el.form.requestSubmit()}
+          else $('#stopBuy').click();
+        }else if(el.checked!==desired)el.click();
+        if(!!quickSettings().find(x=>x[0]===k)[2]===desired)goHome();
+      }
+      function drawQuick(){
+        const box=$('#quick');if(!box)return;
+        const list=quickSettings();
+        if(!box.childElementCount){
+          list.forEach(([k,title],i)=>{
+            if(i===0||i===8){
+              const h=document.createElement('h3');h.textContent=i?'Produção':'Caça e itens';box.append(h);
+            }
+            const row=document.createElement('div');row.className='directRow';
+            const edit=makeButton(title,()=>openRule(k),'directEdit');edit.title='Ajustar '+title;edit.dataset.edit=k;
+            const sw=makeButton('',()=>switchQuick(k),'directSwitch');sw.dataset.switch=k;sw.setAttribute('role','switch');sw.setAttribute('aria-label',title);
+            row.append(edit,sw);box.append(row);
+          });
+          box.append(makeButton('Ativar todas…',()=>openRule('all'),'directAll'));
+        }
+        for(const [k,title,active] of list){
+          const sw=box.querySelector('[data-switch='+k+']');
+          sw.setAttribute('aria-checked',String(!!active));
+          sw.textContent=active?'Sim':'Não';
+          sw.title=(active?'Desligar ':'Ligar ')+title;
+        }
+        $('#easySummary').textContent=list.filter(x=>x[2]).length+' de '+list.length+' ligadas';
+        const b=finances();
+        $('#goldNow').textContent=fmt(b.gold);
+        $('#potsNow').textContent=fmt(hudStock()??'—');
+        $('#timeNow').textContent=$('#estimate .metric')?.textContent||'Calculando';
+        $('#timeLabel').textContent=latest?'Até o nível '+fmt(state.goal):'Próximo nível';
+        $('#riskNow').textContent='Risco '+(['baixo','médio','alto'][state.mapAdvance.risk]||'baixo');
+        $('#reserveNow').textContent='Reserva '+fmt(b.reserve);
       }
       function numberTiles(el,pairs){
         el.classList.add('easyGrid');
@@ -3716,32 +3784,50 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
       }
       function simpleHome(){
-        const first=root.firstElementChild;
-        const metrics=document.createElement('div');
-        metrics.id='simpleProfit';
-        $('#huntProfit').before(metrics);
-        const info=foldPanel($('#huntProfit'),'Detalhes da caça');
-        info.append($('#import'));
-        const level=$('#estimate').closest('details');
-        first.after(level);
-        const eq=$('#role2').closest('section');
-        foldPanel(eq,'Equipamento e próximos passos');
-        const auto=$('#quick').closest('section');
-        auto.querySelector('h2').hidden=true;
-        const panel=foldPanel(auto,'Automações');
-        panel.querySelector('summary').id='easySummary';
-        const simulator=$('#simLine').closest('section');
-        simulator.querySelector('h2').hidden=true;
-        const tools=foldPanel(simulator,'Últimas decisões');
-        const clock=foldPanel($('#simClock'),'Conexão com o jogo');
-        simulator.append(clock);
-        const lab=document.createElement('div');
-        lab.innerHTML='<div id="craftPick"></div><p id="craftHint"></p><details><summary>Comparar receitas</summary><div id="craftForecast"></div><small>Chances aproximadas se a receita continuar igual. A Gigi fabrica uma por vez e confere o resultado.</small></details><details><summary>Previsão e resultado</summary><div id="craftHistory"></div><small>O ajuste começa após 5 resultados comparáveis. A chance do jogo e os limites de gasto continuam valendo.</small></details>';
-        level.after(lab);
-        const craft=foldPanel(lab,'Forja e picareta');
-        craft.after(panel,tools);
+        const first=root.firstElementChild,auto=$('#quick').closest('section');
+        const level=$('#estimate').closest('details'),tips=$('#next').closest('details');
+        const buildCard=$('#role2').closest('section'),simulator=$('#simLine').closest('section');
+        const income=document.createElement('section');income.className='card';
+        const metrics=document.createElement('div');metrics.id='simpleProfit';
+        income.append($('#live'),metrics,$('#huntProfit'),$('#import'));
+        const lab=document.createElement('section');lab.className='card';
+        lab.innerHTML='<div id="craftPick"></div><p id="craftHint"></p><h3>Comparar receitas</h3><div id="craftForecast"></div><h3>Previsão e resultado</h3><div id="craftHistory"></div>';
+        const dashboard=document.createElement('section');dashboard.id='dash238';
+        dashboard.append($('#status'));
+        const stats=document.createElement('div');stats.className='directStats';
+        function more(title,content){
+          returnScroll=sheet.scrollTop;
+          for (const el of root.children)el.hidden=el!==content;
+          content.hidden=false;
+          if(content.tagName==='DETAILS')content.open=true;
+          root.querySelector('.directBar')?.remove();
+          root.prepend(backBar(title));sheet.scrollTop=0;
+        }
+        function tile(label,id,action){
+          const b=makeButton('',action);const caption=document.createElement('span'),value=document.createElement('strong');
+          caption.textContent=label;value.id=id;
+          if(id==='timeNow')caption.id='timeLabel';
+          b.append(caption,value);stats.append(b);
+        }
+        tile('Ouro','goldNow',()=>openRule('bank'));
+        tile('Poções','potsNow',()=>openRule('buy'));
+        tile('Próximo nível','timeNow',()=>more('Tempo até o próximo nível',level));
+        const links=document.createElement('div');links.className='directLinks';
+        const bankLink=makeButton('Ouro e reserva',()=>openRule('bank'));bankLink.id='reserveNow';
+        const risk=makeButton('Risco',()=>openRule('autoMap'));risk.id='riskNow';
+        links.append(bankLink,risk,makeButton('Ganhos/h',()=>more('Rendimento da caça',income)));
+        const summary=document.createElement('div');summary.className='directIntro';
+        summary.innerHTML='<b>Automação</b><span id="easySummary"></span>';
+        const hint=document.createElement('small');hint.textContent='Toque no nome para ajustar ou em Sim / Não para alternar.';
+        const tools=document.createElement('div');tools.className='directTools';
+        for(const [name,el] of [['Equipamento',buildCard],['Previsões',lab],['Decisões',simulator],['Dicas',tips]])tools.append(makeButton(name,()=>more(name,el)));
+        tools.append(makeButton('Últimas ações',()=>openRule('log')));
+        dashboard.append(stats,links,summary,hint,$('#quick'),tools);
+        for(const d of [level,tips]){d.querySelector('summary').hidden=true;d.open=true}
+        first.remove();auto.remove();
+        for(const el of [level,tips,buildCard,simulator,income,lab]){el.hidden=true;root.append(el)}
+        root.prepend(dashboard);
       }
-      
       function renderCraftLab(){
         const node=$('#craftForecast'), results=$('#craftHistory');
         if(!node||!results)return;
@@ -7137,6 +7223,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         card.innerHTML =
           '<h2>Ferro no mercado</h2><label><input type="checkbox"> Fundir e vender por ouro</label><p id="ironWhy"></p><p>Uma unidade por vez. Só repete após a venda. Prioridade para poções e reserva.</p>';
         const cb = card.querySelector('input');
+        cb.id='ironSwitch';
         cb.checked = iron.enabled;
         cb.onchange = () => {
           iron.enabled = cb.checked;
@@ -8628,6 +8715,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 
       function guide() {
         const sections = [
+          ['Como usar', 'Alt + G abre e fecha o painel. No Início, toque em Ouro para mudar a reserva, em Poções para ajustar a compra ou no tempo para mudar a meta de nível. Histórico mostra o que caiu, o que foi coletado e o que foi vendido.'],
           [
             'O que roda localmente',
             'O navegador mostra a interface, cenas, barras, som e animações. O painel calcula comparações, ' +
@@ -8650,7 +8738,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ],
           [
             'Ações automáticas',
-            'Use Automação para desligar as trocas e a coleta ou configurar o NPC. As ações na interface ' +
+            'Em Início, toque no nome da função para ajustar ou em Sim / Não para alternar. As ações na interface ' +
               'podem ser sincronizadas pelo jogo.',
           ],
           [
@@ -8762,6 +8850,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 `;
       ui.textContent +=
         '.sheet #gigiAlerts{padding:0 10px;margin:0 0 12px;overflow-wrap:anywhere;background:#25221e}\n.sheet #gigiAlerts summary{padding:8px 2px;color:#ffda71}\n#alertsCount{color:#b8ee88}\n#alertsPreview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#fff;font-weight:400;line-height:1.36;margin-top:4px}\n#gigiAlerts[open] #alertsPreview{display:none}\n#alertsList{list-style:none;padding:0;margin:4px 0 10px;overflow:auto;max-height:min(38dvh,340px);overscroll-behavior:contain;overflow-anchor:none;scrollbar-color:#94806b #191714}\n#alertsList li{border-top:1px solid #625442;padding:8px 4px;color:#fff;line-height:1.4}\n#alertsList li b{color:#b8ee88;font-size:.94em}\n#alertsList li[data-kind=Jogo] b{color:#9fd7ff}\n#alertsList li[data-kind=Erro] b{color:#ff9d86}\n#gigiAlerts .alertsHint{color:#e0d5c6;font-size:.94em}\r\n';
+      ui.textContent += "\n.sheet main [hidden]{display:none!important}\n.sheet #dash238{padding:1px 0}\n.sheet #status{font-size:1em;color:#ffe0a1;white-space:normal;overflow-wrap:anywhere;margin:2px 0 8px}\n.directStats,.directLinks,.directTools,#quick{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}\n.directStats{grid-template-columns:1fr .82fr 1.3fr}\n.directLinks{grid-template-columns:1.3fr 1fr .9fr;margin-top:5px}\n.sheet .directStats button{background:#28241f;text-align:left;padding:8px;border:2px solid #0b0907;color:#eadcc9;font-size:15px;line-height:1.35;overflow-wrap:anywhere}\n.sheet .directStats strong{display:block;font-size:1.34em;color:#ffdb7c;line-height:1.32}\n.sheet .directStats #potsNow{color:#bcf08d}\n.sheet .directLinks button,.sheet .directTools button{font-size:15px;padding:6px 3px;min-height:37px;line-height:1.25}\n.directIntro,.directBar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 0 0}\n.directIntro b,.directBar strong{font-size:1.12em;color:#ffdb7c}\n.directBar{justify-content:start;gap:12px;margin:3px 0 8px}\n#easySummary{color:#b6e785}\n.sheet #dash238 small{font-size:14px;color:#d3c8b9;display:block;margin:3px 0 4px}\n#quick h3{grid-column:1/-1;margin:6px 0 0;color:#dacbb5;font-size:15px}\n.directRow{display:flex;align-items:stretch;min-height:44px}\n.sheet .directEdit{flex:1;text-align:left;padding:6px 8px;border-right:0;color:#f5eee4;background:#3b352f;display:flex;align-items:center;justify-content:space-between;gap:3px;font-size:16px;line-height:1.2;overflow-wrap:anywhere}\n.sheet .directEdit:after{content:'›';color:#dfc7a7;font-size:20px}\n.sheet .directSwitch{flex:none;width:61px;padding:4px;font-weight:bold;font-size:16px;background:#56453e;color:#ffe0d4}\n.sheet .directSwitch[aria-checked=true]{background:#446825;color:#f1ffde}\n.sheet .directSwitch:hover,.sheet .directEdit:hover,.sheet .directStats button:hover{filter:brightness(1.22)}\n.sheet .directAll{font-size:16px}\n.directTools{margin-top:16px;padding-top:12px;border-top:2px solid #534b40}\n.sheet .directBar+section{margin-top:0}\n:host([data-grande]) .sheet #dash238 button{font-size:19px}\n:host([data-grande]) .sheet #quick{grid-template-columns:1fr}\n@container(max-width:405px){#quick,.directTools{grid-template-columns:1fr}.directStats{grid-template-columns:1fr 1fr}.directStats button:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}.directLinks{grid-template-columns:1fr 1fr}.directLinks button:last-child{grid-column:1/-1}.sheet .directEdit{font-size:17px}}\n";
       shadow.append(ui);
       const head = shadow.querySelector('header .row');
       head.innerHTML =
@@ -8784,7 +8873,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         current = i;
         root.replaceChildren();
         shadow.querySelectorAll('nav button').forEach((b) => {
-          const active = +b.dataset.page === (i === 3 ? 2 : i);
+          const active = +b.dataset.page === (i === 3 ? 2 : i === 4 ? 0 : i);
           b.classList.toggle('on', active);
           b.setAttribute('aria-pressed', String(active));
         });
@@ -8815,16 +8904,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             row.append(b);
           }
           const auto = document.createElement('button');
-          auto.textContent = 'Oficina automática';
           auto.className = 'grow';
-          auto.onclick = () => {
-            show(4);
-            if($('#easyWorkshop'))$('#easyWorkshop').open=true;
-            root
-              .querySelector('[data-flag=mine]')
-              ?.closest('section')
-              .scrollIntoView({ block: 'center' });
-          };
+          auto.textContent = 'Ajustar automação';
+          auto.onclick = () => openRule(i===3?'ench':(state.oficina.mode||'forge'));
           const warning = document.createElement('p');
           warning.id = 'forgeWhy';
           warning.className = 'warn';
@@ -8840,7 +8922,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         [0, 'Início'],
         [1, 'Itens'],
         [2, 'Oficina'],
-        [4, 'Automação'],
+        [6, 'Histórico'],
       ]) {
         const b = document.createElement('button');
         b.textContent = title;
@@ -8899,12 +8981,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const card = document.createElement('section');
         card.className = 'card';
         card.innerHTML = '<h2>Automação completa</h2><p>Ativa caça com risco baixo, poções, equipamentos, oficina, Altar, venda ao NPC abaixo de 3,5 e comércio de ferro em ouro. Mantém sua reserva. Sem gastos em reais ou diamantes.</p><button type="button">Ativar conjunto</button>';
+        card.querySelector('button').id='fullPreset';
         card.querySelector('button').onclick = () => {
           if (!player()) return;
           applyAutomationDefaults(false);
           mods.save();
           notice('Automação ligada · risco baixo e reserva preservada.');
-          show(4);
+          goHome();
         };
         root.append(card);
       }
@@ -8913,8 +8996,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if (automatic) applyAutomationDefaults(!savedProfile || !state.mapAdvance.enabled);
         state.defaults234 = automatic ? 'automatic' : 'preserved';
         mods.save();
-        if (automatic) notice('Automação ativa · usa ouro e materiais. Ajuste em Automação.');
-        else notice('Preferências mantidas · veja Automação para ativar o conjunto completo.');
+        if (automatic) notice('Automação ativa · ajustes na tela inicial.');
+        else notice('Preferências mantidas · veja os controles em Início.');
       }
       // Migração única. Os valores de fábrica antigos não são escolhas manuais.
       if (!['auto','manual'].includes(bank.mode)) {
