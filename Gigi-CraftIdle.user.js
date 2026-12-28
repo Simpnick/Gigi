@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.3
+// @version      2.3.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -355,7 +355,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.3';
+    host.dataset.version = '2.3.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -972,7 +972,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         equipped: true,
         locked: grade >= 3.5,
       });
-      const state = JSON.parse(GM_getValue(key, '') || 'null') || {
+      const savedProfile = GM_getValue(key, '');
+      const state = JSON.parse(savedProfile || 'null') || {
         hero: 1,
         mine: 1,
         left: 0,
@@ -7111,6 +7112,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         cb.checked = iron.enabled;
         cb.onchange = () => {
           iron.enabled = cb.checked;
+          if (iron.phase === 'idle') iron.reason = iron.enabled ? 'Aguardando avaliação.' : 'Desligado';
           mods.save();
         };
         root.append(card);
@@ -7312,6 +7314,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!sub('vit')) return;
           click(get('[data-a=rmcat][data-k=""]'));
           click(get('[data-a=rmcur][data-k=ouro]'));
+          if (!get('[data-a=rmcur][data-k=ouro].on')) return save('Aguardando filtro em ouro.');
           const offers = [...p.querySelectorAll('.mc-card')]
             .map((e) => ({
               name: txt(e.querySelector('.mc-nm')),
@@ -7325,7 +7328,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 !x.btn.disabled &&
                 x.seller &&
                 x.seller !== account && !(state.blockedSellers || []).includes(x.seller) &&
-                x.tag?.querySelector('img')?.src === icon,
+                !x.tag?.matches('.brl,.usd') && x.tag?.querySelector('img')?.src === icon,
             )
             .map((x) => ({ ...x, price: num(txt(x.tag)) }));
           const plan = ironPlan(globalBook.rows, offers);
@@ -7354,7 +7357,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             btn.dataset.id !== offer.btn.dataset.id ||
             +btn.dataset.p !== plan.ore ||
             txt(q('#mbody .li b')) !== 'Minério de Ferro' ||
-            tag?.querySelector('img')?.src !== icon ||
+            tag?.matches('.brl,.usd') || tag?.querySelector('img')?.src !== icon ||
             num(txt(tag)) !== plan.ore
           ) {
             cancel();
@@ -8125,6 +8128,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         altarUI();
         workshop.render(root);
         tradeControls();
+        presetControls();
         easyMenu();
       }
 
@@ -8818,6 +8822,58 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         ai.initialized = true;
         policy.skip = null;
         mods.save();
+      }
+      // A versão pública 2.3.3 gravava as opções desligadas na primeira visita.
+      // Migra apenas o conjunto original. Recarregar não reativa uma escolha posterior.
+      function oldPublicDefaults() {
+        const w = state.workshop, map = state.mapAdvance;
+        return [policy.equip, policy.loot, policy.buy, bank.pick, sales.enabled, altar.enabled,
+          iron.enabled, w.mine, w.smelt, w.forge, w.refine, w.ench].every(v => v === false)
+          && bank.enabled && bank.floor === 500000 && !bank.reserveMinutes && bank.share === 25
+          && policy.reserve === 100000 && policy.type === 'Poção Pequena' && policy.adaptive
+          && policy.low === 50 && policy.goal === 200 && policy.cap === 10000 && policy.budget === 50000
+          && typeof map.enabled === 'boolean' && map.risk === 0 && map.rescue && w.master && sales.threshold === 3.5
+          && w.autoRefine == null && w.autoEnchant == null && w.focus === 'Automático'
+          && !bank.ledger.length && !bank.trial && !policy.pending && !sales.pending && !altar.pending
+          && !w.craftPending && !w.smeltPending && !ai.upgrading && iron.phase === 'idle'
+          && !Object.values(w.status || {}).some(v => /erro|pausad|incert/i.test(String(v)));
+      }
+      function applyAutomationDefaults(initial) {
+        const w = state.workshop;
+        Object.assign(policy, {equip:true, loot:true, buy:true, adaptive:true});
+        Object.assign(bank, {enabled:true, pick:true});
+        if (initial) {
+          Object.assign(bank, {floor:5000, reserveMinutes:10, share:25});
+          policy.reserve = 0;
+        }
+        Object.assign(state.mapAdvance, {enabled:true, risk:0, rescue:true});
+        Object.assign(sales, {enabled:true, threshold:3.5});
+        altar.enabled = true;
+        Object.assign(w, {mine:true, smelt:true, master:true, forge:true, focus:'Automático',
+          refine:true, ench:true, autoRefine:true, autoEnchant:true, bars:Math.max(300,w.bars||0)});
+        iron.enabled = true;
+        if (iron.phase === 'idle') iron.reason = 'Aguardando avaliação do mercado em ouro.';
+      }
+      function presetControls(){
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML = '<h2>Automação completa</h2><p>Ativa caça com risco baixo, poções, equipamentos, oficina, Altar, venda ao NPC abaixo de 3,5 e comércio de ferro em ouro. Mantém sua reserva. Sem gastos em reais ou diamantes.</p><button type="button">Ativar conjunto</button>';
+        card.querySelector('button').onclick = () => {
+          if (!player()) return;
+          applyAutomationDefaults(false);
+          mods.save();
+          notice('Automação ligada · risco baixo e reserva preservada.');
+          show(4);
+        };
+        root.append(card);
+      }
+      if (!state.defaults234) {
+        const automatic = !savedProfile || oldPublicDefaults();
+        if (automatic) applyAutomationDefaults(!savedProfile || !state.mapAdvance.enabled);
+        state.defaults234 = automatic ? 'automatic' : 'preserved';
+        mods.save();
+        if (automatic) notice('Automação ativa · usa ouro e materiais. Ajuste em Automação.');
+        else notice('Preferências mantidas · veja Automação para ativar o conjunto completo.');
       }
       installAlerts();
       show(0);
