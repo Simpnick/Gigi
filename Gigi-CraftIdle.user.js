@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.7
+// @version      2.4.8
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.7';
+    host.dataset.version = '2.4.8';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2738,9 +2738,52 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           notice(altar.status);
         }
       }
+      // As fichas arredondam para baixo e abreviam o dano a partir de 100 mil.
+      function cardDamageNumber(text){
+        const m=String(text).trim().match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?(?:\s+(mil|mi|bi|tri))?$/);
+        if(!m||m[2]&&!m[3])return;
+        const scale=({mil:1e3,mi:1e6,bi:1e9,tri:1e12})[m[3]]||1;
+        const part=Number(m[1].replace(/\./g,'')+'.'+(m[2]||'0'));
+        const value=Math.round(part*scale);
+        const step=scale===1?1:scale/(part>=100?1:part>=10?10:100);
+        if(!Number.isSafeInteger(value)||value<=0||value%step!==0)return;
+        return {value,step};
+      }
+      function cardDamage(box,item,worn,emptyOwner){
+        const table=box.querySelector?.('.fxp[data-k=cmp]:not([hidden]) .cmp.fxc');
+        if(!table||!table.textContent.includes('a fila da formação'))return;
+        const title=table.querySelector('.cmph');
+        if(!title)return;
+        if(worn){
+          const names=[...title.querySelectorAll('.fxvs .fxit b')].map(b=>b.textContent.trim());
+          if(names.length!==2||names[0]!==worn.name||names[1]!==item.name)return;
+        }else if(!emptyOwner||title.textContent.trim()!=='Se '+emptyOwner+' equipar (espaço vazio)')return;
+        const rows=[...table.querySelectorAll('tr')].filter(r=>r.cells[0]?.textContent.trim()==='Dano por segundo');
+        if(rows.length!==1||rows[0].cells.length!==3)return;
+        const [,value,change]=[...rows[0].cells].map(c=>c.textContent.trim());
+        const after=cardDamageNumber(value);
+        if(!after)return;
+        const estimate=after.value;
+        let delta=0,uncertainty=Math.max(1,(estimate+after.step)*.000501);
+        if(change!=='—'){
+          const diff=change.match(/^([+−-])\s*(.+)$/);
+          const amount=diff&&cardDamageNumber(diff[2]);
+          if(!amount)return;
+          delta=(diff[1]==='+'?1:-1)*amount.value;
+          // No prejuízo, a parte truncada pode consumir o ganho do outro herói.
+          uncertainty=delta<0?amount.step:0;
+        }
+        if(worn&&estimate<=delta)return;
+        return {metric:'Dano por segundo',estimate,delta,uncertainty,reference:worn?.id??null,
+          includesPosition:true,firstFit:!worn};
+      }
       function readComparison(t, box, items) {
         const w = items.find((i) => i.equipped && i.slot === t.slot);
         if (!w || t.equipped) return;
+        if(t.slot==='Arma'){
+          const c=cardDamage(box,t,w);
+          if(c){t.comparison=c;return}
+        }
         const text = box.innerText;
         if (!text.includes('No lugar de\n' + w.name + '\n→\n' + t.name)) return;
         const line = text
@@ -4265,6 +4308,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function bankDisplay() {
         showEconomy();
+        const pickReason = $('#pickReason');
+        if (pickReason && pickReason.textContent !== (bank.reason || ''))
+          pickReason.textContent = bank.reason || '';
         const line = $('#healPlan'), node = $('#bankView');
         if (!line && !node) return;
         const b = finances(), {low,goal} = healPlan(), stock = hudStock();
@@ -4768,29 +4814,28 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               c.minePending = null;
               notice('Mineração em ' + here);
             }
+            if (!Number.isSafeInteger(c.max) || c.max < 0 || c.max >= layers.length)
+              return msg('mine', 'Confira a camada máxima da mina.');
             if (index >= c.max) return msg('mine', here + ' · limite atingido.');
-            const target = index + 1,
-              b = p.querySelector('button[data-a=layer][data-i="' + target + '"]');
-            const row = b?.closest('.area');
-            if (
-              !ok(b) ||
-              !rows.includes(row) ||
-              row.querySelector('.ai b')?.innerText.trim() !== layers[target] ||
-              b.innerText.trim() !== 'Minerar'
-            )
-              return msg('mine', here + ' · aguardando ' + layers[target] + '.');
+            const target = index + 1, next = layers[target];
+            const buttons = p.querySelectorAll('button[data-a=layer][data-i="' + target + '"]');
+            const b = buttons[0], row = b?.closest('.area');
+            if (buttons.length !== 1 || !rows.includes(row) ||
+                row.querySelector('.ai b')?.innerText.trim() !== next ||
+                b.innerText.trim() !== 'Minerar')
+              return msg('mine', 'Aguardando confirmação de ' + next + '.');
             const req = row.innerText.match(/Mineração ([\d.]+) · picareta de (\S+) ou melhor/i);
-            const has = p.innerText.match(
-              /Mineração nível ([\d.]+) · picareta: Picareta de (\S+)/i,
-            );
-            if (
-              !req ||
-              !has ||
-              num(has[1]) < num(req[1]) ||
-              mats.indexOf(req[2]) < 0 ||
-              mats.indexOf(has[2]) < mats.indexOf(req[2])
-            )
-              return msg('mine', 'Aguardando nível e picareta.');
+            const has = p.innerText.match(/Mineração nível ([\d.]+) · picareta: (?:“[^”]+” )?Picareta de (\S+)/i);
+            const level = num(has?.[1]), minimum = num(req?.[1]);
+            const rank = mats.indexOf(has?.[2]), need = mats.indexOf(req?.[2]);
+            if (![level, minimum].every(n => Number.isSafeInteger(n) && n > 0) || rank < 0 || need < 0)
+              return msg('mine', 'Aguardando nível de mineração e picareta equipada.');
+            const missing = [];
+            if (level < minimum) missing.push('mineração ' + fmt(level) + '/' + fmt(minimum));
+            if (rank < need) missing.push('picareta de ' + mats[need] + ' ou melhor (atual ' + mats[rank] + ')');
+            if (missing.length) return msg('mine', here + ' → ' + next + ' · falta ' + missing.join(' e '));
+            if (!ok(b) || row.classList.contains('lock') || !b.isConnected || !c.mine)
+              return msg('mine', here + ' · aguardando liberação de ' + next + '.');
             if (
               !simGate({
                 action: 'Mina',
@@ -4817,16 +4862,26 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return visit('fornalha', (p) => {
             const text = p.innerText,
               btn = p.querySelector('button[data-a=smeltall]');
-            const coal = num(text.match(/([\d.]+)\s+Carvão\s+dá para/)?.[1]);
+            const exact = (s) => /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(s) ? num(s) : NaN;
+            const coal = exact(p.querySelector('.fz-coal b')?.textContent.trim());
+            const queue = p.querySelector('.fz-top .q')?.textContent.trim();
+            const queued = queue == null ? 0 : exact(queue.match(/^Na fila:\s*([\d.]+)\s+minérios\b/)?.[1]);
+            const active = [...p.querySelectorAll('.fz-card.on .fl b,.fz-card.stall .fl b')];
+            if (!Number.isSafeInteger(queued) || queued < 0 ||
+                active.reduce((sum, el) => sum + exact(el.textContent.trim()), 0) !== queued)
+              return msg('smelt', 'Aguardando confirmação da fila atual.');
             const ores = [...p.querySelectorAll('button[data-a=fzsel][data-s=m]')].filter(
               (b) => b.offsetWidth,
             );
+            // O mesmo estoque aparece uma vez por fornalha disponível.
             const types = new Map();
             for (const b of ores) {
-              const n = num(b.innerText.match(/\n([\d.]+)$/)?.[1]);
-              if (!b.dataset.k?.startsWith('min_') || !Number.isSafeInteger(n) || n <= 0)
+              const n = exact(b.querySelector('small')?.textContent.trim());
+              const key = b.dataset.k;
+              if (!/^min_[a-z]+$/.test(key || '') || !Number.isSafeInteger(n) || n <= 0 ||
+                  (types.has(key) && types.get(key) !== n))
                 return msg('smelt', 'Aguardando quantidade exata.');
-              types.set(b.dataset.k, n);
+              types.set(key, n);
             }
             const total = [...types.values()].reduce((a, b) => a + b, 0);
             if (c.smeltPending) {
@@ -4840,14 +4895,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 return msg('smelt', 'Lote não confirmado.');
               } else return msg('smelt', 'Aguardando a fila de fundição.');
             }
-            if (!/Fornalha \d+\nlivre/.test(text)) {
+            if (!p.querySelector('.fz-card.free .fz-chip.free')?.textContent.trim().match(/^livre$/i)) {
               c.wake = Date.now() + 120000;
               return msg('smelt', 'Fornalha ocupada. Aguardando vaga.');
             }
+            if (!Number.isSafeInteger(c.min) || c.min < 1 || !Number.isSafeInteger(c.coal) || c.coal < 0)
+              return msg('smelt', 'Confira o lote mínimo e a reserva de carvão.');
             if (!total || total < c.min)
               return msg('smelt', fmt(total) + ' minérios disponíveis. Aguardando o lote.');
-            if (!Number.isSafeInteger(coal) || coal - Math.ceil(total / 2) < c.coal)
-              return msg('smelt', 'Aguardando carvão para preservar a reserva.');
+            const fuel = Math.ceil((queued + total) / 2);
+            if (!Number.isSafeInteger(coal) || !Number.isSafeInteger(fuel) || coal - fuel < c.coal)
+              return msg('smelt', 'Aguardando carvão para a fila, o novo lote e a reserva.');
             if (
               !ok(btn) ||
               btn.innerText.trim() !== 'Fundir todos os minérios' ||
@@ -4858,9 +4916,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               !simGate({
                 action: 'Fornalha',
                 item: fmt(total) + ' minérios',
-                benefit: 'Lote previsto · ' + types.size + ' tipos de minério',
+                benefit: 'Até ' + fmt(total) + ' minérios · já na fila ' + fmt(queued) + ' · carvão para ambos',
                 materials: [
-                  { name: 'Carvão', have: coal, qty: Math.ceil(total / 2), keep: c.coal },
+                  { name: 'Carvão', have: coal, qty: fuel, keep: c.coal },
                   ...[...types].map(([k, v]) => ({ name: k.replace('min_', ''), have: v, qty: v })),
                 ],
               })
@@ -4947,6 +5005,21 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               fmt(Math.ceil(fee / p)) +
               ' ouro por melhoria em média se a chance continuar igual',
           };
+        }
+        function visitBench(fn) {
+          return visit('forja', p => {
+            const tab = k => p.querySelector('[data-a=sub][data-g=fj][data-k=' + k + ']');
+            const original = p.querySelector('[data-g=fj][aria-pressed=true]')?.dataset.k;
+            if (!['forjar','mestre'].includes(original) || !ok(tab('forjar'))) return false;
+            if (original !== 'forjar') tab('forjar').click();
+            try {
+              if (tab('forjar')?.getAttribute('aria-pressed') !== 'true' || !player()) return false;
+              return fn(p);
+            } finally {
+              if (original === 'mestre' && !q('#modal')?.offsetWidth && ok(tab('mestre')))
+                tab('mestre').click();
+            }
+          });
         }
         function smartForge() {
           const wait = (v) => {
@@ -5086,7 +5159,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
           }
           wait('Aguardando acesso à bancada de Forjar.');
-          return visit('forja', (p) => {
+          return visitBench((p) => {
             const get = (a) => p.querySelector('[data-a=' + a + '].on');
             const active = (a) => (a === 'fti' ? get(a)?.dataset.i : get(a)?.dataset.k);
             const orig = ['ft', 'fti', 'fc'].map(active);
@@ -5412,55 +5485,55 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           save();
         }
 
+        const pickLevels = [1,5,15,40,80,200,500,1000,2500,6000,15000,40000,100000];
+        const pickPart = i => i === 1 ? 'Pedra' : 'Lingote de ' + mats[i];
+        function pickStock(i) {
+          return state.supplies?.[pickPart(i)] ?? 0;
+        }
         function forge(pick = false) {
-          const c = pick
-            ? {
-                attempts: 1,
-                focus: 'Picareta',
-                budget: finances().available,
-                spent: 0,
-                chance: 50,
-                status: {},
-              }
-            : state.workshop;
-          if (pick) {
-            const t = worn('Picareta');
-            if(bank.pick&&t&&!bank.trial){
-              const f=finances();
-              if(f.available<=0)bank.reason=f.settling?'Aguardando o saldo atualizar após a última compra.':'Sem ouro livre após cura, reserva e limite por hora.';
-              else if(Date.now()-(bank.lastPick||0)<90000)bank.reason='Aguardando o intervalo de 90 s entre tentativas.';
-              else bank.reason='Mantendo '+t.name+' · aguardando material, nível ou receita com ganho suficiente.';
-            }
-            if (
-              !bank.pick ||
-              bank.trial ||
-              !t ||
-              changes.some((i) => i.slot === 'Picareta') ||
-              finances().available <= 0 ||
-              Date.now() - (bank.lastPick || 0) < 90000
-            )
-              return false;
-            const idx = mats.indexOf(t.material);
-            if (
-              idx < 0 ||
-              !mats.some(
-                (m, i) =>
-                  i > idx &&
-                  i >= 2 &&
-                  state.oficina?.stock?.[m]?.bars >= 3 &&
-                  state.mine >=
-                    [1, 5, 15, 40, 80, 200, 500, 1000, 2500, 6000, 15000, 40000, 100000][i],
-              )
-            )
-              return false;
+          if (!pick || !bank.pick || bank.trial || !player()) return false;
+          const waitPick = reason => { bank.reason = reason; return false; };
+          const tPick = worn('Picareta');
+          if (state.workshop.craftPending || ai.trial || ai.upgrading || policy.wait ||
+              policy.pending || sales.pending || altar.pending || state.partnerWait)
+            return waitPick('Aguardando confirmação da ação anterior.');
+          if (!policy.equip) return waitPick('Ative Equipar para usar a nova picareta.');
+          if (!tPick?.id || !tPick.name || state.items.filter(t => t.equipped && t.slot === 'Picareta').length !== 1)
+            return waitPick('Aguardando leitura da picareta equipada.');
+          if (changes.some(i => i.slot === 'Picareta'))
+            return waitPick('Aguardando troca pela picareta da mochila.');
+          if (Date.now() - (bank.lastPick || 0) < 90000)
+            return waitPick('Aguardando o intervalo de 90 s entre tentativas.');
+          const idx = mats.indexOf(tPick.material);
+          if (idx < 0 || !Number.isSafeInteger(state.mine) || state.mine < 1)
+            return waitPick('Aguardando material e nível de mineração.');
+          if (idx + 1 >= mats.length) return waitPick('Picareta no último material conhecido.');
+          const next = idx + 1, goal = 'Picareta de ' + mats[next];
+          if (state.mine < pickLevels[next])
+            return waitPick(goal + ' · mineração ' + fmt(state.mine) + '/' + fmt(pickLevels[next]) + '.');
+          const boards = state.supplies?.['Tábua'] ?? 0;
+          if (!Number.isSafeInteger(boards) || boards < 2)
+            return waitPick(goal + ' · tábuas ' + fmt(boards) + '/2.');
+          const eligible = i => i > idx && i < mats.length && state.mine >= pickLevels[i] &&
+            Number.isSafeInteger(pickStock(i)) && pickStock(i) >= 3;
+          if (!mats.some((_, i) => eligible(i))) {
+            const ore = state.oficina?.stock?.[mats[next]]?.ore || 0;
+            return waitPick(goal + ' · ' + pickPart(next) + ' ' + fmt(pickStock(next)) + '/3' +
+              (next > 1 && ore ? ' · ' + fmt(ore) + ' minérios aguardando fundição.' : '.'));
           }
-          if (c.attempts < 1 || c.budget <= c.spent)
-            return stop('forge', 'Limite de forja atingido.');
-          const list = gearNames.map(worn).filter(Boolean);
-          list.sort(
-            (a, b) => (b.slot === 'Picareta') - (a.slot === 'Picareta') || a.power - b.power,
-          );
-          return visit('forja', (p) => {
+          const f = finances();
+          const budget = Math.min(f.available, Math.max(0, f.gold - f.reserve - healingBuffer()));
+          if (f.settling || f.economy?.paused || !Number.isSafeInteger(budget) || budget <= 0)
+            return waitPick(f.settling ? 'Aguardando atualização do saldo.' :
+              'Sem ouro livre após cura, reserva e limite por hora.');
+          const c = {
+            budget,
+            chance: Math.max(50, state.workshop.chance ?? 50)
+          };
+          if (!Number.isFinite(c.chance) || c.chance > 100)
+            return waitPick('Confira a chance mínima na oficina.');
+          bank.reason = 'Aguardando prévia segura da picareta na bancada.';
+          return visitBench((p) => {
             const get = (action) => p.querySelector('[data-a=' + action + '].on');
             const original = [get('ft')?.dataset.k, get('fti')?.dataset.i, get('fc')?.dataset.k];
             if (original.some((k) => k == null))
@@ -5473,187 +5546,147 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if (!b.classList.contains('on')) b.click();
               return (get(key)?.dataset.k ?? get(key)?.dataset.i) === String(id);
             };
-            let sent = false;
-            try {
-              for (const t of list) {
-                if (
-                  c.focus !== 'Todas' &&
-                  c.focus !== 'Automático' &&
-                  c.focus &&
-                  c.focus !== t.slot
-                )
-                  continue;
-                const kind =
-                  t.slot === 'Arma'
-                    ? t.name
-                        .split(' ')[0]
-                        .normalize('NFD')
-                        .replace(/[\u0300-\u036f]/g, '')
-                        .toLowerCase()
-                    : kinds[t.slot];
-                const tier = t.material === 'Couro' ? 0 : mats.indexOf(t.material);
-                if (tier < 0 || !select('ft', kind)) continue;
-                const candidateAt = (i) => {
-                  const metal = mats[i];
-                  if (
-                    i < 2 ||
-                    !state.oficina?.stock?.[metal]?.bars ||
-                    !select('fti', i) ||
-                    !select('fc', '')
-                  )
-                    return null;
-                  const text = p.innerText,
-                    bench = text.split('BANCADA\n').pop().split('\nCATALISADOR')[0];
-                  const r = bench.match(
-                    /^([\d.]+)\/([\d.]+)\nLingote de ([^\n]+)\n\+\n(?:([\d.]+)\/([\d.]+)\nTábua\n\+\n)?([\d.]+)\nOuro\n➜\n\?\n([^\n]+)/,
-                  );
-                  const chance = text.match(
-                    /Chance de sair melhor\n+[^\n]+?\t([0-9]+(?:,[0-9]+)?)%/,
-                  );
-                  if (
-                    !r ||
-                    r[3] !== metal ||
-                    !r[7].endsWith(' de ' + metal) ||
-                    !chance ||
-                    Number(chance[1].replace(',', '.')) < c.chance ||
-                    !text.includes('No lugar de\n' + t.name + '\n→\n' + r[7])
-                  )
-                    return null;
-                  const fee = num(r[6]),
-                    balance = lowerGold(q('#hGold')?.textContent);
-                  if (
-                    num(r[1]) < num(r[2]) ||
-                    (r[5] && num(r[4]) < num(r[5])) ||
-                    !(fee > 0 && balance - fee >= finances().reserve && fee + c.spent <= c.budget)
-                  )
-                    return null;
-                  const btn = p.querySelector('button[data-a=craft][data-n="1"]');
-                  if (
-                    !ok(btn) ||
-                    btn.innerText.trim() !== 'Forjar' ||
-                    get('fc')?.dataset.k !== '' ||
-                    get('ft')?.dataset.k !== kind ||
-                    get('fti')?.dataset.i !== String(i)
-                  )
-                    return null;
-                  if (t.slot === 'Picareta' && bank.trial) return null;
-                  if (
-                    pick &&
-                    (t.slot !== 'Picareta' || r[7] !== 'Picareta de ' + metal || !bank.pick)
-                  )
-                    return null;
 
-                  const row = text
-                    .split('Chance de sair melhor\n')[1]
-                    ?.trim()
-                    .split('\n')[0]
-                    ?.split('\t');
-                  if (
-                    !row ||
-                    row.length !== 4 ||
-                    !['Rendimento da mina', 'Rendimento'].includes(row[0])
-                  )
-                    return null;
-                  const parse = (x) =>
-                    Number(x.trim().replace(/\./g, '').replace(',', '.').replace('−', '-'));
-                  const typical = parse(row[1]),
-                    delta = parse(row[2]),
-                    prob = parse(chance[1]);
-                  if (!(delta > 0 && typical > delta)) return null;
-                  const gain = delta / (typical - delta);
-                  if (gain + 1e-10 < 0.02) {
-                    if(pick)bank.reason=r[7]+' · ganho típico +'+fmt(gain*100)+'% ('+fmt(delta)+' de rendimento). Mínimo 2%. Mantendo '+t.name+'.';
-                    return null;
-                  }
-                  const recipe = r.slice();
-                  recipe[3] = 'Lingote de ' + metal;
-                  const projection = forgeProjection(
-                    recipe,
-                    fee,
-                    prob,
-                    gain,
-                    1,
-                    'Rendimento da mina',t,
-                  );
-                  return projection ? { i, fee, r, btn, projection } : null;
-                };
-                const options = [];
-                for (let i = mats.length - 1; i > tier; i--) {
-                  const option = candidateAt(i);
-                  if (option) options.push(option);
+            try {
+              const t = tPick, tier = idx;
+              if (!select('ft','picareta')) return waitPick('Aguardando acesso à receita de picareta.');
+              const candidateAt = (i) => {
+                if (!eligible(i) || !select('fti', i) || !select('fc', '')) return null;
+                const metal = mats[i], name = 'Picareta de ' + metal;
+                const bench = p.querySelector('.fgbench'), preview = p.querySelector('.fgprev');
+                if (!bench || !preview || p.querySelectorAll('.fgbench').length !== 1 ||
+                    p.querySelectorAll('.fgprev').length !== 1) return null;
+                const label = el => el?.textContent.trim() || '';
+                const out = bench.querySelector('.fgout');
+                const req = label(out?.querySelector('small')).match(/^Mineração ([\d.]+)$/);
+                if (label(out?.querySelector('b')) !== name || !req ||
+                    num(req[1]) !== pickLevels[i] || state.mine < num(req[1])) return null;
+                const entries = [...bench.querySelectorAll('.fgin .fging')];
+                if (entries.length !== 3 || entries.some(e => !e.classList.contains('ok')) ||
+                    entries.some((e, j) => label(e.querySelector('small')) !== [pickPart(i),'Tábua','Ouro'][j]))
+                  return null;
+                const exact = s => /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(s) ? num(s) : NaN;
+                const [raw, wood, price] = entries.map(e => label(e.querySelector('b')));
+                const [have, qty] = raw.split('/'), [planks, count] = wood.split('/');
+                if (raw.split('/').length !== 2 || wood.split('/').length !== 2 ||
+                    exact(qty) !== 3 || exact(count) !== 2 || exact(have) !== pickStock(i) ||
+                    exact(planks) !== boards) return null;
+                const fee = exact(price);
+                if (!Number.isSafeInteger(fee) || fee <= 0) {
+                  bank.reason = name + ' · aguardando preço exato em ouro.';
+                  return null;
                 }
-                const best = options.sort(
-                  (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
-                )[0];
-                previewCraft('Picareta',options,Math.max(0,Math.min(c.budget-c.spent,finances().gold-finances().reserve-healingBuffer())));
-                if (!best) continue;
-                const checked = candidateAt(best.i);
-                if (
-                  !checked ||
-                  !checked.btn.isConnected ||
-                  !player() ||
-                  q('#modal')?.offsetWidth ||
-                  checked.fee !== best.fee ||
-                  JSON.stringify(checked.projection.materials) !==
-                    JSON.stringify(best.projection.materials)
-                )
-                  continue;
-                {
-                  const { r, i, fee, btn, projection } = checked;
-                  if (
-                    !simGate({
-                      action: t.slot === 'Picareta' ? 'Picareta' : 'Forja',
-                      item: r[7],
-                      gold: fee,
-                      materials: projection.materials,
-                      benefit: projection.benefit + ' · opções viáveis ' + options.length,
-                    })
-                  )
-                    return false;
-                  if (!debit(t.slot === 'Picareta' ? 'Picareta' : 'Forja', fee)) continue;
-                  if (t.slot === 'Picareta') {
-                    bank.trial = {
-                      prediction:craftTicket(projection,t),
-                      name: r[7],
-                      at: Date.now(),
-                      planks: num(r[4]),
-                      ids: state.items.map((o) => o.id),
-                    };
-                    bank.lastPick = Date.now();
-                    bank.reason = 'Última tentativa · ' + r[7] + ' · ' + fmt(fee) + ' ouro';
-                  }
-                  c.attempts--;
-                  c.spent += fee;
-                  sent = true;
-                  if (!c.attempts) c.forge = false;
-                  const info = 'Tentativa de ' + r[7] + ' · ' + fmt(fee) + ' ouro';
-                  msg('forge', info);
-                  notice(info);
-                  save();
-                  btn.click();
-                  const tutorial = q('#mbody button[data-a=ftutok]');
-                  if (
-                    pick &&
-                    bank.trial &&
-                    ok(tutorial) &&
-                    tutorial.innerText.trim() === 'Entendi, forjar!' &&
-                    q('#mbody').innerText.includes('Sua primeira forja') &&
-                    get('ft')?.dataset.k === 'picareta' &&
-                    get('fti')?.dataset.i === String(i) &&
-                    get('fc')?.dataset.k === '' &&
-                    btn.isConnected
-                  )
-                    tutorial.click();
-                  stamp = Date.now() - 23500;
-                  return true;
+                if (fee > c.budget) {
+                  bank.reason = name + ' · faltam ' + fmt(fee-c.budget) + ' de ouro livre.';
+                  return null;
                 }
+                if (!(lowerGold(q('#hGold')?.textContent) - fee >= finances().reserve)) return null;
+                const names = [...preview.querySelectorAll('.fxvs .fxit b')].map(label);
+                if (label(preview.querySelector('h4')) !== 'Prévia: peça típica contra a sua' ||
+                    names.length !== 2 || names[0] !== t.name || names[1] !== name) return null;
+                const rows = [...preview.querySelectorAll('.cmp table tr')].map(row =>
+                  [...row.querySelectorAll('th,td')].map(label));
+                if (rows[0]?.length !== 4 || rows[0][1] !== 'Peça típica' ||
+                    rows[0][2] !== 'Diferença' || rows[0][3] !== 'Chance de sair melhor') return null;
+                const row = rows[1];
+                if (row?.length !== 4 || !['Rendimento da mina','Rendimento'].includes(row[0]) ||
+                    !/^\d+(?:,\d+)?%$/.test(row[3])) return null;
+                const prob = Number(row[3].slice(0,-1).replace(',', '.'));
+                if (!Number.isFinite(prob) || prob < c.chance || prob > 100) {
+                  bank.reason = name + ' · chance ' + row[3] + ', mínimo ' + c.chance + '%.';
+                  return null;
+                }
+                const typical = exact(row[1]), delta = exact(row[2].replace(/^(?:\+|▲)\s*/, ''));
+                const btn = p.querySelector('button[data-a=craft][data-n="1"]');
+                if (!ok(btn) || btn.innerText.trim() !== 'Forjar' ||
+                    p.querySelectorAll('button[data-a=craft][data-n="1"]').length !== 1 ||
+                    get('fc')?.dataset.k !== '' || get('ft')?.dataset.k !== 'picareta' ||
+                    get('fti')?.dataset.i !== String(i) || bank.trial || !bank.pick ||
+                    !policy.equip || t.id !== tPick.id || t.slot !== 'Picareta') return null;
+                const r = [null, have, qty, pickPart(i), planks, count, price, name];
+                if (!(delta > 0 && typical > delta)) return null;
+                const gain = delta / (typical - delta);
+                if (gain + 1e-10 < 0.02) {
+                  if(pick)bank.reason=r[7]+' · ganho típico +'+fmt(gain*100)+'% ('+fmt(delta)+' de rendimento). Mínimo 2%. Mantendo '+t.name+'.';
+                  return null;
+                }
+                const projection = forgeProjection(
+                  r,
+                  fee,
+                  prob,
+                  gain,
+                  1,
+                  'Rendimento da mina',t,
+                );
+                return projection ? { i, fee, r, btn, projection } : null;
+              };
+              const options = [];
+              for (let i = mats.length - 1; i > tier; i--) {
+                const option = candidateAt(i);
+                if (option) options.push(option);
               }
-              return msg(
-                'forge',
-                'Aguardando material superior, estoque, orçamento e chance mínima.',
-              );
+              const best = options.sort(
+                (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
+              )[0];
+              previewCraft('Picareta',options,c.budget,bank.reason);
+              if (!best) return false;
+              const checked = candidateAt(best.i);
+              if (
+                !checked ||
+                !checked.btn.isConnected ||
+                !player() ||
+                q('#modal')?.offsetWidth ||
+                checked.fee !== best.fee || checked.i !== best.i || checked.r[7] !== best.r[7] ||
+                !bank.pick || !policy.equip || policy.pending || policy.wait ||
+                finances().economy?.paused || finances().settling ||
+                JSON.stringify(checked.projection.materials) !==
+                  JSON.stringify(best.projection.materials)
+              )
+                return waitPick('Prévia alterada. Aguardando nova leitura.');
+              const { r, i, fee, btn, projection } = checked;
+              if (
+                !simGate({
+                  action: 'Picareta',
+                  item: r[7],
+                  gold: fee,
+                  materials: projection.materials,
+                  benefit: projection.benefit + ' · opções viáveis ' + options.length,
+                })
+              )
+                return false;
+              if (!debit('Picareta', fee)) return waitPick('Conferindo saldo antes de forjar.');
+              bank.trial = {
+                prediction:craftTicket(projection,t),
+                name: r[7],
+                at: Date.now(),
+                planks: num(r[4]),
+                ids: state.items.map((o) => o.id),
+              };
+              bank.lastPick = Date.now();
+              bank.reason = 'Última tentativa · ' + r[7] + ' · ' + fmt(fee) + ' ouro';
+
+              const info = 'Tentativa de ' + r[7] + ' · ' + fmt(fee) + ' ouro';
+              msg('forge', info);
+              notice(info);
+              save();
+              btn.click();
+              const tutorial = q('#mbody button[data-a=ftutok]');
+              if (
+                pick &&
+                bank.trial &&
+                ok(tutorial) &&
+                tutorial.innerText.trim() === 'Entendi, forjar!' &&
+                q('#mbody').innerText.includes('Sua primeira forja') &&
+                get('ft')?.dataset.k === 'picareta' &&
+                get('fti')?.dataset.i === String(i) &&
+                get('fc')?.dataset.k === '' &&
+                btn.isConnected && bank.pick && player()
+              )
+                tutorial.click();
+              stamp = Date.now() - 23500;
+              return true;
             } finally {
-              if (!sent) {
+              if (!q('#modal')?.offsetWidth) {
                 select('ft', original[0]);
                 select('fti', original[1]);
                 select('fc', original[2]);
@@ -6480,17 +6513,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           c.last = Date.now();
           for (const [k, fn] of [
             ['mine', mine],
+            ['pick', () => forge(true)],
             ['smelt', smelt],
             ['master', master],
-            ['pick', () => forge(true)],
             ['forge', smartForge],
             ['refine', refine],
             ['ench', enchant],
           ]) {
             if (!(k === 'pick' ? bank.pick : c[k]) || !clearGame()) continue;
-            if (k === 'mine' && !c.minePending && Date.now() - (c.mineCheck || 0) < 120000)
-              continue;
-            if (k === 'mine') c.mineCheck = Date.now();
+            if (k === 'mine') {
+              const key = [state.mine, worn('Picareta')?.id, c.max].join('/');
+              if (!c.minePending && c.mineKey === key && Date.now() - (c.mineCheck || 0) < 120000) continue;
+              c.mineKey = key;
+              c.mineCheck = Date.now();
+            }
             if (k === 'smelt' && !c.smeltPending && Date.now() < (c.wake || 0)) continue;
             let acted = false;
             try {
@@ -6680,6 +6716,238 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return { render, tick, checkCraft, finishUpgrade };
       }
 
+      // Guardar somente preços, quantidades e horários. Uma foto substitui a anterior na mesma janela.
+      function readOffers(panel, icon, own, blocked, now = Date.now()) {
+        const q = s => panel.querySelector(s);
+        const text = el => el?.textContent?.trim() || '';
+        const parse = s => Number(s.replace(/\D/g, ''));
+        const cards = [...panel.querySelectorAll('.mc-card')];
+        const count = text(q('.mc-cnt')).match(/[\d.]+/);
+        if (!icon || !count || !q('[data-g=rm][data-k=vit].on')) return;
+        const category = q('[data-a=rmcat].on')?.dataset.k;
+        const currency = q('[data-a=rmcur].on')?.dataset.k;
+        const search = q('#mq')?.value?.trim();
+        let partial = (category !== '' && category !== 's') || currency !== '' || !!search ||
+          parse(count[0]) !== cards.length;
+        const rows = [];
+        for (const card of cards) {
+          const tag = card.querySelector('.mc-pr .nw');
+          const btn = card.querySelector('[data-a=mkbuy]');
+          const label = text(card.querySelector('.mc-n'));
+          if (!btn || btn.disabled || !label.startsWith('×') || !tag || tag.matches('.usd')) continue;
+          const seller = text(card.querySelector('.mc-sel .nt')) || text(card.querySelector('.mc-sel'));
+          if (!seller || seller === own || blocked?.includes(seller)) continue;
+          const cur = tag.matches('.brl') && /R\$/.test(text(tag)) ? 'brl' :
+            tag.querySelector('img')?.src === icon ? 'ouro' : '';
+          if (!cur) continue;
+          const name = text(card.querySelector('.mc-nm'));
+          const qty = parse(label), price = parse(text(tag));
+          if (!name || !(qty > 0 && price > 0 && Number.isSafeInteger(qty * price))) { partial = true; continue; }
+          rows.push({ name, cur, qty, price: price / (cur === 'brl' ? 100 : 1) });
+        }
+        return { at: now, rows, partial };
+      }
+      function scanMaterials(p, icon) {
+        const q = s => p.querySelector(s);
+        const current = attr => q('[data-a=' + attr + '].on')?.dataset.k;
+        const choose = (a,k) => {
+          if (current(a) !== k)
+            [...p.querySelectorAll('[data-a=' + a + ']')].find(b => b.dataset.k === k)?.click();
+        };
+        const previous = q('[data-g=rm].on')?.dataset.k;
+        if (!previous) return;
+        const sub = k => [...p.querySelectorAll('[data-g=rm]')].find(b => b.dataset.k === k)?.click();
+        if (previous !== 'vit') sub('vit');
+        const cat = current('rmcat'), cur = current('rmcur'), order = q('[data-ch=mso]')?.value;
+        try {
+          if (cat == null || cur == null || q('#mq')?.value?.trim()) return;
+          choose('rmcat','s');
+          choose('rmcur','');
+          const snapshot = readOffers(p, icon, account, state.blockedSellers);
+          if (snapshot) state.marketOffers = snapshot;
+        } finally {
+          if (cur != null) choose('rmcur',cur);
+          if (cat != null) choose('rmcat',cat);
+          const el = q('[data-ch=mso]');
+          if (order && el && el.value !== order) {
+            el.value = order;
+            el.dispatchEvent(new Event('change',{bubbles:true}));
+          }
+          if (previous !== 'vit') sub(previous);
+        }
+      }
+      function archiveMarket(book) {
+        if (!book || book.rows.length !== book.total || !book.total) return;
+        const bucket = Math.floor(book.at / 21600000);
+        const rows = groupedMarket({at:book.at,rows:book.rows.filter(x=>!x.me&&!x.ownBuy)},86400)
+          .filter(g=>g.material && g.people>=2 && g.unitMedian>0)
+          .slice(0,100).map(g=>[g.name,g.cur,g.unitMedian,g.qty,g.people]);
+        state.marketTrend = (state.marketTrend || []).filter(t=>t.bucket<bucket && t.bucket>=bucket-28);
+        state.marketTrend.push({at:book.at,bucket,rows});
+      }
+      function pastMarket(book) {
+        const past = new Map();
+        const day = 86400000;
+        let best;
+        for (const t of state.marketTrend || []) {
+          const gap = book.at - t.at;
+          if (gap < day || gap > day + 21600000 || (best && best.at >= t.at)) continue;
+          best = t;
+        }
+        if (best) for (const [name,cur,price] of best.rows) past.set(cur + '|' + name,price);
+        return past;
+      }
+      function profitBudget(){
+        const b = finances();
+        return Math.max(0,Math.floor(Math.min(b.available,b.gold-b.reserve-healingBuffer(),b.income/100)));
+      }
+      // Só compara materiais conhecidos. Preços internos em ouro inteiro ou centavos de real.
+      function marketInsights(book, offers, opts = {}) {
+        const recipes = { Cobre: 3, Ferro: 4, Ouro: 6, Diamante: 9, Esmeralda: 13, Obsidiana: 18,
+          Ametista: 25, Rubi: 34, Abissal: 45, Celestial: 60, Primordial: 80 };
+        const now = opts.now ?? Date.now(), source = Array.isArray(book?.rows) ? book.rows : [];
+        const elapsed = (now - book?.at) / 1000;
+        const stale = !Number.isFinite(elapsed) || elapsed < 0 || elapsed > 900;
+        const incomplete = book?.total !== source.length;
+        const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format;
+        const reais = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
+        const rows = [], sales = new Map(), asks = new Map();
+        const materials = new Set(['Carvão']);
+        for (const metal of Object.keys(recipes)) {
+          materials.add('Minério de ' + metal);
+          materials.add('Lingote de ' + metal);
+        }
+        const valid = x => x && !x.me && !x.ownBuy && !x.mine && !x.disabled && materials.has(x.name) &&
+          (!x.grade || /^×/.test(x.grade)) && (x.cur === 'ouro' || x.cur === 'brl') &&
+          Number.isSafeInteger(x.qty) && x.qty > 0;
+        const units = (v, scale) => {
+          const u = Math.round(v * scale);
+          return Number.isFinite(v) && Number.isSafeInteger(u) && u > 0 && Math.abs(v * scale - u) < 1e-6 ? u : 0;
+        };
+        function add(map, x, price, extra) {
+          const key = x.cur + x.name;
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push({ price, qty: x.qty, ...extra });
+        }
+        for (const x of Array.isArray(offers) ? offers : []) {
+          if (!valid(x)) continue;
+          const price = units(x.price, x.cur === 'ouro' ? 1 : 100);
+          if (price) add(asks, x, price);
+        }
+        for (const x of source) {
+          if (!valid(x) || !Number.isFinite(x.age) || x.age < 0) continue;
+          if (x.time && !/\d+\s*(?:d|h|min|s)/.test(x.time)) continue;
+          const age = x.age + Math.max(0, elapsed);
+          const total = units(x.value, x.cur === 'ouro' ? 1 : 100);
+          if (age < 86400 && total && total % x.qty === 0)
+            add(sales, x, total / x.qty, { age, buyer: x.buyer > 0 ? x.buyer : 0 });
+        }
+        for (const map of [asks, sales])
+          for (const entries of map.values()) entries.sort((a,b) => a.price - b.price);
+      
+        for (const cur of ['ouro', 'brl']) {
+          const brl = cur === 'brl', scale = brl ? 100 : 1;
+          const money = n => brl ? 'R$ ' + reais(n / 100) : fmt(n) + ' ouro';
+          const fee = opts[cur] ?? (brl ? 10 : 15);
+          const pix = brl && Number.isFinite(opts.pix) && opts.pix >= 0 && opts.pix <= 89 ? opts.pix : null;
+          if (!Number.isFinite(fee) || fee < 0 || fee >= 100) continue;
+          const min = brl ? units(opts.minPix, 100) || 500 : 1;
+          const max = brl ? units(opts.maxPix, 100) || Infinity : Infinity;
+          const within = n => Number.isSafeInteger(n) && n >= min && n <= max;
+          const cut = gross => brl ? Math.round(gross * fee / 100) : Math.ceil(gross * fee / 100);
+          const tariff = gross => brl && pix != null ? Math.round(gross * pix / 100) : 0;
+          const fuel = [...(asks.get(cur + 'Carvão') || [])];
+          if (!brl) {
+            fuel.push({ price: 8, qty: 9999, npc: true });
+            fuel.sort((a,b) => a.price - b.price);
+          }
+          for (const [metal, seconds] of Object.entries(recipes)) {
+            const name = 'Lingote de ' + metal;
+            const bars = asks.get(cur + name) || [], ore = asks.get(cur + 'Minério de ' + metal) || [];
+            const sold = sales.get(cur + name) || [];
+            if (!bars.length && !ore.length && !sold.length) continue;
+            const label = metal + (brl ? ' · R$' : ' · Ouro');
+            const count = list => list.reduce((n, x) => n + x.qty, 0);
+            const volume = count(sold);
+            const pending = reason => rows.push({ name, cur, eligible: false, reason, volume, summary: label + ' · ' + reason,
+              detail: fmt(volume) + ' un. vendidas em 24 h · ' + (bars.length ? 'Anúncio a ' + money(bars[0].price) : 'Sem anúncio de lingote') });
+            if (!sold.length) { pending('Sem vendas em 24 h'); continue; }
+            if (!ore.length || !fuel.length) { pending(!ore.length ? 'Falta anúncio de minério' : 'Falta carvão em reais'); continue; }
+            // Limitar pela mediana inferior por venda e por unidade evita depender de um único lote caro.
+            let acc = 0;
+            const median = sold.find(x => (acc += x.qty) * 2 >= volume).price;
+            const ask = bars[0]?.price;
+            const price = Math.min(median, sold[(sold.length - 1) >> 1].price, ask ?? Infinity);
+            const near = sold.filter(x => x.price >= price && x.price <= price * 2);
+            const demand = count(near), ahead = count(bars.filter(x => x.price <= price));
+            const people = new Map();
+            let last = Infinity, largest = 0;
+            for (const x of near) {
+              last = Math.min(last, x.age);
+              const n = (people.get(x.buyer) || 0) + x.qty;
+              people.set(x.buyer, n);
+              largest = Math.max(largest, n);
+            }
+            const buyers = people.size - Number(people.has(0));
+            const share = demand ? largest / demand : 0;
+            // Lote pequeno, até 10% do volume próximo ao preço. Compra de cada insumo em uma única oferta.
+            const cap = Math.min(100, Math.max(1, Math.floor(demand / 10)), opts.lot ?? 100);
+            let best = null, unaffordable = false;
+            for (let qty = 1; qty <= cap; qty++) {
+              const coal = Math.ceil(qty / 2), gross = price * qty;
+              if (!within(gross)) continue;
+              const a = ore.find(x => x.qty >= qty && within(x.price * qty));
+              const b = fuel.find(x => x.qty >= coal && within(x.price * coal));
+              if (!a || !b) continue;
+              const cost = a.price * qty + b.price * coal;
+              if (!Number.isSafeInteger(cost)) continue;
+              if (!brl && opts.available != null && !(cost <= opts.available)) { unaffordable = true; continue; }
+              const tax = cut(gross), pixFee = tariff(gross);
+              const net = gross - tax - pixFee, profit = net - cost;
+              if (!best || profit > best.profit)
+                best = { qty, coal, gross, tax, pixFee, cost, net, profit, orePrice: a.price, coalPrice: b.price, npc: !!b.npc };
+            }
+            if (!best) {
+              pending(unaffordable ? 'Saldo livre insuficiente' : brl ? 'Lote fora dos limites do Pix' : 'Sem lote disponível');
+              continue;
+            }
+            const { qty, coal, gross, tax, pixFee, cost, net, profit, orePrice, coalPrice, npc } = best;
+            const margin = profit / gross * 100;
+            const splitProfit = qty * (price - cut(price)) - cost;
+            const reason = stale ? 'Histórico desatualizado' : incomplete ? 'Histórico parcial' :
+              opts.partial ? 'Vitrine parcial' : !ask ? 'Sem anúncio de lingote' :
+              brl && pix == null ? 'Tarifa Pix desconhecida' : profit <= 0 ? 'Sem lucro' :
+              !brl && splitProfit <= 0 ? 'Risco em vendas separadas' :
+              people.has(0) ? 'Comprador não identificado' : buyers < 2 ? 'Poucos compradores' : share > 0.7 ? 'Demanda concentrada' :
+              last > 21600 ? 'Última venda há mais de 6 h' :
+              ahead >= demand ? 'Muita oferta no mesmo preço' :
+              brl && (!opts.minPix || !opts.maxPix) ? 'Confira os limites Pix' : '';
+            const eligible = !reason;
+            const prefix = profit > 0 ? '+' : '';
+            const summary = qty + '× ' + metal + ' · ' + prefix + money(profit) +
+              (brl && pix == null ? ' antes do Pix' : '') + ' (' + fmt(margin) + '%)' + (reason ? ' · ' + reason : '');
+            const floor = brl ? null : Math.ceil(cost * 100 / ((100 - fee) * qty));
+            const detail = qty + (qty === 1 ? ' minério × ' : ' minérios × ') + money(orePrice) + ' + ' + coal + ' carvão × ' + money(coalPrice) +
+              (npc ? ' (NPC)' : '') + ' = ' + money(cost) + ' · ' + fmt(qty * seconds) + ' s de forno' +
+              ' · Venda a ' + money(price) + '/un. · Comissão ' + money(tax) + (brl && pix != null ? ' · Pix ' + money(pixFee) : '') +
+              ' · Recebe ' + money(net) + (brl && pix == null ? ' antes do Pix' : '') +
+              (brl ? '' : ' · Para cobrir o custo, ' + money(floor) + '/un.') +
+              ' · Em 24 h, ' + fmt(volume) + ' un. vendidas, ' + fmt(demand) + ' perto do preço, ' + buyers + ' compradores' +
+              (buyers && !people.has(0) ? ' (maior ' + fmt(share * 100) + '%)' : '') + ' · ' + fmt(ahead) + ' un. anunciadas até esse preço';
+            rows.push({ name, cur, eligible, reason, summary, detail, volume, demand, buyers, share, ahead, margin,
+              floor, ask: ask == null ? null : ask / scale, price: price / scale, qty, seconds: qty * seconds,
+              net: net / scale, profit: profit / scale, cost: cost / scale, tax: tax / scale, pixFee: brl && pix == null ? null : pixFee / scale });
+          }
+        }
+        rows.sort((a,b) => Number(b.eligible) - Number(a.eligible) ||
+          Number(b.profit != null) - Number(a.profit != null) ||
+          (a.cur === b.cur ? (b.profit ?? 0) - (a.profit ?? 0) : a.cur === 'ouro' ? -1 : 1));
+        const n = rows.filter(x => x.eligible).length;
+        const summary = !source.length ? 'Aguardando histórico de vendas' : stale ? 'Atualize o histórico de vendas' :
+          n ? n === 1 ? '1 lote com margem estimada' : n + ' lotes com margem estimada' : 'Nenhum lote com margem confiável';
+        const note = 'Simulação de uma venda por lote, sem garantia de comprador. Só lingotes livres podem ser anunciados. Automação de ferro em ouro configurada à parte.';
+        return { summary, rows, note };
+      }
       function createRealView({ state, save, signal }) {
         // Preços em centavos ou ouro inteiro. Nunca mistura equipamentos com materiais.
         const pref = (state.realView ??= {}),
@@ -6703,22 +6971,34 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         };
         const opts = { brl: 10, ouro: 15, daily: 1000 };
         function quote(data) {
-          for (const kind of ['vendas', 'ofertas']) {
-            const groups = new Map();
-            for (const x of data) {
-              if (x.kind !== kind || !(x.price > 0)) continue;
-              if (!groups.has(x.name)) groups.set(x.name, { ouro: [], brl: [] });
-              groups.get(x.name)[x.cur].push(x.price);
+          // Não usar preços pedidos, lotes próprios ou uma única contraparte como câmbio.
+          const h = state.globalBook, age = Date.now() - h?.at;
+          const trusted = h && age >= 0 && age < 900000 && h.total === h.rows?.length;
+          const groups = new Map();
+          if (trusted) {
+            for (const g of groupedMarket({at:h.at,rows:h.rows.filter(x=>!x.me&&!x.ownBuy&&!x.grade)},86400)) {
+              if (!g.material || !['ouro','brl'].includes(g.cur) || g.people < 2 || g.big > g.qty * .7) continue;
+              if (!groups.has(g.name)) groups.set(g.name,{});
+              groups.get(g.name)[g.cur] = g.unitMedian;
             }
-            const pairs = [];
-            for (const [name, v] of groups)
-              if (v.brl.length && v.ouro.length) {
-                const pick = (xs) => (kind === 'vendas' ? median(xs) : Math.min(...xs));
-                pairs.push({ name, rate: pick(v.brl) / pick(v.ouro) });
-              }
-            if (pairs.length) return { rate: median(pairs.map((x) => x.rate)), kind, pairs };
           }
-          return { rate: 0, pairs: [] };
+          const sales=[];
+          for(const [name,g] of groups) if(g.ouro>0 && g.brl>0)
+            sales.push({name,rate:100*g.brl/g.ouro});
+          const mid = sales.length ? median(sales.map(x=>x.rate)) : 0;
+          const stable = sales.filter(x=>x.rate>=mid*.65 && x.rate<=mid*1.35);
+          if (stable.length >= 2 && Math.max(...stable.map(x=>x.rate)) <= 1.6*Math.min(...stable.map(x=>x.rate)))
+            return {kind:'vendas', rate:median(stable.map(x=>x.rate)), pairs:stable};
+          if (sales.length) return {kind:'vendas',rate:0,pairs:sales};
+          const asks = new Map();
+          for(const x of data) if (x.kind === 'ofertas' && x.price>0) {
+            if (!asks.has(x.name)) asks.set(x.name,{});
+            const a=asks.get(x.name);
+            a[x.cur]=Math.min(x.price,a[x.cur]??Infinity);
+          }
+          const pairs=[];
+          for(const [name,a] of asks) if(a.ouro&&a.brl) pairs.push({name,rate:a.brl/a.ouro});
+          return {kind:'ofertas',rate:0,pairs};
         }
         function sale(cur, total, pix) {
           const fee =
@@ -6840,7 +7120,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               <label>Custo por unidade<input id="cost" type="number" min="0" step="any" placeholder="Sem custo informado"></label>
               <label>Custo em<select id="unit"><option value="ouro">Ouro</option><option value="brl">Reais</option></select></label>
             </div><small>Inclua matéria-prima e produção. A vitrine é somada à parte. Margem = lucro ÷ venda bruta.</small>
-            </details><div id="calc"><div id="net"></div><div id="profit"></div><div id="goal"></div><div id="note"></div></div>`;
+            </details><div id="calc"><div id="net"></div><div id="profit"></div><div id="goal"></div><div id="note"></div></div><details id="foundry" style="border-top:1px solid #615447;margin-top:6px;padding-top:6px"><summary id="foundryHead">Fundição</summary><div id="foundryRows" style="max-height:270px;overflow:auto;font-variant-numeric:tabular-nums"></div></details>`;
           // O jogo redesenha o mercado a cada segundo, exceto enquanto há um input ativo no painel.
           // Os controles em slots mantêm o foco real no painel sem alterar o jogo.
           for (const input of ui.querySelectorAll('input,select')) {
@@ -7002,12 +7282,52 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return ['Forjar similar '+(missing.length?'≥ ':'≈ ')+compact(avg)+' ouro\n'+(cmp||'~'+compact(tries)+' tentativas'),detail.join('\n')];
         }
 
+        let lastRadar = '', seenOffers, radarMarkup;
+                function showRadar(pix) {
+                  const now = Date.now(), book = state.globalBook, saved = state.marketOffers;
+                  const fresh = sample => sample?.at <= now && now - sample.at <= 900000;
+                  const sample = fresh(seenOffers) && !seenOffers.partial ? seenOffers :
+                    fresh(saved) && !saved.partial ? saved : fresh(seenOffers) ? seenOffers : fresh(saved) ? saved : null;
+                  const available = profitBudget();
+                  const key = [book?.at, sample?.at, available, opts.ouro, opts.brl, pix, Math.floor(now / 60000)].join('/');
+                  if (key === lastRadar) return;
+                  const box = field('foundry');
+                  if (!box) return;
+                  lastRadar = key;
+                  const result = marketInsights(book, sample?.rows, {...opts, now, pix, available, partial:!!sample?.partial});
+                  const headline = !sample ? 'Aguardando preços dos materiais' : result.summary;
+                  const body = [
+                    'Limite do lote em ouro · ' + gold(available) + ' após reserva, poções e limite de renda.' +
+                      (sample ? ' Vitrine ' + (sample.partial ? 'parcial ' : '') + 'às ' + new Date(sample.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) + '.' : ' A Gigi lê a vitrine no próximo ciclo livre.'),
+                    ...result.rows.map(x=>[x.summary,x.detail,x.eligible]),
+                    result.note
+                  ];
+                  const mark = JSON.stringify([headline,body]);
+                  if (mark === radarMarkup) return;
+                  radarMarkup = mark;
+                  field('foundryHead').textContent = 'Fundição · ' + headline;
+                  const pane = field('foundryRows'), top = pane.scrollTop, fragment = document.createDocumentFragment();
+                  for (const item of body) {
+                    const node = document.createElement('p');
+                    if (typeof item==='string') node.textContent=item;
+                    else {
+                      const title=document.createElement('strong');
+                      title.textContent=item[0];
+                      title.style.color=item[2]?'#c2ed91':'#ffe3a2';
+                      node.append(title,document.createElement('br'),document.createTextNode(item[1]));
+                    }
+                    fragment.append(node);
+                  }
+                  pane.replaceChildren(fragment);
+                  pane.scrollTop=top;
+                }
         function paint() {
           if (!live || signal?.aborted) return;
           const { rows, ref } = live,
             manual = number('manual'),
             rate = manual ? manual / 1e4 : ref.rate,
             pix = number('pix', 89);
+          guarded('Fundição no RMT',()=>showRadar(pix));
           const val = (c, n) => (c === 'ouro' ? gold(n) : money(n));
           const as = (c, n) =>
             c === 'ouro'
@@ -7025,20 +7345,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             'Gigi · ' +
               (rate
                 ? '1 milhão de ouro ≈ ' + money(1e6 * rate) + ' (' + label + ')'
-                : 'Cotação indisponível') +
+                : 'Sem cotação confiável') +
               ' · Calcular venda',
           );
           out(
             'evidence',
-            ref.pairs.length
-              ? 'Estimativa antes das taxas. Os valores variam por material. Não há câmbio oficial nesta tela. Mediana das ' +
-                  (ref.kind === 'vendas' ? 'vendas dos últimos 7 dias' : 'menores ofertas visíveis') +
-                  ' por material. ' +
-                  ref.pairs
-                    .slice(0, 6)
-                    .map((x) => x.name + ' ≈ ' + money(x.rate * 1e6) + '/milhão')
-                    .join(' · ')
-              : 'Sem material nas duas moedas. Veja o Histórico de vendas ou a Vitrine nas duas moedas, ou digite sua referência. Apague o campo para voltar ao automático.',
+            (manual ? 'Referência manual ativa. ' : '') +
+              (ref.rate ? 'Estimativa bruta de vendas em 24 h. Sem câmbio oficial. ' :
+                ref.kind === 'vendas' ? 'Poucos materiais ou valores divergentes. Conversão automática pausada. ' :
+                'Anúncios sem confirmação de venda. Não entram na conversão. ') +
+              (ref.pairs.length ? ref.pairs.slice(0,5).map(x=>x.name+' ≈ '+money(x.rate*1e6)+'/milhão').join(' · ') :
+                'Faltam vendas comparáveis nas duas moedas. Você pode informar uma referência abaixo.')
           );
           out(
             'fees',
@@ -7076,7 +7393,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               : '';
             const line =
               hint +
-              (hist ? 'Após taxa' : 'Sobra') +
+              (hist ? 'Após taxa' : 'Recebe') +
               ' ' +
               val(cur, s.net) +
               (qty > 1 ? ' no lote' : '') +
@@ -7222,6 +7539,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
             if (n > 0 && name === 'Vitrine de equipamento') opts.daily = n;
           }
+          const sample = readOffers(p,icon,account,state.blockedSellers);
+          if(sample && (!sample.partial || !seenOffers || seenOffers.partial || Date.now()-seenOffers.at>900000)) seenOffers=sample;
           live = collect(icon);
           mount(tabs);
           paint();
@@ -7342,8 +7661,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 value,
                 age,
                 time,
-                material: material || qty > 1,
+                material: material || qty > 1 || /^(?:Lingote de |Minério de |Carvão$|Pedra$|Tábua$|Madeira$|Couro$)/.test(name),
                 me: txt(g('.hs-who .nt')) === own,
+                ownBuy: txt(e.querySelectorAll('.hs-who .nt')[1]) === own,
                 grade: txt(g('.mc-n')),
               };
             })
@@ -7356,7 +7676,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           click('[data-a=hsclr]');
           input('o', 'rec');
           total = count();
-          if (!total) return;
+          if (!total) return q('.hs-cnt b') && txt(q('.hs-cnt b'))==='0' ? {rows:[],total:0,at:Date.now()} : undefined;
           const cats = all('.hs-cats button')
             .map((b) => b.dataset.k)
             .filter(Boolean);
@@ -7473,6 +7793,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if (line && line.textContent !== iron.reason) line.textContent = iron.reason;
         const p = document.querySelector('#panel'),
           bar = p?.querySelector('[data-gigi-real]');
+        if (bar && globalBook && volumeBook!==globalBook && savedVolume?.isConnected) savedVolume.remove();
         if (bar && !globalBook && !bar.nextElementSibling?.hasAttribute('data-volume-gigi')) {
           if(savedVolume&&!volumeBook){bar.after(savedVolume);return}
           const wait = document.createElement('small');
@@ -7489,7 +7810,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         bar.after(w);
         const ui = w.attachShadow({ mode: 'open' });
         ui.innerHTML =
-          '<style>:host{display:block;color:#fff;font:16px/1.45 system-ui;background:#211c17;margin:6px 0}summary{color:#ffda78;cursor:pointer;padding:6px;font-weight:700}div{max-height:305px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #594d40}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#382f25}button{background:#526e33;color:white;font:inherit;cursor:pointer}small{font-size:14px;color:#ded3bd}</style><details><summary>Gigi · O que vendeu?</summary><button type="button"></button> <small></small><div><table><thead><tr><th>Item</th><th>Compras</th><th>Compradores</th><th>Unidades</th><th>Mediana por unidade</th><th>Mediana por compra</th><th>Última</th><th>Maior lote</th></tr></thead><tbody></tbody></table></div><small>Por unidade, cada unidade tem o mesmo peso. Por compra, cada lote conta uma vez. Maior lote em % das unidades. Equipamentos agrupados por nome, com notas diferentes. Sem registro não significa sem procura.</small></details>';
+          '<style>:host{display:block;color:#fff;font:16px/1.45 system-ui;background:#211c17;margin:6px 0}summary{color:#ffda78;cursor:pointer;padding:6px;font-weight:700}div{max-height:305px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #594d40}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#382f25}button{background:#526e33;color:white;font:inherit;cursor:pointer}small{font-size:14px;color:#ded3bd}</style><details><summary>Gigi · O que vendeu?</summary><button type="button"></button> <small></small><div><table><thead><tr><th>Item</th><th>Compras</th><th>Compradores</th><th>Unidades</th><th>Mediana/un.</th><th>Há 24 h</th><th>Mediana por compra</th><th>Última</th><th>Maior lote</th></tr></thead><tbody></tbody></table></div><small>Variação da mediana por unidade frente à amostra de 24 a 30 h atrás, sem suas vendas. Exige ao menos dois compradores por período. Por compra, cada lote conta uma vez. Maior lote em % das unidades. Equipamentos agrupados por nome, com notas diferentes. Sem registro não significa sem procura.</small></details>';
         const f = (s) => ui.querySelector(s),
           d = f('details');
         d.open = bookOpen;
@@ -7509,7 +7830,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             ' registros disponíveis · ' +
             new Date(globalBook.at).toLocaleTimeString('pt-BR') +
             (globalBook.rows.length !== globalBook.total ? ' · parcial' : '');
+          const past=pastMarket(globalBook), current=new Map();
+          if(dayOnly && past.size && globalBook.total===globalBook.rows.length)
+            for(const g of groupedMarket({at:globalBook.at,rows:globalBook.rows.filter(x=>!x.me&&!x.ownBuy)},86400))
+              if(g.material && g.people>=2)current.set(g.cur+'|'+g.name,g.unitMedian);
           for (const x of rows) {
+            const key=x.cur+'|'+x.name, delta=100*(current.get(key)/past.get(key)-1);
             const tr = t.insertRow(),
               age = Math.floor((x.age + (Date.now() - globalBook.at) / 1000) / 60);
             for (const v of [
@@ -7518,6 +7844,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               fmt(x.people),
               fmt(x.qty),
               x.unitMedian.toLocaleString('pt-BR',{maximumFractionDigits:6})+' '+{ouro:'ouro',brl:'R$',usdc:'USDC'}[x.cur],
+              Number.isFinite(delta) ? delta.toLocaleString('pt-BR',{maximumFractionDigits:1,signDisplay:'exceptZero'})+'%' : '—',
               x.median.toLocaleString('pt-BR', { maximumFractionDigits: 6 }) +
                 ' ' +
                 { ouro: 'ouro', brl: 'R$', usdc: 'USDC' }[x.cur],
@@ -7567,7 +7894,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       
       function ironPlan(rows, offers) {
         const sales = rows.filter(
-          (x) => !x.me && x.name === 'Lingote de Ferro' && x.cur === 'ouro' && x.age < 86400 && x.buyer > 0,
+          (x) => !x.me && !x.ownBuy && x.name === 'Lingote de Ferro' && x.cur === 'ouro' && x.age < 86400 && x.buyer > 0,
         );
         const price = (name) => Math.min(...offers.filter((x) => x.name === name).map((x) => x.price));
         const ore = price('Minério de Ferro'),
@@ -7641,7 +7968,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           )
             return;
           const ore = num(txt(get('[data-a=fzsel][data-k=min_ferro] small'))),
-            bar = num(p.innerText.match(/Ferro\s+4s · NPC [\d.]+ · tem ([\d.]+)/)?.[1]),
+            line = [...p.querySelectorAll('.fz-it')].find(e=>txt(e.querySelector('b'))==='Ferro'),
+            tag = txt(line?.querySelector('small')),
+            bar = line?.classList.contains('no') && /^4s · NPC [\d.]+$/.test(tag) ? 0 :
+              num(tag.match(/^4s · NPC [\d.]+ · tem ([\d.]+)$/)?.[1]),
             coal = num(p.innerText.match(/([\d.]+)\s+Carvão\s+dá para/)?.[1]);
           return { ore, bar, coal };
         };
@@ -7658,12 +7988,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const icon = get('.mc-wal .nw img')?.src;
           if (!icon) return;
           if (!active && (!globalBook || now - globalBook.at > 150000 || t.phase === 'listed')) {
+            guarded('Preços de materiais',()=>scanMaterials(p,icon));
             const data = marketScan(p, account);
             if (data) {
               globalBook = state.globalBook = data;
+              archiveMarket(data);
               mods.save();
             }
-            if (!data || data.total !== data.rows.length)
+            if (!data || !data.total || data.total !== data.rows.length)
               return save('Histórico parcial. Aguardando nova leitura.');
           }
           if (!t.enabled || t.phase === 'stop' || !globalBook || globalBook.total !== globalBook.rows.length)
@@ -7691,7 +8023,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           if (own || p.querySelectorAll('.my-card').length >= 20) return save('Aguardando vaga no mercado.');
           if (t.phase === 'idle' && !s) marketNext = now + 30000;
-          if (!w.smelt || w.smeltPending || !s || !(s.bar > 0) || s.coal <= w.coal)
+          if (!w.smelt || w.smeltPending || !s || !Number.isSafeInteger(s.bar) || s.bar<0 || !(s.coal>w.coal))
             return save('Aguardando vaga, carvão e estoque confirmado.');
           if (!sub('anu') || !click(get('[data-a=ak][data-k=s]')) || !get('select[data-ch=akey]')) return;
           const bars = free('lin_ferro'),
@@ -7777,8 +8109,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 !x.tag?.matches('.brl,.usd') && x.tag?.querySelector('img')?.src === icon,
             )
             .map((x) => ({ ...x, price: num(txt(x.tag)) }));
-          const plan = ironPlan(globalBook.rows, offers);
+          const seen = state.marketOffers;
+          if (!seen || seen.partial || now-seen.at>900000 || now<globalBook.at-5000 || now-globalBook.at>900000 || get('#mq')?.value?.trim())
+            return save('Aguardando vitrine completa e vendas recentes.');
+          const plan = ironPlan(globalBook.rows.map(x=>({...x,age:x.age+Math.max(0,now-globalBook.at)/1000})), offers);
           if (typeof plan === 'string') return save(plan);
+          const proof=marketInsights(globalBook,seen.rows,{available:profitBudget(),lot:1}).rows.find(x=>x.cur==='ouro'&&x.name==='Lingote de Ferro');
+          if(!proof?.eligible || plan.price>proof.price || proof.margin<20) return save(proof?.reason || 'Aguardando margem e procura confirmadas.');
           const b = finances(),
             limit = Math.min(b.available, b.gold - b.reserve - healingBuffer());
           if (
@@ -7861,6 +8198,87 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const num = (s) => Number(s?.replace(/\./g, ''));
         const q = (s) => document.querySelector(s);
         let card, hold;
+        // O HUD abrevia a vida atual e a máxima na mesma unidade. Usar a razão
+        // evita misturar dígitos do nome do herói ou arredondar milhões para zero.
+        function mapLife(bar) {
+          const text = bar?.querySelector?.('.hv')?.textContent || bar?.textContent || '';
+          const m = text.match(/([\d.]+(?:,\d+)?)\s*(mil|mi|bi|tri|qa|qi)?\s*\/\s*([\d.]+(?:,\d+)?)\s*(mil|mi|bi|tri|qa|qi)?(?=\s|Poções|$)/i);
+          if (!m || m[2] !== m[4]) return;
+          const value = (v) => Math.round(Number(v.replace(/\./g, '').replace(',', '.')) * (m[2] ? 100 : 1));
+          const hp = value(m[1]), maxHp = value(m[3]);
+          if (Number.isSafeInteger(hp) && Number.isSafeInteger(maxHp) && maxHp > 0 && hp >= 0 && hp <= maxHp + 1)
+            return { hp, maxHp };
+        }
+
+        // Limites da renda exibida. O jogo trunca o valor e omite zeros finais.
+        function goldRange(raw) {
+          const m = raw?.trim().match(/^((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)\s*(mil|mi|bi|tri)?$/i);
+          if (!m) return;
+          const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
+          const unit = {mil:1e3,mi:1e6,bi:1e9,tri:1e12}[m[2]?.toLowerCase()] || 1;
+          const step = unit === 1 ? 1 : unit / (n >= 100 ? 1 : n >= 10 ? 10 : 100);
+          const low = Math.round(n * unit);
+          if (Number.isSafeInteger(low + step)) return { low, high: low + step };
+        }
+        function huntTotals() {
+          const elapsed = q('#cSess h4 small')?.textContent.trim()
+            .match(/^(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)min\s*)?(?:(\d+)s)?$/);
+          const kv = q('#cSess .kv')?.children;
+          const rate = kv?.[2]?.textContent.trim() === 'Ouro/h' && goldRange(kv[3]?.textContent);
+          if (!elapsed?.[0] || !rate) return;
+          const sec = [86400,3600,60,1].reduce((sum,n,i) => sum + n * Number(elapsed[i+1] || 0), 0);
+          const span = elapsed[1] ? 3600 : elapsed[2] ? 60 : 1;
+          // A sessão do jogo usa no mínimo 1 min e passa a ocultar os segundos após 1 h.
+          return { sec, low: rate.low * Math.max(60, sec-1) / 3600,
+            high: rate.high * Math.max(60, sec+span-1) / 3600 };
+        }
+        let samples = [];
+        function observe() {
+          const p = huntPrev;
+          if (!cfg.enabled || !p?.active || cfg.manualCamp || retreatState.phase !== 'idle' ||
+              backgroundStale() || Date.now() - p.at > 1000) {
+            samples = [];
+            return;
+          }
+          const lines = q('#rFight .ar')?.querySelectorAll('small');
+          const place = lines?.[0]?.textContent.trim() || '';
+          const rate = lines?.[1]?.textContent || '';
+          const area = num(place.match(/^Nv\.?\s*([\d.]+)\s*·/)?.[1]);
+          const i = levels.indexOf(area);
+          const risk = riskNames.findIndex(name => rate.toLowerCase().includes('risco ' + name.toLowerCase()));
+          const gold = goldRange(rate.match(/(?:^|[·\s])([\d.,]+(?:\s*(?:mil|mi|bi|tri))?)\s*ouro\s*\/\s*h\b/i)?.[1]);
+          const totals = huntTotals();
+          const deaths = num(q('#cSess')?.textContent.match(/Mortes\s*([\d.]+)/i)?.[1]);
+          if (i < 0 || !place.endsWith('· ' + regionAt(i)) || risk < 0 || !gold || !totals ||
+              !Number.isSafeInteger(deaths) || !prices[p.type]) {
+            samples = [];
+            return;
+          }
+          const prev = samples.at(-1), row = huntSamples.at(-1);
+          if (!prev || prev.area !== area || prev.type !== p.type || prev.deaths !== deaths ||
+              prev.totals.sec > totals.sec || row?.start !== prev.at || row.start + row.elapsed !== p.at)
+            samples = [];
+          const used = (samples.at(-1)?.used || 0) + (samples.length ? row.used : 0);
+          samples.push({at:p.at, area, type:p.type, deaths, totals, risk, gold, used});
+          while (samples.length && p.at - samples[0].at > 210000) samples.shift();
+        }
+        function huntWindow(end) {
+          const start = samples.findLastIndex(s => end.at - s.at >= 90000);
+          if (start < 0) return;
+          const first = samples[start], factor = 3600000 / (end.at - first.at);
+          const used = end.used - first.used, perHour = used * factor, unit = prices[end.type];
+          const cost = Math.ceil(perHour * unit);
+          // Só usar a diferença da sessão se a precisão permite decidir. Quando
+          // o intervalo cruza o custo, recorrer à previsão da própria área.
+          const low = Math.max(0, end.totals.low - first.totals.high) * factor;
+          const high = (end.totals.high - first.totals.low) * factor;
+          if (!Number.isFinite(high) || high < low) return;
+          const paused = used > 0 && (high <= cost || (low <= cost && end.gold.low <= cost));
+          const exposed = samples.slice(start+1).filter(s => s.at <= end.at);
+          const danger = end.risk > 0 && exposed.filter(s => s.risk > 0).length * 2 >= exposed.length;
+          const loss = paused && used >= 2 && cost > end.gold.high * 1.1 && danger;
+          return { first, ready:true, unit, perHour, cost, paused, loss, risk:end.risk, area:end.area };
+        }
         // O chamador mede a vida e valida a identidade, a caça comum e a ação visível.
         // Guardar o estado por personagem. Um acampamento manual nunca inicia a volta.
         function emergencyStep(prev, sample = {}) {
@@ -7954,10 +8372,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if (
               !e.isTrusted ||
               !player() ||
-              !e.target.closest?.('button[data-a=camp],button[data-a=whunt]')
+              !e.target.closest?.('button[data-a=camp],button[data-a=whunt],button[data-a=hunt],button[data-a=ghunt]')
             )
               return;
             cfg.lowLifeTrips=[];cfg.saferUntil=0;
+            samples = [];
+            cfg.pending = null;
+            if (cfg.enabled) pause(600000, 'Rota manual preservada.');
             cfg.manualCamp = !!e.target.closest('button[data-a=camp]');
             cfg.autoStop = false;
             cfg.manualAt = Date.now();
@@ -8109,11 +8530,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           if (camp && retreatState.phase === 'idle') restoreAfterStock(hud, hudStock());
           if (!hunt && retreatState.phase === 'idle') return;
-          const health = bar.textContent.match(/([\d.]+)\s*\/\s*([\d.]+)/),
+          const health = mapLife(bar),
             potions = num(bar.textContent.match(/Poções:\s*([\d.]+)/)?.[1]);
           if (!health) return;
-          const hp = num(health[1]),
-            maxHp = num(health[2]),
+          const { hp, maxHp } = health,
             now = Date.now();
           const threshold=document.hidden?Math.max(45,cfg.hpLimit):cfg.hpLimit;
           const unsafe=freezing===true||backgroundStale();
@@ -8211,7 +8631,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             'máximo da área<input type="number" min="1" max="159000" step="1" required name="maxArea">' +
             '</label><p class="good" data-status></p><p class="muted">Avança uma área por vez, com pelo ' +
             'menos 2 min entre trocas e 50% de vida. Pausa após morte, sem poções ou ao mudar a rota ' +
-            'manualmente.</p>';
+            'manualmente. A cada área mede pelo menos 90 s de consumo. Sem margem para repor poções, ' +
+            'segura o avanço. Com recuo ativo, duas perdas seguidas de 90 s sob risco permitem descer ' +
+            'uma área de risco menor e manter a proteção por 30 min.</p>';
           renderRescue();
           const enabled = card.querySelector('[name=autoMap]'),
             limit = card.querySelector('[name=maxArea]');
@@ -8236,6 +8658,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           enabled.checked = cfg.enabled;
           limit.value = cfg.limit;
           function reset() {
+            samples = [];
             cfg.pending = null;
             cfg.lastArea = null;
             cfg.until = 0;
@@ -8287,7 +8710,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return;
           const deaths = num(q('#cSess')?.textContent?.match(/Mortes\s*([\d.]+)/i)?.[1]);
           const pots = num(hp.match(/Poções:\s*([\d.]+)/)?.[1]);
-          const next = levels[i + 1];
+          const latestSample = samples.at(-1);
           if (!Number.isFinite(deaths)) return status('Aguardando o contador de mortes.');
           const died = cfg.deaths != null && deaths > cfg.deaths;
           cfg.deaths = deaths;
@@ -8318,35 +8741,49 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return pause(10 * 60000, 'Mudança de área detectada. Rota preservada.');
           }
           cfg.lastArea = area;
-          if(now<cfg.saferUntil)return status('Proteção após recuos · manter área até '+new Date(cfg.saferUntil).toLocaleTimeString('pt-BR'));
+          if(now<cfg.saferUntil)return status('Proteção da caça · manter área até '+new Date(cfg.saferUntil).toLocaleTimeString('pt-BR'));
           if (now < cfg.until) return;
-          if (!next || next > cfg.limit)
-            return status('Limite alcançado na área ' + fmt(area) + '.');
+          if (cfg.manualCamp || policy.pending || policy.wait) return;
           if (!(pots >= safeReturnStock())) return status('Aguardando estoque seguro de poções.');
-          const health = hp.match(/([\d.]+)\s*\/\s*([\d.]+)/);
-          if (!health || !(num(health[2]) > 0) || num(health[1]) < 0.5 * num(health[2]))
+          const health = mapLife(q('#hpw'));
+          if (!health || health.hp < 0.5 * health.maxHp)
             return status('Aguardando pelo menos 50% de vida.');
           const hero = heroLevel(profile);
           if (!Number.isSafeInteger(hero) || hero <= 0)
             return status('Aguardando o nível do herói.');
+          const current = latestSample?.area === area && latestSample.type === policy.type &&
+            latestSample.deaths === deaths && now >= latestSample.at && now - latestSample.at <= 10000 &&
+            huntWindow(latestSample);
+          if (!current) return status('Aguardando 90 s de dados da área ' + fmt(area) + '.');
+          const down = cfg.rescue && i > 0 && current.loss && huntWindow(current.first)?.loss;
+          if (current.paused && !down)
+            return status('Sem margem para repor as poções na área ' + fmt(area) + '. Reavaliando a caça.');
+          const target = down ? i - 1 : i + 1;
+          const next = levels[target];
+          if (!next || next > cfg.limit)
+            return status('Limite alcançado na área ' + fmt(area) + '.');
           if (next > hero)
             return status('Área ' + fmt(area) + ' · próxima no nível ' + fmt(next) + '.');
           hold = '';
-          if (!advance(i + 1))
+          if (!advance(target, false, current))
             return status(hold || 'Aguardando a área ' + fmt(next) + ' ficar disponível.');
           cfg.pending = next;
           cfg.until = now + 120000;
-          status('Confirmando a área ' + fmt(next) + ' em ' + regionAt(i + 1) + '.');
+          if (down) {
+            cfg.saferUntil = now + 1800000;
+            notice('Duas perdas seguidas com risco. Buscando o nível ' + fmt(next) + ' por 30 min.');
+          }
+          samples = [];
+          status('Confirmando a área ' + fmt(next) + ' em ' + regionAt(target) + '.');
           save();
         }
         function heroLevel(profile) {
           return num(profile.querySelector('.lvn')?.textContent.trim());
         }
-        function forecastArea(txt, rank, index) {
+        function forecastArea(txt, rank, index, e) {
           // A prévia da própria área já pondera o equipamento, a formação e o risco.
           // O custo de cura no destino é desconhecido. Use o consumo observado como cenário.
-          const b = finances(),
-            e = b.economy;
+          const b = finances();
           const amounts = [
             ...txt.matchAll(
               /(?:^|[\s·])((?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?:\s*(?:mil|mi|bi))?)\s*ouro\s*\/\s*h\b/gi,
@@ -8379,7 +8816,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             ' de cura = ' +
             fmt(margin) +
             ' ouro/h se o consumo continuar igual.';
-          if (margin <= 0)
+          const down = levels[index] < e.area;
+          if (down && (!cfg.rescue || !e.loss || rank >= e.risk || gross <= 0))
+            return send(result, 'A área anterior precisa ter risco menor e renda positiva.');
+          if (!down && (margin <= 0 || e.paused))
             return send(
               result,
               'Próxima área sem margem após a cura (' + fmt(margin) + ' ouro/h).',
@@ -8401,7 +8841,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             );
           return send(result);
         }
-        function advance(index, returning = false) {
+        function advance(index, returning = false, current) {
           const r = Math.floor(index / 8),
             i = index % 8,
             s = r === 0 ? 0 : Math.floor(i / 3);
@@ -8476,7 +8916,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               // A retomada da mesma área não depende de renda medida durante a pausa.
               if (returning) {
                 if (retreatState.phase !== 'return' || retreatState.area !== levels[index]) return false;
-              } else if (!forecastArea(txt, rank, index)) return false;
+              } else if (!cfg.enabled || !forecastArea(txt, rank, index, current)) return false;
               safe = true;
               break;
             }
@@ -8490,7 +8930,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               q('.side [data-a=pclose]')?.click();
           }
         }
-        return { tick, render, rescue };
+        return { tick, render, rescue, observe };
       }
 
       const mapa = createMapHelper({ state, save: mods.save, notice, clearGame });
@@ -8683,11 +9123,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         try{
           for(const m of squad.members){
             const w=m.worn[t.slot];
-            if(!w||!m.options[t.slot].some(x=>x.id===t.id))continue;
+            if((!w&&t.slot!=='Arma')||!m.options[t.slot].some(x=>x.id===t.id))continue;
             const b=pick(m.id);
             if(!b?.offsetWidth||b.disabled||b.textContent.trim()!==m.name)continue;
             b.click();
             if(selected()?.dataset.h!==m.id||selected().textContent.trim()!==m.name)continue;
+            if(!w){
+              const c=cardDamage(box,t,null,m.name);
+              if(c?.delta>0)(m.dps??={})[t.id]=c;
+              continue;
+            }
             const copy={...t,comparison:null};
             readComparison(copy,box,[{...w,equipped:true,slot:t.slot}]);
             const c=copy.comparison;
@@ -8696,28 +9141,37 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
         }finally{if(selected()?.dataset.h!=='-1')pick('-1')?.click()}
       }
+      function keepMace(owner,next){
+        // A resistência da Maça é exclusiva do portador e não aparece no DPS da ficha.
+        return (owner.line==='Frente'||build?.role==='Sobrevivência')&&
+          weaponName(owner.worn.Arma)==='Maça'&&weaponName(next)!=='Maça';
+      }
       function damagePlan(list){
         if(!party?.valid||!position||!party.members.length||ai.trial||changes.some(x=>x.rollback))return;
         const main=list.find(t=>t.slot==='Arma'&&t.equipped);
         if(!main)return;
         const owners=[{id:'-1',worn:{Arma:main},line:position},...party.members];
-        const dp=new Map([[0,{score:0,moves:[]}]]);
+        const dp=new Map([[0,{score:0,filled:0,moves:[]}]]);
         for(const t of list){
           if(t.slot!=='Arma'||t.equipped!==false||!t.power||!t.id||t.manualLock||t.id===policy.skip||
             ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now())continue;
           const prev=[...dp];
           for(const [i,m] of owners.entries()){
             const w=m.worn.Arma, c=i?m.dps?.[t.id]:t.comparison;
-            if(!m.line||!w||c?.reference!==w.id||!c.includesPosition||c.metric!=='Dano por segundo'||!(c.delta>0)||
-              (i&&w.special&&!w.star))continue;
+            if(!['Frente','Atrás'].includes(m.line)||!c?.includesPosition||c.metric!=='Dano por segundo'||
+              !Number.isFinite(c.delta)||!(c.delta>0)||!Number.isFinite(c.estimate)||!(c.estimate>0)||
+              (w?(c.reference!==w.id||c.estimate<=c.delta||w.manualLock||keepMace(m,t)):(w!==null||!c.firstFit||c.reference!==null))||
+              (i&&w?.special&&!w.star)||
+              (i&&!m.options.Arma.some(x=>x.id===t.id&&x.power===t.power&&x.name===t.name)))continue;
             for(const [mask,r] of prev){
               const dest=mask|(1<<i);
               if(dest===mask||dp.get(dest)?.score>=r.score+c.delta)continue;
-              dp.set(dest,{score:r.score+c.delta,moves:[...r.moves,{m,t,c}]});
+              dp.set(dest,{score:r.score+c.delta,filled:r.filled+Number(!w),moves:[...r.moves,{m,t,c}]});
             }
           }
         }
-        const best=[...dp.values()].sort((x,y)=>y.score-x.score)[0];
+        // Primeiro maximiza o número de aliados armados, depois o ganho da equipe.
+        const best=[...dp.values()].sort((x,y)=>y.filled-x.filled||y.score-x.score)[0];
         changes=changes.filter(t=>t.slot!=='Arma');
         for(const m of party.members)m.bestWeapon=null;
         for(const {m,t,c} of best.moves){
@@ -8776,7 +9230,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(t.equipped!==false||t.manualLock||!t.id||!t.power||t.id===ai.trial?.old||
              ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now()||
              !names[t.slot]||changes.some(x=>x.id===t.id))continue;
-          if(t.slot==='Arma'&&(!m.line||m.worn.Arma&&m.bestWeapon!==t.id))continue;
+          if(t.slot==='Arma'&&(!m.line||(m.worn.Arma||m.bestWeapon)&&m.bestWeapon!==t.id||
+            party.members.some(other=>other!==m&&other.bestWeapon===t.id)))continue;
           const front=m.priorityArmor?.[t.slot]===t.id;
           if(armorSlot(t.slot)&&(!m.line||party.members.some(x=>x!==m&&x.priorityArmor?.[t.slot]===t.id)))continue;
           const old=m.worn[t.slot], gain=partnerGain(m,t);
@@ -8809,6 +9264,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           (!state.workshop.forge?'Ative Forjar para preencher os espaços vazios.':'Forja · '+(state.workshop.status?.forge||'Consultando materiais e saldo.')):'';
         el.append(note);
         const rule=document.createElement('p');rule.textContent='Armaduras · compara as duas filas e troca as peças se a frente resistir mais sem comprometer a retaguarda.';el.append(rule);
+        const weapons=document.createElement('p');
+        weapons.textContent='Armas · prioriza aliados desarmados e compara o dano por segundo de cada dupla. Mantém a Maça na frente. Uma troca pode reduzir o dano individual para aumentar o total.';
+        el.append(weapons);
       }
       function swapCard(p,source,dest,slot,send){
         return partyPicker(p,select=>{
@@ -8822,6 +9280,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(box.querySelector('h2 .nt')?.textContent.trim()!==source.name)return;
             const current=box.querySelector('.icard[data-a=ficha]');
             if(!current?.offsetWidth||current.dataset.id!==from.id)return;
+            if(slot==='Arma'&&(current.disabled||current.matches('.shine,.glitch')||
+              current.querySelector('.dur.br,.brl,.f4,.f5')||
+              current.querySelector('.in b')?.textContent.trim()!==from.name||
+              Number(current.querySelector('.pwc')?.textContent.match(/⚔\s*([\d.]+)$/)?.[1]?.replace(/\./g,''))!==from.power))return;
             current.click();
             const who=id=>box.querySelector('[data-a=fcmp][data-h="'+id+'"]');
             const b=who(dest.id);
@@ -8831,6 +9293,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(!active?.classList.contains('on')||active.textContent.trim()!==dest.name)return;
             const button=box.querySelector('button[data-a=eqto][data-h="'+dest.id+'"]');
             if(!button?.offsetWidth||button.disabled||button.textContent.trim()!=='Trocar'||button.dataset.id!==from.id)return;
+            if(slot==='Arma'){
+              if(box.querySelector('.fxverd.eq .nt')?.textContent.trim()!==source.name||
+                box.querySelector('.fxttl h2')?.textContent.trim()!==from.name||
+                box.querySelector('[data-a=lock]')?.dataset.id!==from.id||
+                button.closest('.pbr')?.querySelector('b')?.textContent.trim()!==dest.name)return;
+              const c=cardDamage(box,from,to);
+              if(c)return send(button,c,box);
+              return;
+            }
             const t={id:from.id,name:from.name,slot};
             readComparison(t,box,[{...to,slot,equipped:true}]);
             return send(button,t.comparison,box);
@@ -8847,6 +9318,64 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const score=.85*front.delta/(front.estimate-front.delta)+.15*rear.delta/(rear.estimate-rear.delta);
         return score>0&&rear.estimate>=.9*(rear.estimate-rear.delta)?score:0;
       }
+      function weaponPairs(roster,now){
+        if(solo||changes.some(t=>t.slot==='Arma'||t.rollback)||party.members.some(m=>m.bestWeapon)||
+          state.mapAdvance?.pending||roster.length>4||roster.some(m=>!['Frente','Atrás'].includes(m.line)))return [];
+        const ids=roster.map(m=>m.worn.Arma?.id).filter(Boolean);
+        if(new Set(ids).size!==ids.length)return [];
+        const usable=w=>w?.id&&w.power>0&&weaponRate(w,'Frente')>0&&!w.manualLock&&w.id!==policy.skip&&
+          !(ai.blocked[w.id]>now)&&!(state.partnerBlocked?.[w.id]>now);
+        const pairs=[];
+        // A permuta conserva todas as armas e a quantidade de cada tipo da equipe.
+        for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
+          const a=roster[i],b=roster[j],x=a.worn.Arma,y=b.worn.Arma;
+          if(!usable(x)||!usable(y)||keepMace(a,y)||keepMace(b,x))continue;
+          const key=JSON.stringify(['Arma',latest.zone,state.hero,ids.length,...[a,b].map(m=>[
+            m.id,m.line,m.worn.Arma.id,m.worn.Arma.power,m.worn.Amuleto?.id,m.worn.Amuleto?.power])]);
+          if(!(checkedPairs.get(key)>now))pairs.push({a,b,key});
+        }
+        return pairs;
+      }
+      function weaponTradeGain(a,b,first,second){
+        const valid=(c,m)=>c?.reference===m.worn.Arma.id&&c.metric==='Dano por segundo'&&
+          c.includesPosition&&Number.isFinite(c.estimate)&&Number.isFinite(c.delta)&&
+          Number.isFinite(c.uncertainty)&&c.uncertainty>=0&&c.estimate>0&&c.estimate>c.delta;
+        if(!valid(first,a)||!valid(second,b))return 0;
+        const net=first.delta+second.delta;
+        return net>=1+first.uncertainty+second.uncertainty?net:0;
+      }
+      function swapWeapons(panel,pairs,now){
+        const read=(from,to)=>swapCard(panel,from,to,'Arma',(button,c)=>c);
+        let best;
+        for(const {a,b,key} of pairs){
+          checkedPairs.set(key,now+60000);
+          const first=read(b,a);
+          if(!first)continue;
+          const second=read(a,b);
+          const net=weaponTradeGain(a,b,first,second);
+          if(net>(best?.net||0))best={a,b,first,second,net};
+        }
+        if(!best)return false;
+        const {a,b,first,second,net}=best;
+        const same=(c,d)=>c?.reference===d.reference&&c.delta===d.delta&&c.estimate===d.estimate&&c.uncertainty===d.uncertainty;
+        const check=read(a,b);
+        if(!same(check,second))return false;
+        return !!swapCard(panel,b,a,'Arma',(button,c)=>{
+          if(!same(c,first)||weaponTradeGain(a,b,c,check)!==net||!player()||!policy.equip||
+            !button.isConnected||holdGear()||ai.trial||policy.wait||policy.pending||state.partnerWait||
+            state.armorSwap||sales.pending||altar.pending||state.mapAdvance?.pending)return false;
+          const detail=(owner,change)=>owner.name+' '+(change.delta>0?'+':'')+fmt(change.delta);
+          const benefit='Equipe ≈ +'+fmt(net)+' dano/s · '+detail(a,c)+' · '+detail(b,check);
+          if(!simGate({action:'Equipar',item:'Troca de armas',benefit}))return false;
+          const owner=m=>({id:m.id,name:m.name});
+          // Reutiliza a trava da troca de armaduras até confirmar os dois IDs invertidos.
+          state.armorSwap={at:now,front:owner(a),rear:owner(b),slot:'Arma',wasFront:a.worn.Arma.id,wasRear:b.worn.Arma.id,gain:net};
+          actionAt=now;stamp=now-24500;mods.save();
+          button.click();
+          notice('Trocando armas · '+benefit);
+          return true;
+        });
+      }
       function swapEquipment(){
         const pending=state.armorSwap;
         const now=Date.now();
@@ -8859,7 +9388,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!ok&&now-pending.at<25000){stamp=now-24500;return true}
           state.armorSwap=null;
           if(!ok)state.swapPause=now+300000;
-          notice(ok?'Troca confirmada · '+slot+' · '+front.name+' e '+rear.name+' · frente +'+fmt(pending.gain)+' s':
+          notice(ok?'Troca confirmada · '+slot+' · '+front.name+' e '+rear.name+
+            (slot==='Arma'?' · equipe ≈ +'+fmt(pending.gain)+' dano/s':' · frente +'+fmt(pending.gain)+' s'):
             'Troca de '+slot+' sem confirmação. Aguardando 5 min para conferir de novo.');
           mods.save();return true;
         }
@@ -8876,7 +9406,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(checkedPairs.get(key)>now)continue;
             pairs.push({front,rear,slot,key});
           }
-        if(!pairs.length)return false;
+        const weapons=weaponPairs(roster,now);
+        if(!pairs.length&&!weapons.length)return false;
         if(checkedPairs.size>150)checkedPairs.clear();
         const p=document.querySelector('#panel'),tab=document.querySelector('.tab[data-k=mochila]');
         if(!tab?.offsetWidth||!p)return false;
@@ -8906,7 +9437,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             });
             if(sent)return true;
           }
-          return false;
+          return weapons.length?swapWeapons(p,weapons,now):false;
         }finally{
           if(orig&&orig!=='eq')sub(orig)?.click();
           if(p.offsetWidth&&p.querySelector('.moc'))document.querySelector('.side [data-a=pclose]')?.click();
@@ -9317,6 +9848,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         guarded('Mercado RMT',()=>{realView.tick();marketDisplay()});
         guarded('Automação nativa', syncNative);
         guarded('Rentabilidade', sampleEconomy);
+        guarded('Rendimento da área', mapa.observe);
         renderSim();
         bankDisplay();
 
