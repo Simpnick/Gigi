@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.9
+// @version      2.4.0
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -199,7 +199,7 @@
               box.querySelector('[data-a=tpmore]')?.click();
               const read=e=>({id:e.dataset.id,name:e.innerText.split('\n')[0].trim(),
                 power:Number(e.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,'')),
-                special:/Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(e.innerText)});
+                star:e.innerText.includes('★'),special:/Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(e.innerText)});
               const current=box.querySelector('.icard[data-a=ficha]');
               if(!current&&!b.classList.contains('em'))return result;
               person.worn[slot]=current?read(current):null;
@@ -313,7 +313,7 @@
               });
           }
         if (Number.isInteger(count) && items.filter((t) => !t.equipped).length === count)
-          fillCatalog(items);
+          fillCatalog(items,squad);
         sub('mat')?.click();
         for (const line of panel.innerText.split('\n')) {
           const m = line.match(/^\s*([^\t]+)\t([\d.]+)\t[\d.]+\t/);
@@ -414,7 +414,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.9';
+    host.dataset.version = '2.4.0';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -1803,7 +1803,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           .map((t) => t.id + '@' + t.power)
           .sort()
           .join('/');
-        const area = [latest.zone, latest.hero, position, solo, ai.revision].join('|');
+        const squadKey=party?.members.map(m=>[m.id,m.line,...Object.values(m.worn).map(t=>t?.id||'-')].join(':')).join('/')||'';
+        const area = [latest.zone, latest.hero, position, solo, ai.revision,squadKey].join('|');
         const valid =
           sec > 0 &&
           latest.zone &&
@@ -1957,7 +1958,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
         }
         ai.baseline = sample || null;
-        if (holdGear()) changes = [];
+        if (holdGear()) changes = [];else damagePlan(list);
       }
       function holdGear() {
         return !!(bank.trial || state.workshop.craftPending || ai.upgrading);
@@ -2384,32 +2385,34 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return 0;
       }
       // Só a interação com a Formação transfere o controle desse painel ao jogador.
-      let formationInput = 0;
+      let formationInput = 0, formationSeen = 0, formationKey = "";
       for (const type of ['pointerdown','keydown','click','change']) {
         document.addEventListener(type, event => {
-          if (event.isTrusted && event.target?.closest?.('#fpan, [data-a=fopen]')) formationInput++;
+          if (event.isTrusted && event.target?.closest?.('#fpan, [data-a=fopen]')) {
+            formationInput++;formationSeen=0;stamp=0;
+          }
         }, {capture:true,signal});
       }
       function readPosition() {
         const q = (s) => document.querySelector(s),
           open = q('.fgbt[data-a=fopen]');
         const before = q('#fpan:not([hidden])');
-        const needsOpen = !before && !q('#fpan select[data-ch=fslot]') && open?.offsetWidth;
+        const key=JSON.stringify(party?.members.map(m=>[m.id,m.name]));
+        const needsOpen = !before && (key!==formationKey||Date.now()-formationSeen>120000||!q('#fpan select[data-ch=fslot]')) && open?.offsetWidth;
         const owner = formationInput;
         if (needsOpen) open.click();
         try {
-          const found = [...document.querySelectorAll('#fpan .frow select[data-ch=fslot]')].filter(
-            (s) => s.selectedOptions[0]?.textContent.trim() === account,
-          );
-          solo =
-            found.length === 1 &&
-            [...document.querySelectorAll('#fpan select[data-ch=fslot]')].filter(
-              (x) =>
-                x.selectedOptions[0] &&
-                !x.closest('.vz') &&
-                !x.value.endsWith(':-1') &&
-                !x.selectedOptions[0].textContent.includes('vazio'),
-            ).length === 1;
+          const visible=q('#fpan:not([hidden])');
+          const rows=[...document.querySelectorAll('#fpan .frow select[data-ch=fslot]')];
+          const fresh=visible||(!needsOpen&&key===formationKey&&Date.now()-formationSeen<=120000);
+          const at=(id,name)=>fresh?rows.filter(e=>e.value.split(':')[1]===String(id)&&e.selectedOptions[0]?.textContent.trim()===name):[];
+          for(const m of party?.members||[]){
+            const own=at(+m.id+1,m.name);
+            m.line=own.length===1?own[0].closest('.frow')?.querySelector('.frl b')?.textContent.trim()||'':'';
+          }
+          const found=at(0,account);
+          if(visible&&found.length===1){formationSeen=Date.now();formationKey=key}
+          solo=found.length===1&&rows.filter(x=>!x.value.endsWith(':-1')).length===1;
           if (found.length !== 1) return '';
           return found[0].closest('.frow').querySelector('.frl b')?.textContent.trim() || '';
         } finally {
@@ -2437,6 +2440,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         if (!position && weaponName(t) === weaponName(worn)) return t.power - worn.power;
         if (c?.metric === 'Dano por segundo' && c.reference === worn.id && position) {
+          if(c.includesPosition)return c.delta;
           return (
             Math.round(
               c.estimate * weaponRate(t, position) -
@@ -3158,7 +3162,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           /brilhante|relíquia|em uso por|refinado|com runa|encantado|inestimável/i.test(text);
         return { npc: verified ? npc : null, protected: protectedItem, verified };
       }
-      function fillCatalog(items) {
+      function fillCatalog(items,squad) {
         catalog.update(items);
         const time = Date.now();
         let budget = 10;
@@ -3172,9 +3176,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             time - cached < (t.verified ? 300000 : 45000)
           )
             continue;
-          if (budget-- <= 0) break;
+          if ((t.slot!=='Arma'||t.equipped||!squad?.members.length)&&budget--<=0)continue;
           const info = withFicha(t, (box) => {
             readComparison(t, box, items);
+            readTeamDps(box,t,squad);
             const details = detailsFor(t, box);
             if (
               t.equipped &&
@@ -7205,7 +7210,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               n: 0,
               qty: 0,
               sum: 0,
-              prices: [],
+              prices: [],lots:[],
               age: Infinity,
             });
           const r = groups.get(key);
@@ -7214,7 +7219,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           r.n++;
           r.qty += x.qty;
           r.sum += x.value;
-          r.prices.push(x.value / x.qty);
+          r.prices.push(x.value / x.qty);r.lots.push([x.value/x.qty,x.qty]);
           r.age = Math.min(r.age, x.age);
         }
         return [...groups.values()]
@@ -7223,6 +7228,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               n = a.length;
             return {
               ...r,
+              unitMedian:(()=>{
+                let n=0,lo=null;
+                for(const [p,q] of r.lots.sort((x,y)=>x[0]-y[0])){
+                  n+=q;if(n>=r.qty/2&&lo===null)lo=p;
+                  if(n>r.qty/2)return (lo+p)/2;
+                }
+              })(),
               people: r.buyers.size,
               median: (a[Math.floor(n / 2)] + a[Math.floor((n - 1) / 2)]) / 2,
               avg: r.sum / r.qty,
@@ -7257,7 +7269,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         bar.after(w);
         const ui = w.attachShadow({ mode: 'open' });
         ui.innerHTML =
-          '<style>:host{display:block;color:#fff;font:16px/1.45 system-ui;background:#211c17;margin:6px 0}summary{color:#ffda78;cursor:pointer;padding:6px;font-weight:700}div{max-height:305px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #594d40}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#382f25}button{background:#526e33;color:white;font:inherit;cursor:pointer}small{font-size:14px;color:#ded3bd}</style><details><summary>Gigi · O que vendeu?</summary><button type="button"></button> <small></small><div><table><thead><tr><th>Item</th><th>Compras</th><th>Compradores</th><th>Unidades</th><th>Mediana/un.</th><th>Última</th><th>Maior lote</th></tr></thead><tbody></tbody></table></div><small>Maior lote em % das unidades. Equipamentos agrupados por nome, com notas diferentes. Sem registro não significa sem procura.</small></details>';
+          '<style>:host{display:block;color:#fff;font:16px/1.45 system-ui;background:#211c17;margin:6px 0}summary{color:#ffda78;cursor:pointer;padding:6px;font-weight:700}div{max-height:305px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #594d40}td:first-child,th:first-child{text-align:left}th{position:sticky;top:0;background:#382f25}button{background:#526e33;color:white;font:inherit;cursor:pointer}small{font-size:14px;color:#ded3bd}</style><details><summary>Gigi · O que vendeu?</summary><button type="button"></button> <small></small><div><table><thead><tr><th>Item</th><th>Compras</th><th>Compradores</th><th>Unidades</th><th>Mediana por unidade</th><th>Mediana por compra</th><th>Última</th><th>Maior lote</th></tr></thead><tbody></tbody></table></div><small>Por unidade, cada unidade tem o mesmo peso. Por compra, cada lote conta uma vez. Maior lote em % das unidades. Equipamentos agrupados por nome, com notas diferentes. Sem registro não significa sem procura.</small></details>';
         const f = (s) => ui.querySelector(s),
           d = f('details');
         d.open = bookOpen;
@@ -7271,7 +7283,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           t.replaceChildren();
           f('button').textContent = dayOnly ? '24 horas · Ver tudo' : 'Tudo · Ver 24 horas';
           f('small').textContent =
-            globalBook.rows.length +
+            rows.reduce((v,r)=>v+r.n,0)+' no filtro · '+globalBook.rows.length +
             ' de ' +
             globalBook.total +
             ' registros disponíveis · ' +
@@ -7285,6 +7297,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               fmt(x.n),
               fmt(x.people),
               fmt(x.qty),
+              x.unitMedian.toLocaleString('pt-BR',{maximumFractionDigits:6})+' '+{ouro:'ouro',brl:'R$',usdc:'USDC'}[x.cur],
               x.median.toLocaleString('pt-BR', { maximumFractionDigits: 6 }) +
                 ' ' +
                 { ouro: 'ouro', brl: 'R$', usdc: 'USDC' }[x.cur],
@@ -8376,6 +8389,55 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           !document.activeElement?.matches('input,textarea,select,[contenteditable=true]')
         );
       }
+      function readTeamDps(box,t,squad){
+        if(t.equipped||t.slot!=='Arma'||!squad?.valid||!squad.members.length)return;
+        const selected=()=>box.querySelector('[data-a=fcmp].on');
+        const pick=id=>box.querySelector('[data-a=fcmp][data-h="'+id+'"]');
+        if(selected()?.dataset.h!=='-1')return;
+        try{
+          for(const m of squad.members){
+            const w=m.worn.Arma;
+            if(!w||!m.options.Arma.some(x=>x.id===t.id))continue;
+            const b=pick(m.id);
+            if(!b?.offsetWidth||b.disabled||b.textContent.trim()!==m.name)continue;
+            b.click();
+            if(selected()?.dataset.h!==m.id||selected().textContent.trim()!==m.name)continue;
+            const copy={...t,comparison:null};
+            readComparison(copy,box,[{...w,equipped:true,slot:'Arma'}]);
+            const c=copy.comparison;
+            if(c?.metric==='Dano por segundo'&&c.includesPosition)(m.dps??={})[t.id]=c;
+          }
+        }finally{if(selected()?.dataset.h!=='-1')pick('-1')?.click()}
+      }
+      function damagePlan(list){
+        if(!party?.valid||!position||!party.members.length||ai.trial||changes.some(x=>x.rollback))return;
+        const main=list.find(t=>t.slot==='Arma'&&t.equipped);
+        if(!main)return;
+        const owners=[{id:'-1',worn:{Arma:main},line:position},...party.members];
+        const dp=new Map([[0,{score:0,moves:[]}]]);
+        for(const t of list){
+          if(t.slot!=='Arma'||t.equipped!==false||!t.power||!t.id||t.manualLock||t.id===policy.skip||
+            ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now())continue;
+          const prev=[...dp];
+          for(const [i,m] of owners.entries()){
+            const w=m.worn.Arma, c=i?m.dps?.[t.id]:t.comparison;
+            if(!m.line||!w||c?.reference!==w.id||!c.includesPosition||c.metric!=='Dano por segundo'||!(c.delta>0)||
+              (i&&w.special&&!w.star))continue;
+            for(const [mask,r] of prev){
+              const dest=mask|(1<<i);
+              if(dest===mask||dp.get(dest)?.score>=r.score+c.delta)continue;
+              dp.set(dest,{score:r.score+c.delta,moves:[...r.moves,{m,t,c}]});
+            }
+          }
+        }
+        const best=[...dp.values()].sort((x,y)=>y.score-x.score)[0];
+        changes=changes.filter(t=>t.slot!=='Arma');
+        for(const m of party.members)m.bestWeapon=null;
+        for(const {m,t,c} of best.moves){
+          if(m.id!=='-1'){m.bestWeapon=t.id;continue}
+          changes.unshift({...t,reference:main.id,gain:c.delta,metric:c.metric,percent:Math.round(1000*c.delta/(c.estimate-c.delta))/10,reason:'Equipe · +'+fmt(c.delta)+' de dano/s'});
+        }
+      }
       function missingTeam(){
         if(!party?.valid||state.partnerWait||!policy.equip)return [];
         const needs=[];
@@ -8403,10 +8465,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function partnerGain(m,t){
         const old=m.worn[t.slot];
         if(!Object.hasOwn(m.worn,t.slot)||!m.options[t.slot]?.some(x=>x.id===t.id&&t.power===x.power&&t.name===x.name))return NaN;
+        if(t.slot==='Arma'&&old){
+          const c=m.dps?.[t.id];
+          return c?.reference===old.id&&c.includesPosition?c.delta:NaN;
+        }
         return effectiveGear(t,m.line)-effectiveGear(old&&{...old,slot:t.slot},m.line);
       }
       function teamKeeps(t){
-        if(!party?.valid||!t||state.partnerWait||state.partnerBlocked?.[t.id]>Date.now())return true;
+        if(!party?.valid||!t||state.teamProtected?.includes(t.id)||state.partnerWait||state.partnerBlocked?.[t.id]>Date.now())return true;
         return party.members.some(m=>{
           const gain=partnerGain(m,t);
           return !Number.isFinite(gain)||gain>=0||!m.worn[t.slot]||t.power>=m.worn[t.slot].power;
@@ -8419,8 +8485,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(t.equipped!==false||t.manualLock||!t.id||!t.power||t.id===ai.trial?.old||
              ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now()||
              !names[t.slot]||changes.some(x=>x.id===t.id))continue;
+          if(t.slot==='Arma'&&(!m.line||m.worn.Arma&&m.bestWeapon!==t.id))continue;
           const old=m.worn[t.slot], gain=partnerGain(m,t);
-          if(!Number.isFinite(gain)||gain<=0||old?.special||old&&t.slot==='Arma'&&old.power>t.power&&gain<1)continue;
+          if(!Number.isFinite(gain)||gain<=0||(old?.special&&!(t.slot==='Arma'&&old.star&&m.dps?.[t.id]?.delta>0)))continue;
           moves.push({member:m.id,owner:m.name,line:m.line,slot:t.slot,id:t.id,name:t.name,power:t.power,
             old:old?.id||null,gain,empty:!old});
         }
@@ -8436,7 +8503,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           for(const [slot,it] of Object.entries(m.worn)){
             const row=document.createElement('div');row.className='quick';
             const label=document.createElement('span');label.textContent=it?.name||slot;
-            const val=document.createElement('b');val.textContent=it?'⚔ '+fmt(it.power):'Vazio';
+            if(slot==='Arma'&&it&&m.dps){
+              const sample=Object.values(m.dps)[0];
+              if(sample)label.textContent+=' · ≈ '+fmt(sample.estimate-sample.delta)+' dano/s';
+            }
+            const val=document.createElement('b');val.textContent=it?'⚔ '+fmt(it.power)+(slot==='Arma'&&m.line?' · '+weaponRate(it,m.line)+'%':''):'Vazio';
             val.className=it?'good':'muted';row.append(label,val);el.append(row);
           }
         }
@@ -8486,6 +8557,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if(picks.length!==1||!item.offsetWidth||item.disabled||!player()||!policy.equip||
                  item.innerText.split('\n')[0].trim()!==move.name||
                  Number(item.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,''))!==move.power)return false;
+              if(move.old&&current?.innerText.includes('★')){
+                state.teamProtected=[...new Set([...(state.teamProtected||[]),move.old])];
+              }
               state.partnerWait={...move,at:Date.now()};actionAt=Date.now();stamp=Date.now()-24500;mods.save();
               item.click();sent=true;
               notice('Equipando '+move.owner+' · '+move.name);
@@ -8858,7 +8932,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           (sheet.hidden || !shadow.activeElement?.matches('input:not([type=checkbox]),textarea')) &&
           !root.querySelector('#ci-item-form')
         ) {
-          if (document.querySelector('#fpan:not([hidden])')) return;
+          if (document.querySelector('#fpan:not([hidden])')) {
+            if(party?.valid){position=readPosition();teamInfo()}
+            return;
+          }
           guarded('Wiki', refreshMeta);
           const inv = scanBag(fillCatalog);
           if (inv) {
