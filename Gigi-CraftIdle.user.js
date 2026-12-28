@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.6
+// @version      2.4.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.6';
+    host.dataset.version = '2.4.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3645,6 +3645,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 guarded('Resultado da forja',settleCraft);
               }
               renderSim();
+              if(document.hidden)backgroundPulse();
             }
           });
           obs.observe({ type: 'resource', buffered: true });
@@ -4169,17 +4170,25 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         );
         lastSample = { at: now, stock };
       }
+      // Em segundo plano o jogo pode espaçar os dados de combate.
+      function awayPlan(rate,goal){
+        const reserve=Math.max(10,Math.ceil(rate*1.5));
+        const target=Math.min(goal,Math.max(45,10+Math.ceil(rate*3)));
+        return {low:Math.min(target,reserve+10),goal:target};
+      }
       function healPlan() {
         if (!dynamicHeal()) return { low: policy.low, goal: policy.goal };
         const rate = Math.max(0, Math.min(240, policy.burn ?? 15));
+        if(document.hidden)return awayPlan(rate,policy.goal);
         const goal = Math.min(policy.goal, 10 + Math.max(10, Math.ceil(rate)));
         const low = Math.min(goal, 10 + Math.max(5, Math.ceil(rate / 3)));
         return { low, goal };
       }
       function safeReturnStock() {
-        return healingType() ? Math.min(healPlan().low, policy.goal, 30) : 30;
+        return healingType() ? Math.min(healPlan().low, policy.goal,document.hidden&&dynamicHeal()?policy.goal:30) : 30;
       }
       function escapeStock() {
+        if(document.hidden&&dynamicHeal())return Math.max(0,Math.min(healPlan().low-1,Math.ceil(Math.max(10,policy.burn??15))));
         return Math.min(10, Math.floor(safeReturnStock() / 2));
       }
       function healingBuffer() {
@@ -8006,7 +8015,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             escapeStock() +
             ' poções ou menos. Volta com vida cheia e pelo menos ' +
             safeReturnStock() +
-            ' poções. Retoma após desmaio sem poções e reposição. Após 2 recuos por vida baixa em 10 min na mesma área, desce uma área e segura o avanço por 30 min. Preserva pausas manuais.</p><p class="good" data-rescue></p>';
+            ' poções. Retoma após desmaio sem poções e reposição. Após 2 recuos por vida baixa em 10 min na mesma área, desce uma área e segura o avanço por 30 min. Preserva pausas manuais. Com a aba oculta, o limite de recuo sobe para 45% se for menor. A Gigi antecipa as poções no modo adaptativo e pausa o avanço. Se a aba for suspensa, a Gigi também para.</p><p class="good" data-rescue></p>';
+          const mini=document.createElement('button');
+          mini.type='button';mini.textContent='Abrir miniplayer do jogo';
+          mini.onclick=()=>{
+            const native=q('#miniB[data-a=mini]');
+            if(!native||native.disabled||!player())return notice('Miniplayer indisponível neste navegador.');
+            native.click();
+          };
+          label.append(mini);
           card.append(label);
           const check = label.querySelector('[name=rescue]'),
             limit = label.querySelector('[name=hpLimit]');
@@ -8051,7 +8068,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           route.safer=true;
           return 'Dois recuos por vida baixa em 10 min. Voltando ao nível '+fmt(next)+' por pelo menos 30 min.';
         }
-        function rescue() {
+        function rescue(freezing=false) {
           if (!cfg.rescue || !player() || !host.isConnected) return;
           const hud = q('#hud'),
             bar = q('#hpw'),
@@ -8098,8 +8115,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const hp = num(health[1]),
             maxHp = num(health[2]),
             now = Date.now();
-          const shortage = Number.isSafeInteger(potions) && potions <= escapeStock();
-          if (hunt && retreatState.phase === 'idle' && !shortage && hp * 100 > cfg.hpLimit * maxHp)
+          const threshold=document.hidden?Math.max(45,cfg.hpLimit):cfg.hpLimit;
+          const unsafe=freezing===true||backgroundStale();
+          if(camp&&unsafe){rescueStatus('Aguardando dados recentes antes de voltar.');return}
+          const shortage = unsafe || (Number.isSafeInteger(potions) && potions <= escapeStock());
+          if (hunt && retreatState.phase === 'idle' && !shortage && hp * 100 > threshold * maxHp)
             return;
           const buttons = hunt
             ? [...hud.querySelectorAll('button[data-a=camp]')].filter(
@@ -8129,10 +8149,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             area: hunt ? area : null,
             enabled: cfg.rescue,
             ready,
-            threshold: cfg.hpLimit,
+            threshold,
             shortage,
           });
-          if(result.action==='retreat')result.state.healthRetreat=hp*100<=cfg.hpLimit*maxHp;
+          if(result.action==='retreat'){
+            result.state.healthRetreat=hp*100<=threshold*maxHp;
+            if(unsafe)result.reason='Recuo preventivo · '+(freezing===true?'aba entrando em suspensão.':'sem atualização recente do jogo.');
+          }
           if(camp&&retreatState.phase==='retreat'&&result.state.phase==='rest'){
             const lower=confirmedRest(cfg,result.state,now);
             if(lower){notice(lower);result.reason=lower}
@@ -8247,7 +8270,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           notice('Mapa · ' + cfg.message);
         }
         function tick() {
-          if (ai.trial || !cfg.enabled || !clearGame() || retreatState.phase !== 'idle') return;
+          if (document.hidden||ai.trial || !cfg.enabled || !clearGame() || retreatState.phase !== 'idle') return;
           const now = Date.now(),
             profile = q('.prof'),
             fight = q('#rFight')?.textContent || '';
@@ -9299,7 +9322,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 
         latest = read();
         latest ??= {};
-        guarded('Reposição prioritária', priorityHeal);
+        if(document.hidden){
+          backgroundPulse();
+          if(backgroundStale()||['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))return;
+        }else guarded('Reposição prioritária', priorityHeal);
         const idle = Date.now() - lastMove > 1800;
         if (
           idle &&
@@ -9710,16 +9736,45 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if (sheet.hidden) toggle.click();
         if (!sheet.hidden) GM_setValue(key + ':opened233', true);
       }
+      let hiddenAt=document.hidden?performance.now():null,lastPulse=0;
+      function backgroundStale(){
+        if(!document.hidden||hiddenAt===null)return false;
+        return performance.now()-Math.max(hiddenAt,syncClock.last||0)>40000||
+          (syncClock.last>=hiddenAt&&syncClock.status>=400);
+      }
+      function backgroundPulse(force=false){
+        if(signal.aborted||!host.isConnected||!player())return;
+        guarded('Recuo',mapa.rescue);
+        const now=Date.now();
+        if((!force&&now-lastPulse<1800)||backgroundStale())return;
+        lastPulse=now;
+        if(!['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))
+          guarded('Reposição prioritária',priorityHeal);
+      }
+      function visibility(){
+        hiddenAt=document.hidden?performance.now():null;
+        backgroundPulse(true);
+      }
+      document.addEventListener('visibilitychange',visibility,{signal});
+      document.addEventListener('freeze',()=>{if(document.hidden)guarded('Recuo',()=>mapa.rescue(true))},{signal});
+      document.addEventListener('resume',()=>backgroundPulse(true),{signal});
       const hpObserver = new MutationObserver(() => {
-        if (!signal.aborted && host.isConnected) guarded('Recuo', mapa.rescue);
+        if (document.hidden)backgroundPulse();
+        else if (!signal.aborted && host.isConnected) guarded('Recuo', mapa.rescue);
       });
-      const hpNode = document.querySelector('#hpw');
-      if (hpNode)
-        hpObserver.observe(hpNode, { childList: true, characterData: true, subtree: true });
+      let hpNode;
+      function trackHealth(){
+        const next=document.querySelector('#hpw');
+        if(next===hpNode)return;
+        hpObserver.disconnect();hpNode=next;
+        if(next)hpObserver.observe(next,{childList:true,characterData:true,subtree:true});
+      }
+      trackHealth();
       signal.addEventListener('abort', () => hpObserver.disconnect(), { once: true });
       const rescueTimer = setInterval(() => {
         if (signal.aborted || !host.isConnected) return clearInterval(rescueTimer);
-        guarded('Recuo', mapa.rescue);
+        trackHealth();
+        if(document.hidden)backgroundPulse();else guarded('Recuo', mapa.rescue);
       }, 250);
       const timer = setInterval(() => guarded('Leitura e automação', tick), 2500);
       setTimeout(() => guarded('Leitura e automação', tick), 500);
