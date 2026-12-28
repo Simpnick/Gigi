@@ -12,7 +12,7 @@ O Tampermonkey verifica atualizações pelo link da branch main, conforme o inte
 
 No Início, toque em **Ouro** para mudar a reserva, em **Poções** para ajustar a reposição ou na estimativa de tempo para escolher uma meta de nível. Use **Histórico** para consultar coletas e vendas.
 
-**Equipes** — a comparação automática de equipamentos considera o herói principal. Antes de ativar vendas e sacrifícios, confira se as peças livres podem servir aos parceiros.
+**Equipe na 2.3.9** — Em Equipar, veja as peças de cada parceiro. A Gigi consulta a mochila antes de vender ou sacrificar e protege melhorias, empates e peças com leitura incerta. Com Equipar e Forja ligados, tenta fabricar uma peça por vez para espaços vazios sem opção livre, respeitando o foco da Forja, o saldo para poções e a reserva. A picareta também exige a opção Picareta ligada. A qualidade é aleatória. A comparação usa poder e posição para armas e mantém peças especiais já equipadas.
 
 ## Antes de ativar
 
