@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.6
+// @version      2.3.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -355,7 +355,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.6';
+    host.dataset.version = '2.3.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3693,7 +3693,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const h=section.querySelector(':scope > h2,:scope > h3');
           if(!h)continue;
           const name=h.textContent;
-          const title=({Formação:'Formação e Altar','Equipamento e coleta':'Equipar e coletar','Vendas ao NPC':'Venda automática','Poções do NPC':'Comprar poções','Banca automática':'Ouro e reservas','Mapa':'Mapa e recuo','Oficina automática':'Oficina'})[name]||name;
+          const title=({Formação:'Formação e Altar','Equipamento e coleta':'Equipar e coletar','Vendas ao NPC':'Venda automática','Poções do NPC':'Comprar poções','Banca automática':'Ouro e reserva','Mapa':'Mapa e recuo','Oficina automática':'Oficina'})[name]||name;
           const panel=foldPanel(section,title);
           if(name!=='Formação')h.hidden=true;
           for(const p of section.querySelectorAll('p:not([id]):not([data-status]):not([data-rescue]):not([data-risk]):not([data-wstatus])')){
@@ -3873,7 +3873,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               ' → ' +
               fmt(b.gold - gold + credit) +
               ' · reserva ' +
-              fmt(healing ? Math.max(b.reserve, policy.reserve) : b.reserve) +
+              fmt(b.reserve) +
               (gold ? ' · livre ' + fmt(limit) : '')
             : '';
         const text = [
@@ -3891,6 +3891,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return !stop;
       }
 
+      function reservePlan(gold, income, net) {
+        const tier = altarTier();
+        const stage = tier < 0 ? 'Lendo nível' : altarTarget();
+        const minutes = tier < 0 ? 5 : tier < 2 ? 5 : tier < 4 ? 10 : tier < 6 ? 15 : 20;
+        const usable = Math.max(0, Math.min(income,net));
+        const byIncome = usable > 0 ? Math.ceil(usable * minutes / 60) : Math.floor(gold / 10);
+        // O custo da cura é separado antes de reservar dinheiro para outros gastos.
+        const suggested = Math.max(0, Math.min(byIncome, Math.floor(gold / 5), gold - healingBuffer()));
+        const manual = bank.mode === 'manual';
+        const reserve = manual ? bank.floor : suggested;
+        return {stage, minutes, suggested, manual, reserve, usable};
+      }
       function finances() {
         const now = Date.now(),
           kv = [...document.querySelectorAll('#cSess .kv > *')].map((e) => e.textContent.trim());
@@ -3910,13 +3922,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             0,
           );
         const margin = economy.ready ? economy.net - optional : Infinity;
-        const reserve = bank.reserveMinutes
-          ? Math.max(5000, bank.floor, Math.ceil((income * bank.reserveMinutes) / 60))
-          : Math.max(500000, bank.floor);
+        const plan = reservePlan(gold, income, economy.ready ? economy.net : income);
+        const reserve = plan.reserve;
         // Aguarde o saldo do jogo refletir o débito antes de outro gasto.
         const last = bank.ledger.at(-1);
         const settling =
-          bank.reserveMinutes &&
           last?.balance != null &&
           now - last.time < 30000 &&
           gold > last.balance - last.cost;
@@ -3930,6 +3940,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           spent,
           limit,
           reserve,
+          plan,
           pickSpent,
           settling,
           economy,
@@ -4000,7 +4011,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         );
       }
       function potionFunds(b) {
-        const surplus = Math.max(0, b.gold - Math.max(b.reserve, policy.reserve));
+        const surplus = Math.max(0, b.gold - b.reserve);
         const limit = dynamicHeal()
           ? Math.min(policy.cap, prices[policy.type] * healPlan().goal)
           : Math.min(policy.cap, policy.budget - potionSpent());
@@ -4063,66 +4074,76 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function bankDisplay() {
         showEconomy();
-        const line = $('#healPlan');
+        const line = $('#healPlan'), node = $('#bankView');
+        if (!line && !node) return;
+        const b = finances(), {low,goal} = healPlan(), stock = hudStock();
+        const cost = prices[policy.type], funds = potionFunds(b);
+        const canBuy = policy.buy && stock != null && stock < low
+          ? Math.max(0, Math.min(goal - stock, Math.floor(funds / cost))) : 0;
         if (line) {
-          const { low, goal } = healPlan();
-          const canBuy=Math.max(0,Math.min(goal-(hudStock()??0),Math.floor(potionFunds(finances())/prices[policy.type])));
           line.replaceChildren();
-          numberTiles(line,[['Comprar abaixo de',fmt(low)],['Repor até',fmt(goal)],['Em estoque',fmt(hudStock()??'—')],['Pode comprar',fmt(canBuy)]]);
-
+          numberTiles(line,[['Comprar abaixo de',fmt(low)],['Repor até',fmt(goal)],['Em estoque',fmt(stock??'—')],['Comprar agora',fmt(canBuy)]]);
         }
-        const node = $('#bankView');
         if (!node) return;
-        const b = finances();
         node.replaceChildren();
-        numberTiles(node,[['Ouro estimado',fmt(b.gold)],['Reserva',fmt(b.reserve)],['Gasto em 1 hora',fmt(b.spent)],['Limite por hora',fmt(b.limit)],['Livre para forjar',fmt(Math.min(b.available,Math.max(0,b.gold-b.reserve-healingBuffer())))],['Picareta em 1 hora',fmt(b.pickSpent)]]);
-
+        const free = Math.min(b.available,Math.max(0,b.gold-b.reserve-healingBuffer()));
+        numberTiles(node,[['Ouro estimado',fmt(b.gold)],['Reserva',fmt(b.reserve)],['Para poções',fmt(Math.min(funds,Math.max(0,goal-(stock??0))*cost))],['Livre para melhorias',fmt(free)]]);
+        const more = $('#bankDetails');
+        more.replaceChildren();
+        numberTiles(more,[['Gasto em 1 hora',fmt(b.spent)],['Limite por hora',fmt(b.limit)]]);
+        const plan = b.plan;
+        $('#reserveInfo').textContent = plan.stage + ' · ' + (plan.manual
+          ? 'Reserva fixa. Sugestão automática de ' + fmt(plan.suggested) + ' ouro.'
+          : (plan.usable > 0 ? plan.minutes + ' min de renda, até 20% do saldo.' : 'Sem renda disponível, até 10% do saldo.') + ' Primeiro separamos a cura.');
+        $('#cashWarning').textContent = policy.buy && healingType() && stock != null && stock < low && !canBuy
+          ? potionBlock(b) : '';
+      }
+      function potionBlock(b) {
+        const cost = prices[policy.type];
+        if (b.settling) return 'Aguardando o jogo atualizar o saldo.';
+        if (b.gold < cost) return 'Faltam ' + fmt(cost-b.gold) + ' de ouro para uma poção.';
+        if (b.gold-b.reserve < cost) return 'A reserva impede a compra. Reduza para ' + fmt(b.gold-cost) + ' ou use o ajuste automático.';
+        return 'Verifique o máximo por compra e o limite de poções por hora.';
       }
       function bankUI() {
         const card = document.createElement('section');
         card.className = 'card';
         card.innerHTML =
-          '<h2>Banca automática</h2><p id="bankView" class="good"></p><p id="huntProfit"></p><label><input id="autoPick" ' +
-          'type="checkbox"> Melhorar a picareta automaticamente</label><label>Reserva de ouro (mínimo 500 ' +
-          'mil)<input id="bankFloor" type="number" min="500000" max="9999999999" required></label>' +
-          '<label>Percentual da renda por hora<input id="bankRate" type="number" min="0" max="100" ' +
-          'required></label><p class="muted">A picareta usa o saldo livre da banca junto com poções e ' +
-          'forja. Cada gasto libera espaço após 60 minutos. O limite acompanha a renda. Cada regra mantém ' +
-          'seus próprios limites. Custos automáticos do jogo ficam fora da conta. A renda exibida é bruta. ' +
-          'Saldo arredondado recebe margem de segurança.</p><p id="pickReason"></p>';
+          '<h2>Banca automática</h2><div id="bankView"></div>' +
+          '<label><input id="autoReserve" type="checkbox"> Ajustar reserva ao meu progresso</label>' +
+          '<label id="floorLabel">Guardar em ouro<input id="bankFloor" type="number" min="0" max="999999999999" step="1" required></label>' +
+          '<p id="reserveInfo" class="muted"></p><p id="cashWarning" class="warn" role="status"></p>' +
+          '<label><input id="autoPick" type="checkbox"> Melhorar picareta</label>' +
+          '<details><summary>Limite de gastos por hora</summary>' +
+          '<label>Quanto da renda usar (%)<input id="bankRate" type="number" min="0" max="100" required></label>' +
+          '<p>As poções de cura têm prioridade. Só a sobra fica disponível para melhorias e comércio.</p>' +
+          '<div id="bankDetails"></div></details><p id="huntProfit"></p><p id="pickReason"></p>';
         root.querySelector('#potForm').closest('section').before(card);
-        if (bank.reserveMinutes) {
-          const floor = $('#bankFloor');
-          floor.min = '5000';
-          floor.parentElement.firstChild.textContent = 'Reserva mínima de ouro';
-          const label = document.createElement('label');
-          label.innerHTML =
-            'Reservar minutos de renda<input type="number" id="reserveMinutes" min="1" max="1440" required>';
-          floor.parentElement.after(label);
-          const field = $('#reserveMinutes');
-          field.value = bank.reserveMinutes;
-          field.onchange = () => {
-            if (field.reportValidity()) {
-              bank.reserveMinutes = Number(field.value);
-              mods.save();
-              bankDisplay();
-            } else field.value = bank.reserveMinutes;
-          };
+        const auto = $('#autoReserve'), floor = $('#bankFloor'), label = $('#floorLabel');
+        function syncMode() {
+          auto.checked = bank.mode === 'auto';
+          label.hidden = auto.checked;
+          label.style.setProperty('display', auto.checked ? 'none' : 'grid', 'important');
+          floor.disabled = auto.checked;
+          floor.value = bank.floor;
         }
-        $('#autoPick').checked = bank.pick;
-        $('#autoPick').onchange = (e) => {
-          bank.pick = e.target.checked;
+        syncMode();
+        auto.onchange = () => {
+          if (!auto.checked && !bank.hasManual) bank.floor = finances().reserve;
+          bank.mode = auto.checked ? 'auto' : 'manual';
+          syncMode();
           mods.save();
+          bankDisplay();
         };
-        for (const [id, k] of [
-          ['bankFloor', 'floor'],
-          ['bankRate', 'share'],
-        ]) {
+        $('#autoPick').checked = bank.pick;
+        $('#autoPick').onchange = e => { bank.pick = e.target.checked; mods.save(); };
+        for (const [id, k] of [['bankFloor','floor'],['bankRate','share']]) {
           const field = $('#' + id);
           field.value = bank[k];
           field.onchange = () => {
-            if (field.reportValidity()) {
-              bank[k] = Number(field.value);
+            if (!field.disabled && field.reportValidity() && Number.isSafeInteger(field.valueAsNumber)) {
+              bank[k] = field.valueAsNumber;
+              if (k === 'floor') bank.hasManual = true;
               mods.save();
               bankDisplay();
             } else field.value = bank[k];
@@ -4470,7 +4491,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           forge: false,
           refine: false,
           ench: false,
-          reserve: 500000,
           budget: 0,
           spent: 0,
           attempts: 1,
@@ -5173,7 +5193,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 attempts: 1,
                 focus: 'Picareta',
                 budget: finances().available,
-                reserve: finances().reserve,
                 spent: 0,
                 chance: 50,
                 status: {},
@@ -5274,7 +5293,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                   if (
                     num(r[1]) < num(r[2]) ||
                     (r[5] && num(r[4]) < num(r[5])) ||
-                    !(fee > 0 && balance - fee >= c.reserve && fee + c.spent <= c.budget)
+                    !(fee > 0 && balance - fee >= finances().reserve && fee + c.spent <= c.budget)
                   )
                     return null;
                   const btn = p.querySelector('button[data-a=craft][data-n="1"]');
@@ -5332,7 +5351,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 const best = options.sort(
                   (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
                 )[0];
-                previewCraft('Picareta',options,Math.max(0,Math.min(c.budget-c.spent,finances().gold-c.reserve-healingBuffer())));
+                previewCraft('Picareta',options,Math.max(0,Math.min(c.budget-c.spent,finances().gold-finances().reserve-healingBuffer())));
                 if (!best) continue;
                 const checked = candidateAt(best.i);
                 if (
@@ -5413,7 +5432,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         // automaticamente a Pedra de Reforja (que sortearia os atributos de novo).
         function planMaster({ counts, finance, position, role, items, duplicates } = {}) {
           const amount = (n) => Number.isSafeInteger(n) && n >= 0;
-          if (!amount(finance?.gold) || !amount(finance?.reserve) || finance.reserve === 0)
+          if (!amount(finance?.gold) || !amount(finance?.reserve) )
             return { reason: 'Aguardando saldo e reserva do personagem.' };
           if (!['Frente', 'Atrás'].includes(position) || !Array.isArray(items))
             return { reason: 'Aguardando formação e mochila.' };
@@ -8059,9 +8078,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           Object.entries({
             low: 'Comprar abaixo de (modo fixo)',
             goal: 'Máximo de poções',
-            reserve: bank.reserveMinutes
-              ? 'Reserva extra de ouro'
-              : 'Preservar ouro',
             cap: 'Máximo por compra',
             budget: 'Teto por hora (modo fixo)',
           })
@@ -8070,7 +8086,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 '<label>' +
                 v +
                 '<input type="number" required min="' +
-                (k === 'reserve' ? 0 : 1) +
+                1 +
                 '" max="' +
                 (['low', 'goal'].includes(k) ? 9999 : 999999999999) +
                 '" name="' +
@@ -8097,7 +8113,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           msg = $('#cfgMsg');
         const values = () => {
           let v = Object.fromEntries(new FormData(form));
-          for (let k of ['low', 'goal', 'reserve', 'cap', 'budget']) v[k] = Number(v[k]);
+          for (let k of ['low', 'goal', 'cap', 'budget']) v[k] = Number(v[k]);
           v.buy = !!v.buy;
           v.adaptive = !!v.adaptive;
           return v;
@@ -8116,7 +8132,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 ),
               ),
             ) +
-            ' por compra, respeitando a meta e a reserva.';
+            ' por compra. A reserva fica em Ouro e reserva.';
         }
         form.oninput = () => {
           preview();
@@ -8134,6 +8150,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return;
           }
           Object.assign(policy, v);
+          bankDisplay();
           mods.save();
           msg.textContent = policy.buy ? 'Compras ligadas.' : 'Compras desligadas.';
           stamp = 0;
@@ -8249,7 +8266,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           9999,
           c.goal - have,
           Math.floor(
-            Math.min(c.cap, dynamicHeal() ? c.cap : c.budget - potionSpent(), gold - c.reserve) /
+            Math.min(c.cap, dynamicHeal() ? c.cap : c.budget - potionSpent(), gold - finances().reserve) /
               cost,
           ),
         );
@@ -8266,7 +8283,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return;
         lastPotionCheck = Date.now();
         if (potionFunds(finances()) < prices[policy.type]) {
-          noteBlock('Reposição aguardando saldo acima da reserva ou renovação do teto de poções.');
+          noteBlock(potionBlock(finances()));
           return;
         }
         const p = document.querySelector('#panel'),
@@ -8898,6 +8915,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         mods.save();
         if (automatic) notice('Automação ativa · usa ouro e materiais. Ajuste em Automação.');
         else notice('Preferências mantidas · veja Automação para ativar o conjunto completo.');
+      }
+      // Migração única. Os valores de fábrica antigos não são escolhas manuais.
+      if (!['auto','manual'].includes(bank.mode)) {
+        const previous = Number.isSafeInteger(bank.floor) && bank.floor >= 0 ? bank.floor : 0;
+        const customFloor = ![500000,5000].includes(previous);
+        const extra = Number.isSafeInteger(policy.reserve) && policy.reserve > 0 && policy.reserve !== 100000
+          ? policy.reserve : 0;
+        bank.hasManual = customFloor || extra > 0;
+        bank.floor = Math.max(customFloor ? previous : 0, extra);
+        bank.mode = bank.hasManual ? 'manual' : 'auto';
+        delete bank.reserveMinutes;
+        delete policy.reserve;
+        delete state.workshop.reserve;
+        mods.save();
       }
       installAlerts();
       show(0);
