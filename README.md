@@ -10,7 +10,7 @@ O Tampermonkey verifica atualizações pelo link da branch main, conforme o inte
 
 ## Defesa e recuo
 
-Ao comparar armaduras livres, a Gigi prioriza a linha de frente pelo ganho de tempo até cair. Mantém cada peça já vestida com seu dono até encontrar uma substituta. As armas continuam sendo comparadas pelo dano.
+Ao comparar armaduras livres, a Gigi prioriza a linha de frente pelo ganho de tempo até cair. Com Equipar ligado, a Gigi também compara as armaduras vestidas nas duas filas. Usa Trocar quando a frente ganha tempo de sobrevivência, o ganho ponderado é positivo e a retaguarda perde no máximo 10% do tempo até cair. Preserva empates, peças especiais e bloqueios manuais. Confere os dois donos depois da troca. As armas continuam sendo comparadas pelo dano.
 
 Com Recuo ligado, dois recuos automáticos por vida baixa na mesma área em até dez minutos fazem a equipe retornar uma área abaixo. O avanço fica suspenso por 30 minutos. O retorno exige vida, poções e risco dentro do limite. Uma visita manual ao acampamento não conta.
 
