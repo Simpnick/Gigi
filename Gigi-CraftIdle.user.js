@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.5
+// @version      2.3.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -355,7 +355,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.5';
+    host.dataset.version = '2.3.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2356,11 +2356,19 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return ranged || kind === 'Lança' ? (cfg.backReach ?? 100) : (cfg.backMelee ?? 70);
         return 0;
       }
+      // Só a interação com a Formação transfere o controle desse painel ao jogador.
+      let formationInput = 0;
+      for (const type of ['pointerdown','keydown','click','change']) {
+        document.addEventListener(type, event => {
+          if (event.isTrusted && event.target?.closest?.('#fpan, [data-a=fopen]')) formationInput++;
+        }, {capture:true,signal});
+      }
       function readPosition() {
         const q = (s) => document.querySelector(s),
           open = q('.fgbt[data-a=fopen]');
         const before = q('#fpan:not([hidden])');
         const needsOpen = !before && !q('#fpan select[data-ch=fslot]') && open?.offsetWidth;
+        const owner = formationInput;
         if (needsOpen) open.click();
         try {
           const found = [...document.querySelectorAll('#fpan .frow select[data-ch=fslot]')].filter(
@@ -2381,11 +2389,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (needsOpen) {
             const start = Date.now();
             const finish = () => {
-              if (!player() || lastMove > start) return;
+              if (!player() || formationInput !== owner || !host.isConnected) return;
               const close = q('#fpan:not([hidden]) [data-a=fopen]');
               if (close) {
-                position = readPosition();
-                close.click();
+                try { position = readPosition(); } finally {
+                  if (formationInput === owner && close.isConnected && player()) close.click();
+                }
                 stamp = Date.now() - 26500;
               } else if (Date.now() - start < 3000) setTimeout(finish, 80);
             };
@@ -7681,7 +7690,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           });
           const changed = retreatState.phase !== result.state.phase;
           retreatState = cfg.retreatState = result.state;
-          rescueStatus(result.reason);
+          const waitingOnFormation = camp && result.reason === 'Aguardando acesso à área anterior.' &&
+            q('#fpan:not([hidden])');
+          rescueStatus(waitingOnFormation ? 'Aguardando fechar a Formação para retomar a caça.' : result.reason);
           if (result.action === 'retreat') {
             lastAttempt = now;
             cfg.pending = null;
