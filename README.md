@@ -8,7 +8,15 @@
 
 O Tampermonkey verifica atualizações pelo link da branch main, conforme o intervalo configurado na extensão. Para conferir na hora, use a verificação de atualizações do painel do Tampermonkey. Instale apenas uma cópia por navegador.
 
-## Mercado RMT · 2.4.2
+## Defesa e recuo
+
+Ao comparar armaduras livres, a Gigi prioriza a linha de frente pelo ganho de tempo até cair. Mantém cada peça já vestida com seu dono até encontrar uma substituta. As armas continuam sendo comparadas pelo dano.
+
+Com Recuo ligado, dois recuos automáticos por vida baixa na mesma área em até dez minutos fazem a equipe retornar uma área abaixo. O avanço fica suspenso por 30 minutos. O retorno exige vida, poções e risco dentro do limite. Uma visita manual ao acampamento não conta.
+
+## Mercado RMT · 2.4.4
+
+A vitrine calcula as estimativas em etapas curtas e reaproveita o resultado quando o jogo redesenha um anúncio.
 
 Na vitrine em ouro ou reais, **Forjar similar** estima o custo médio bruto em ouro de obter uma arma comum do mesmo tipo e material com nota, qualidade exibida e grau de Forja iguais ou superiores. Passe o mouse sobre a estimativa para ver a receita, as fontes dos preços e as tentativas médias.
 
