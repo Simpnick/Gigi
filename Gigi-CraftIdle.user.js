@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.4
+// @version      2.4.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.4';
+    host.dataset.version = '2.4.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -6757,7 +6757,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const qty = int(label.match(/×\s*([\d.,\s]+)/)?.[1] || 1) || 1;
             const total = int(txt(tag)) * (hist ? 1 : qty);
             if (!Number.isSafeInteger(total) || total <= 0) continue;
-            rows.push({ place, cur, total, qty, hist, mine });
+            rows.push({ place, cur, total, qty, hist, mine,lid:node.dataset.lid,priceText:txt(tag),badge:label });
             if (mine || (!hist && (!label.startsWith('×') || !one(node, '[data-a="mkbuy"]:not(:disabled)'))))
               continue;
             if (
@@ -6793,7 +6793,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           };
         }
         function mount(tabs) {
-          if (bar?.isConnected && tabs.nextElementSibling === bar) return;
+          if(bar){if(tabs.nextElementSibling!==bar)tabs.after(bar);return}
           bar?.remove();
           bar = document.createElement('div');
           bar.dataset.gigiReal = '1';
@@ -7036,7 +7036,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 : 'Pix estimado em ' + fmt(pix) + '% do preço bruto.') +
               ' Lote vendido de uma vez. Vendas parciais podem mudar o arredondamento.',
           );
-          for (const { place, cur, total, qty, hist } of rows) {
+          for (const row of rows) {
+            const { place, cur, total, qty, hist }=row;
             let chip = one(place, '[data-gigi-price]');
             if (!chip) {
               chip = document.createElement('span');
@@ -7046,6 +7047,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               place.append(chip);
               owned.add(chip);
             }
+            row.chip=chip;
             const s = sale(cur, total, pix),
               each = total / qty;
             const hint = rate
@@ -7168,7 +7170,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                     ),
                   )
                 )
-                  schedule(5);
+                  guarded('Vitrine',refreshPanel);
               });
               observer.observe(p, { childList: true, subtree: true });
               p.addEventListener(
@@ -7205,6 +7207,32 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           live = collect(icon);
           mount(tabs);
           paint();
+        }
+        // O jogo troca o conteúdo de #panel. Recolocar os mesmos nós antes do próximo quadro.
+        function refreshPanel(){
+          if(signal.aborted)return;
+          const tabs=panel.querySelector('[data-a=sub][data-g=rm]')?.closest('.ptabs');
+          if(!tabs||!panel.querySelector('.mc-top'))return;
+          if(bar){
+            mount(tabs);
+            marketDisplay();
+            const cards=panel.querySelectorAll('.mc-card');
+            if(cards.length&&live?.rows.length===cards.length&&Date.now()-lastPaint<15000){
+              let same=true;
+              for(let i=0;i<cards.length;i++){
+                const old=live.rows[i],card=cards[i],place=card.querySelector('.mc-pr');
+                if(!old.chip||!place||!card.dataset.lid||card.dataset.lid!==old.lid||
+                   old.priceText!==txt(place.querySelector('.nw'))||old.badge!==txt(card.querySelector('.mc-n'))){
+                  same=false;break;
+                }
+                if(old.chip.parentNode!==place)place.append(old.chip);
+                old.place=place;
+              }
+              if(same)return;lastPaint=0;
+            }
+          }
+          tick();
+          marketDisplay();
         }
         function schedule(delay=80) {
           if (!scheduled)
@@ -7421,19 +7449,24 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         enabled: false,
         phase: 'idle', price: 0, cost: 0, started: 0, reason: 'Desligado',
       });
+      let savedVolume=null,volumeBook=null;
       function marketDisplay() {
         const line = root.querySelector('#ironWhy');
         if (line && line.textContent !== iron.reason) line.textContent = iron.reason;
         const p = document.querySelector('#panel'),
           bar = p?.querySelector('[data-gigi-real]');
         if (bar && !globalBook && !bar.nextElementSibling?.hasAttribute('data-volume-gigi')) {
+          if(savedVolume&&!volumeBook){bar.after(savedVolume);return}
           const wait = document.createElement('small');
+          savedVolume=wait;volumeBook=null;
           wait.dataset.volumeGigi = '';
           wait.textContent = 'Gigi · Aguardando a primeira leitura do histórico global.';
           bar.after(wait);
         }
         if (!bar || !globalBook || bar.nextElementSibling?.hasAttribute('data-volume-gigi')) return;
+        if(savedVolume&&volumeBook===globalBook){bar.after(savedVolume);return}
         const w = document.createElement('div');
+        savedVolume=w;volumeBook=globalBook;
         w.dataset.volumeGigi = '';
         bar.after(w);
         const ui = w.attachShadow({ mode: 'open' });
