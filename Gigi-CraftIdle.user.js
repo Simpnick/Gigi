@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.8
+// @version      2.4.9
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.8';
+    host.dataset.version = '2.4.9';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7120,7 +7120,30 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               <label>Custo por unidade<input id="cost" type="number" min="0" step="any" placeholder="Sem custo informado"></label>
               <label>Custo em<select id="unit"><option value="ouro">Ouro</option><option value="brl">Reais</option></select></label>
             </div><small>Inclua matéria-prima e produção. A vitrine é somada à parte. Margem = lucro ÷ venda bruta.</small>
-            </details><div id="calc"><div id="net"></div><div id="profit"></div><div id="goal"></div><div id="note"></div></div><details id="foundry" style="border-top:1px solid #615447;margin-top:6px;padding-top:6px"><summary id="foundryHead">Fundição</summary><div id="foundryRows" style="max-height:270px;overflow:auto;font-variant-numeric:tabular-nums"></div></details>`;
+            </details><div id="calc"><div id="net"></div><div id="profit"></div><div id="goal"></div><div id="note"></div></div><style>
+          #foundry{font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+          #foundry [data-tone=green]{--tone:#99eb83}
+          #foundry [data-tone=yellow]{--tone:#ffdf67}
+          #foundry [data-tone=orange]{--tone:#ffab58}
+          #foundry [data-tone=red]{--tone:#ff8580}
+          #foundryHead,.fundBadge,.fundMore strong{color:var(--tone,#ffdf67)}
+          #foundryRows{max-height:290px;overflow:auto;container-type:inline-size;margin-top:6px}
+          .fundLimit,.fundLabels{color:#e0d5c3;font-size:14px;padding:4px 0}
+          .fundLine{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(115px,.9fr);gap:8px;align-items:center}
+          .fundLine>*{overflow-wrap:anywhere}
+          .fundLine>*:nth-child(2){text-align:right}
+          .fundLine>*:last-child{justify-self:end}
+          .fundRow{border-top:1px solid #574b3f}
+          .fundRow summary{padding:7px 0;color:#fff;font-weight:600}
+          .fundRow summary:hover,.fundRow summary:focus-visible{background:#3a322a}
+          .fundName:before{content:'▸ ';color:#e4c99e}
+          .fundRow[open] .fundName:before{content:'▾ '}
+          .fundBadge{font-size:14px;padding:2px 6px;background:#1a1612;border-left:3px solid currentColor}
+          [data-tone=red] .fundProfit,[data-tone=green] .fundProfit{color:var(--tone)}
+          .fundMore{color:#e2dacd;font-size:14px;line-height:1.55;padding:3px 10px 10px}
+          .fundMore>div:first-of-type{font-size:15px;color:white}
+          @container(max-width:420px){.fundLabels{display:none}.fundLine:not(.fundLabels){grid-template-columns:1fr auto;gap:2px}.fundProfit{grid-row:2;grid-column:1;text-align:left!important}.fundBadge{grid-column:2;grid-row:1/3}}
+          </style><details id="foundry" style="border-top:1px solid #615447;margin-top:6px;padding-top:6px"><summary id="foundryHead">Fundição</summary><div id="foundryRows"></div></details>`;
           // O jogo redesenha o mercado a cada segundo, exceto enquanto há um input ativo no painel.
           // Os controles em slots mantêm o foco real no painel sem alterar o jogo.
           for (const input of ui.querySelectorAll('input,select')) {
@@ -7283,44 +7306,88 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
 
         let lastRadar = '', seenOffers, radarMarkup;
-                function showRadar(pix) {
-                  const now = Date.now(), book = state.globalBook, saved = state.marketOffers;
-                  const fresh = sample => sample?.at <= now && now - sample.at <= 900000;
-                  const sample = fresh(seenOffers) && !seenOffers.partial ? seenOffers :
-                    fresh(saved) && !saved.partial ? saved : fresh(seenOffers) ? seenOffers : fresh(saved) ? saved : null;
-                  const available = profitBudget();
-                  const key = [book?.at, sample?.at, available, opts.ouro, opts.brl, pix, Math.floor(now / 60000)].join('/');
-                  if (key === lastRadar) return;
-                  const box = field('foundry');
-                  if (!box) return;
-                  lastRadar = key;
-                  const result = marketInsights(book, sample?.rows, {...opts, now, pix, available, partial:!!sample?.partial});
-                  const headline = !sample ? 'Aguardando preços dos materiais' : result.summary;
-                  const body = [
-                    'Limite do lote em ouro · ' + gold(available) + ' após reserva, poções e limite de renda.' +
-                      (sample ? ' Vitrine ' + (sample.partial ? 'parcial ' : '') + 'às ' + new Date(sample.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) + '.' : ' A Gigi lê a vitrine no próximo ciclo livre.'),
-                    ...result.rows.map(x=>[x.summary,x.detail,x.eligible]),
-                    result.note
-                  ];
-                  const mark = JSON.stringify([headline,body]);
-                  if (mark === radarMarkup) return;
-                  radarMarkup = mark;
-                  field('foundryHead').textContent = 'Fundição · ' + headline;
-                  const pane = field('foundryRows'), top = pane.scrollTop, fragment = document.createDocumentFragment();
-                  for (const item of body) {
-                    const node = document.createElement('p');
-                    if (typeof item==='string') node.textContent=item;
-                    else {
-                      const title=document.createElement('strong');
-                      title.textContent=item[0];
-                      title.style.color=item[2]?'#c2ed91':'#ffe3a2';
-                      node.append(title,document.createElement('br'),document.createTextNode(item[1]));
-                    }
-                    fragment.append(node);
-                  }
-                  pane.replaceChildren(fragment);
-                  pane.scrollTop=top;
-                }
+        function showRadar(pix) {
+          const now = Date.now(), book = state.globalBook, saved = state.marketOffers;
+          const fresh = sample => sample?.at <= now && now - sample.at <= 900000;
+          const sample = fresh(seenOffers) && !seenOffers.partial ? seenOffers :
+            fresh(saved) && !saved.partial ? saved : fresh(seenOffers) ? seenOffers : fresh(saved) ? saved : null;
+          const available = profitBudget();
+          const key = [book?.at, sample?.at, available, opts.ouro, opts.brl, pix, Math.floor(now / 60000)].join('/');
+          if (key === lastRadar) return;
+          const box = field('foundry');
+          if (!box) return;
+          lastRadar = key;
+          const result = marketInsights(book, sample?.rows, {...opts, now, pix, available, partial:!!sample?.partial});
+          const mark = JSON.stringify([available, result, !!sample, sample?.partial]);
+          if (mark === radarMarkup) return;
+          radarMarkup = mark;
+          drawFoundry(result,book,sample,available);
+        }
+        function drawFoundry(result, book, sample, available) {
+          const rows = result.rows;
+          const labels = { green:'Vale a pena', red:'Prejuízo', orange:'Arriscado', yellow:'Faltam dados' };
+          const color = x => {
+            if (x.profit < 0) return 'red';
+            if (x.eligible && x.profit > 0) return 'green';
+            if (/Saldo livre|concentrada|Poucos compradores|Muita oferta|Risco em|Última venda|Sem lucro/.test(x.reason)) return 'orange';
+            return 'yellow';
+          };
+          const amount = (n,c) => c==='brl' ? money(Math.round(n*100)) : gold(n);
+          const item = x => (x.qty ? x.qty+'× ' : '') + x.name.replace(/^Lingote de /,'');
+          const profit = x => x.profit==null ? '—' :
+            (x.profit>0?'+':'') + amount(x.profit,x.cur) + (x.cur==='brl' && x.pixFee==null?' antes do Pix':'');
+          const best = rows.find(x=>color(x)==='green');
+          const complete = book?.rows?.length>0 && book.rows.length===book.total;
+          let tone='yellow', message='Aguarde mais dados';
+          if (!sample) message='Aguardando preços';
+          else if (!complete) message='Espere · faltam dados de vendas';
+          else if (sample.partial) message='Espere · faltam preços';
+          else if (best) {
+            tone='green';
+            message=item(best)+' · lucro estimado '+profit(best);
+          } else if (rows.length && rows.every(x=>color(x)==='red')) {
+            tone='red';message='Não fabrique · prejuízo estimado';
+          } else if (rows.some(x=>x.reason==='Saldo livre insuficiente') && !rows.some(x=>x.profit>0)) {
+            tone='orange';message='Saldo livre insuficiente';
+          } else if (rows.some(x=>color(x)==='orange')) {
+            tone='orange';message='Melhor esperar · risco alto';
+          }
+          const head=field('foundryHead'), pane=field('foundryRows'), top=pane.scrollTop;
+          head.dataset.tone=tone;
+          head.textContent='Fundição · '+message;head.title='Ver detalhes';
+          const expanded=new Set([...pane.querySelectorAll('details[open]')].map(d=>d.dataset.key));
+          const frag=document.createDocumentFragment();
+          function add(parent,tag,text,cls){
+            const el=document.createElement(tag);
+            if(cls)el.className=cls;
+            if(text)el.textContent=text;
+            parent.append(el);
+            return el;
+          }
+          add(frag,'div','Disponível para fabricar · '+gold(available),'fundLimit');
+          if (sample && rows.length) {
+            const title=add(frag,'div','','fundLine fundLabels');
+            for(const v of ['Metal','Lucro estimado','Decisão'])add(title,'span',v);
+            for (const x of rows) {
+              const row=add(frag,'details','','fundRow');
+              row.dataset.key=x.cur+'|'+x.name;
+              row.open=expanded.has(row.dataset.key);
+              const line=add(row,'summary','','fundLine');
+              const tone=color(x);
+              line.dataset.tone=tone;
+              line.title='Ver detalhes';add(line,'span',item(x)+(x.cur==='brl'?' (R$)':''),'fundName');
+              add(line,'span',profit(x),'fundProfit');
+              const reason=x.reason==='Saldo livre insuficiente'?'Sem saldo':x.profit===0?'Sem lucro':labels[tone];
+              add(line,'span',reason,'fundBadge');
+              const more=add(row,'div','','fundMore');more.dataset.tone=tone;
+              if(x.reason) add(more,'strong',x.reason);
+              if (x.qty) add(more,'div','Custo '+amount(x.cost,x.cur)+' · Recebe '+amount(x.net,x.cur)+(x.cur==='brl'&&x.pixFee==null?' antes do Pix':''));
+              add(more,'div',x.detail);
+            }
+          }
+          pane.replaceChildren(frag);
+          pane.scrollTop=top;
+        }
         function paint() {
           if (!live || signal?.aborted) return;
           const { rows, ref } = live,
