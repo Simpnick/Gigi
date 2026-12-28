@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.3.4
+// @version      2.3.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.3.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -355,7 +355,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.3.4';
+    host.dataset.version = '2.3.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7489,7 +7489,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (ready !== true) return result(state, 'Aguardando acesso à área anterior.');
           return result(
             { ...state, phase: 'return', sent: now },
-            'Vida cheia. Voltando à área anterior.',
+            'Vida cheia. Retomando a caça na área ' + fmt(state.area) + '.',
             'return',
           );
         }
@@ -7511,6 +7511,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               !e.target.closest?.('button[data-a=camp],button[data-a=whunt]')
             )
               return;
+            cfg.manualCamp = !!e.target.closest('button[data-a=camp]');
             cfg.autoStop = false;
             cfg.manualAt = Date.now();
             cfg.retreatState = retreatState = { phase: 'idle' };
@@ -7518,39 +7519,46 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           },
           { capture: true, signal },
         );
+        let nextReasonCheck = 0;
+        function defeatRoute(text) {
+          if (!/Seu herói desmaiou e parou/i.test(text) ||
+              !/Por que ele não voltou:\s*acabaram as poções/i.test(text)) return null;
+          const found = text.match(/Ele lutava em\s+([^()\n]+?)\s*·\s*([^()\n]+?)\s*\(nível\s*([\d.]+)\)/i);
+          if (!found || /Ermos|Arena|Chefe|Dark|Raid|Guardião|Lenda/i.test(found[1])) return null;
+          const idx = levels.indexOf(num(found[3]));
+          if (idx < 0 || found[2].trim() !== regionAt(idx)) return null;
+          // Uma área abaixo da derrota, ainda sujeita ao risco exibido pelo mapa.
+          const limit = Math.min(cfg.limit, levels[Math.max(0,idx-1)]);
+          return levels.filter(level => level <= limit).at(-1) || null;
+        }
         function restoreAfterStock(hud, stock) {
           const now = Date.now();
           if (!cfg.rescue || !Number.isSafeInteger(stock) || now - lastRecoveryCheck < 1000) return;
           lastRecoveryCheck = now;
-          const why = [...hud.querySelectorAll('button')].some(
-            (b) => b.innerText.trim() === 'Por que parei?',
-          );
-          if (!why) return;
-          const log = state.history || [];
-          const confirmed = log.some(
-            (l) => l.includes('Reposição confirmada') || l.includes('Estoque aumentado · Poção'),
-          );
-          const recent =
-            policy.lastBuy > Math.max(cfg.manualAt || 0, cfg.resumedAt || 0, now - 3600000) &&
-            confirmed;
-          const route = cfg.lastHunt || cfg.lastArea;
-          if (!levels.includes(route) || route > cfg.limit) return;
-          if (!cfg.autoStop && !recent && stock > 0) return;
-          if (!cfg.autoStop && stock === 0 && (!cfg.manualAt || cfg.lastHuntAt > cfg.manualAt)) {
-            cfg.autoStop = true;
-            save();
+          if (cfg.manualCamp || (cfg.manualAt && cfg.manualCamp == null &&
+              !(cfg.lastHuntAt > cfg.manualAt))) return rescueStatus('Pausa manual preservada.');
+          const why = hud.querySelector('button[data-a=why]');
+          if (!why?.offsetWidth || why.disabled || why.innerText.trim() !== 'Por que parei?') return;
+          if (stock < safeReturnStock()) return rescueStatus('Aguardando estoque seguro para voltar.');
+          if (now < nextReasonCheck || !clearGame() || now - lastMove < 1800 || !player()) return;
+          nextReasonCheck = now + 30000;
+          let route;
+          why.click();
+          const body = q('#mbody'), close = body?.querySelector('[data-a=mclose]');
+          if (!body || !close || !q('#modal')?.offsetWidth) return;
+          try {
+            route = defeatRoute(body.innerText || '');
+          } finally {
+            if (q('#mbody [data-a=mclose]') === close && player()) close.click();
           }
-          if (!cfg.autoStop && !recent) return;
+          if (!route || !player()) return rescueStatus('Sem desmaio por falta de poções confirmado.');
+          cfg.autoStop = true;
           cfg.retreatState = retreatState = {
-            phase: 'rest',
-            area: route,
-            at: now,
-            arrived: now - 2500,
-            restMs: 2000,
-            afterStop: true,
+            phase:'rest', area:route, at:now, arrived:now, restMs:2000, afterStop:true
           };
           cfg.pending = null;
-          notice('Parada por desmaio · retomada preparada para a área ' + fmt(route) + '.');
+          save();
+          notice('Desmaio sem poções · estoque recuperado. Avaliando área ' + fmt(route) + '.');
         }
 
         function renderRescue() {
@@ -7609,6 +7617,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             /Combate\s*parado/i.test(fight);
           if (hunt) {
             if (cfg.lastHunt !== area || !cfg.lastHuntAt || cfg.lastHuntAt <= cfg.manualAt) {
+              cfg.manualCamp = false;
               cfg.lastHunt = area;
               cfg.lastHuntAt = Date.now();
               save();
@@ -7686,6 +7695,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (result.action === 'return') {
             hold = '';
             if (!advance(index, true)) {
+              if (hold && retreatState.afterStop && index > 0 && /acima do limite/.test(hold)) {
+                retreatState.area = levels[index - 1];
+                hold += ' Tentando a área anterior.';
+              }
               cfg.retreatState = retreatState = {
                 ...retreatState,
                 phase: 'rest',
