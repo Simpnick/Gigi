@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.4
+// @version      2.5.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.4';
+    host.dataset.version = '2.5.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -1795,11 +1795,50 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             rates[side][type] = weaponRate({ name: type }, side);
         return rates;
       }
+      // Uma sessão por perfil. O jogo fornece taxas truncadas, não contadores absolutos.
+      const watch255 = { start:Date.now(), spent:0, elapsed:0, retreats:0, breaks:0 };
+      function huntSummary255(){
+        const h=state.hunt255;
+        if(!h || !Number.isFinite(h.at) || Date.now()-h.at>600000 || h.at> Date.now() ||
+           (latest?.zone && latest.zone!==h.zone))
+          return 'Medindo XP, poções e recuos da caça…';
+        const income=h.confidence ? '≈ '+fmt(h.net)+' ouro/h após poções' : 'ouro em avaliação';
+        return '≈ '+fmt(h.xp)+' XP/h · '+income+' · '+fmt(h.retreats)+' recuos em '+fmt(Math.round(h.seconds/60))+' min';
+      }
+      function huntClock255(text){
+        const m=text.trim().match(/^(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)min\s*)?(?:(\d+)s)?$/);
+        if(!m?.[0])return;
+        const sec=[86400,3600,60,1].reduce((s,f,i)=>s+f*Number(m[i+1]||0),0);
+        return {sec,span:m[1]?3600:m[2]?60:1};
+      }
+      function huntDelta255(a,p){
+        const seconds=(p.at-a.at)/1000;
+        if(seconds<150||seconds>600||p.sec<a.sec||p.deaths<a.deaths||
+          seconds<p.sec-a.sec-a.span-5||seconds>p.sec-a.sec+p.span+5)return;
+        const rates={area:p.area,signature:p.signature,at:p.at,seconds:Math.round(seconds),
+          deaths:Math.round((p.deaths-a.deaths)*3600/seconds),retreats:p.retreats-a.retreats};
+        const uncertainty={};
+        for(const k of ['xp','kills','gold']){
+          // O jogo usa pelo menos 60 s para a taxa. A partir de 1 h esconde os segundos.
+          const step=v=>v<1e5?1:10**(Math.floor(Math.log10(v))-2);
+          const lo=v=>v[k]*Math.max(60,v.sec-1);
+          const hi=v=>(v[k]+step(v[k]))*Math.max(60,v.sec+v.span-1);
+          const lower=(lo(p)-hi(a))/seconds,upper=(hi(p)-lo(a))/seconds;
+          if(!Number.isFinite(upper)||upper<0)return;
+          rates[k]=Math.max(0,Math.round((lower+upper)/2));
+          uncertainty[k]=Math.ceil((upper-lower)/2);
+        }
+        const covered=p.elapsed-a.elapsed>=seconds*900 && p.breaks===a.breaks;
+        rates.potionCost=covered?Math.ceil((p.spent-a.spent)*3600/seconds):null;
+        rates.net=covered?rates.gold-rates.potionCost:null;
+        rates.goldError=uncertainty.gold;
+        rates.confidence=covered && uncertainty.gold<=Math.max(1,rates.gold*.25);
+        rates.stable=uncertainty.xp<=Math.max(1,rates.xp*.2)&&uncertainty.kills<=Math.max(1,rates.kills*.2);
+        return rates;
+      }
       function sampleHunt(list) {
-        const now = recent(),
-          sess = document.querySelector('#cSess')?.textContent || '';
-        const m = sess.match(/Sessão\s*(?:(\d+)\s*h\s*)?(?:(\d+)\s*min\s*)?(?:(\d+)\s*s)?/);
-        const sec = Number(m?.[1] || 0) * 3600 + Number(m?.[2] || 0) * 60 + Number(m?.[3] || 0);
+        const now = recent();
+        const {sec,span}=huntClock255(document.querySelector('#cSess h4 small')?.textContent||'')||{};
         const signature = list
           .filter((t) => t.equipped)
           .map((t) => t.id + '@' + t.power)
@@ -1822,9 +1861,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           sec,
           area,
           signature,
-          xp: (latest.xp * sec) / 3600,
-          kills: (latest.kills * sec) / 3600,
-          gold: (latest.gold * sec) / 3600,
+          span,...watch255,
+          xp: latest.xp,
+          kills: latest.kills,
+          gold: latest.gold,
           deaths: latest.deaths,
         };
         if (
@@ -1832,19 +1872,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           a.area !== area ||
           a.signature !== signature ||
           a.sec > sec ||
-          Math.abs((now - a.at) / 1000 - (sec - a.sec)) > 15
+          a.start!==point.start || now<a.at || now-a.at>600000
         ) {
           ai.anchor = point;
           return;
         }
-        const dt = sec - a.sec;
-        if (dt < 150) return;
+        if (now-a.at < 150000) return;
+        const rates=huntDelta255(a,point);
+        if(!rates)return;
         ai.anchor = point;
-        const rates = { area, signature, at: now, seconds: dt };
-        for (const k of ['xp', 'kills', 'gold', 'deaths']) {
-          if (point[k] < a[k]) return;
-          rates[k] = Math.round(((point[k] - a[k]) * 3600) / dt);
-        }
+        rates.aim255=lineupCfg.lastAim;
+        state.hunt255={...rates,zone:latest.zone};
         ai.memory.unshift(rates);
         ai.memory.length = Math.min(24, ai.memory.length);
       }
@@ -1884,7 +1922,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             r.signature === current.signature &&
             now - r.at < 600000,
         );
-        const danger = sample?.deaths ?? (latest.deaths > 0 ? 2 : 0);
+        const danger = sample?.retreats>=2 ? Math.max(2,sample.deaths) :
+          sample?.deaths ?? (latest.deaths > 0 ? 2 : 0);
         const ctx = {
           rates: formationRates(),
           killsPerHour: sample?.kills ?? latest.kills,
@@ -1920,11 +1959,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if (trial.signature !== current.signature) ai.trial = null;
             else if (samples.length >= 2) {
               const before = trial.before;
-              const lost = samples
+              const unsafe = samples.slice(0,2).every(x =>
+                (x.deaths>before.deaths && x.deaths>=2) ||
+                (x.retreats>=2 && x.retreats>before.retreats && x.xp<=before.xp) ||
+                (x.confidence && before.confidence && before.net>before.goldError &&
+                  x.net < -x.goldError && x.stable && before.stable && x.xp<=before.xp));
+              const lost = unsafe || samples
                 .slice(0, 2)
                 .every(
                   (x) =>
-                    x.kills < before.kills * 0.88 &&
+                    x.stable && before.stable && x.kills < before.kills * 0.88 &&
                     x.xp < before.xp * 0.88 &&
                     x.deaths >= before.deaths,
                 );
@@ -1942,7 +1986,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                     reference: w.id,
                     rollback: true,
                     gain: 0,
-                    reason: 'Restaurar conjunto anterior · queda de XP e abates em duas janelas',
+                    reason: unsafe ? 'Restaurar conjunto anterior · mais risco ou prejuízo após poções' :
+                      'Restaurar conjunto anterior · queda de XP e abates em duas janelas',
                   },
                 ];
                 build.summary = changes[0].reason;
@@ -1961,6 +2006,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         ai.baseline = sample || null;
         if (holdGear()) changes = [];else damagePlan(list);
+        if(!solo&&!party?.valid&&position==='Frente'&&weaponName(list.find(t=>t.equipped&&t.slot==='Arma'))==='Maça')
+          changes=changes.filter(t=>t.rollback||t.slot!=='Arma'||weaponName(t)==='Maça');
       }
       function holdGear() {
         return !!(bank.trial || state.workshop.craftPending || ai.upgrading);
@@ -1981,7 +2028,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         card.className = 'card';
         card.innerHTML =
           '<h2 id="role2">Build adaptativa</h2><p id="pick2" class="good"></p><p id="next2"></p><p id="forgeWhy" class="warn"></p><button class="grow">Ver plano de melhorias</button>';
-        root.firstElementChild.after(card);
+        const readout=document.createElement('p');readout.id='rank255';readout.style.whiteSpace='pre-line';
+        card.append(readout);root.firstElementChild.after(card);
         card.querySelector('button').onclick = () => show(7);
       }
       function forgeWarning() {
@@ -2446,9 +2494,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (event.isTrusted && event.target?.closest?.('#fpan, [data-a=fopen]')) {
             releaseFormation(ownedFormation);
             formationInput++;formationSeen=0;stamp=0;
-            if((event.type==='change'&&event.target.matches('[data-ch=fslot]'))||
+            if((event.type==='change'&&event.target.matches('[data-ch=fslot],[data-ch=faim]'))||
               (event.type==='click'&&event.target.closest('[data-a=fk]'))){
-              lineupCfg.pending=null;lineupCfg.manualUntil=Date.now()+600000;
+              lineupCfg.pending=null;lineupCfg.aimPending=null;lineupCfg.aimStudy=null;ai.anchor=null;lineupCfg.manualUntil=Date.now()+600000;
               lineupText('Posições manuais por 10 minutos.');mods.save();
             }
           }
@@ -2518,6 +2566,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const panel=document.createElement('section');panel.className='card';
         panel.innerHTML='<h2>Formação</h2><label><input id="autoLineup" type="checkbox"> Ajustar frente e retaguarda</label><p class="good" id="lineupState"></p><p>Prioriza a sobrevivência após morte ou recuo. Mudar as posições à mão pausa o ajuste por 10 minutos.</p>';
         section.before(panel);
+        for(const [key,label] of [['study','Aprender com o ranking'],['learnAim','Testar alvos em caçadas seguras']]){
+          const row=document.createElement('label'),input=document.createElement('input');
+          input.type='checkbox';input.checked=lineupCfg[key]!==false;
+          input.onchange=()=>{lineupCfg[key]=input.checked;
+            if(key==='study')state.publicMeta.enabled=input.checked;
+            if(key==='learnAim'){lineupCfg.aimStudy=null;lineupCfg.aimPending=null}
+            mods.save();};
+          row.append(input,' '+label);panel.append(row);
+        }
         const control=$('#autoLineup');control.checked=lineupCfg.enabled;
         lineupText(lineupCfg.enabled?(lineupCfg.status||'Aguardando a próxima caçada.'):'Posições manuais.');
         control.onchange=()=>{
@@ -3346,7 +3403,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!priority&&(t.slot!=='Arma'||t.equipped||!squad?.members.length)&&budget--<=0)continue;
           const info = withFicha(t, (box) => {
             readComparison(t, box, items);
-            readTeamDps(box,t,squad);
+            readTeamDps(box,t,squad,items);
             if(!t.equipped&&(t.firstFit||t.slot==='Amuleto')){
               const text=box.innerText;
               const row=text.split('\n').find(r=>r.startsWith((t.slot==='Arma'?'Dano por segundo':'Ataque')+'\t'));
@@ -3688,13 +3745,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               Number.isSafeInteger(order.n)
                 ? order.n
                 : 0;
+            const used=Math.max(0, huntPrev.stock + bought - stock);
+            if(stock>huntPrev.stock && !bought)watch255.breaks++;
+            watch255.elapsed+=elapsed;
+            watch255.spent+=used*prices[type];
             huntSamples.push({
               start: huntPrev.at,
               elapsed,
-              used: Math.max(0, huntPrev.stock + bought - stock),
+              used,
             });
           }
         }
+        // Descanso confirmado pelo recuo também ocupa tempo da mesma janela.
+        if(!active && huntPrev && state.mapAdvance?.retreatState?.phase==='rest' &&
+           at>huntPrev.at && at-huntPrev.at<=15000)watch255.elapsed+=at-huntPrev.at;
         huntPrev = { at, stock, type, active };
         const e = finances().economy;
         if (e.ready && e.paused !== huntAlert) {
@@ -3995,6 +4059,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function drawQuick(){
         const box=$('#quick');if(!box)return;
+        const metaLine=$('#rank255');
+        const info=lineupCfg.enabled&&lineupCfg.study!==false&&policy.equip?publicMeta.summary():'Estudo do ranking pausado';
+        if(metaLine)metaLine.textContent=[info,huntSummary255(),guildNote255(),lineupCfg.lastAim?'Alvo · '+(aimNames255[lineupCfg.lastAim]||'Atual'):''].filter(Boolean).join('\n');
+        const caption=$('#study255');if(caption){caption.textContent=info;caption.title=info;}
         const list=quickSettings();
         if(!box.childElementCount){
           list.forEach(([k,title],i)=>{
@@ -4069,7 +4137,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const tools=document.createElement('div');tools.className='directTools';
         for(const [name,el] of [['Equipamento',buildCard],['Previsões',lab],['Decisões',simulator],['Dicas',tips]])tools.append(makeButton(name,()=>more(name,el)));
         tools.append(makeButton('Últimas ações',()=>openRule('log')));
-        dashboard.append(stats,links,summary,hint,$('#quick'),tools);
+        const study=makeButton('Ranking',()=>more('Equipamento',buildCard));study.id='study255';
+        study.style.cssText='display:block;max-width:100%;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c5ed98;font-size:15px;margin:5px 0';
+        dashboard.append(stats,links,study,summary,hint,$('#quick'),tools);
         for(const d of [level,tips]){d.querySelector('summary').hidden=true;d.open=true}
         first.remove();auto.remove();
         for(const el of [level,tips,buildCard,simulator,income,lab]){el.hidden=true;root.append(el)}
@@ -5459,9 +5529,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                   }
                 }
               }
-              const best = options.sort(
-                (a, b) => b.projection.score - a.projection.score || a.fee - b.fee,
-              )[0];
+              const best = options.sort(forgeOrder255)[0];
               if(!needs.length)previewCraft('Forja',options,budget,reason||locked);
               if (!best) return msg('forge', reason || locked);
               const { t, kind, i } = best,
@@ -6381,7 +6449,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return visit('encantamento', (p) => {
               const t = candidates[0],
                 kind = weaponName(t);
-              const effect =
+              const preferred =
                 t.slot === 'Picareta'
                   ? 'Fortuna'
                   : t.slot !== 'Arma'
@@ -6393,6 +6461,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                         Lança: 'Investida',
                         Arco: 'Chuva de Setas',
                       }[kind];
+              let effect=t.slot==='Arma'?effect255(kind,preferred,fragile):preferred;
               if (!effect) return false;
               const pick = () =>
                 [...p.querySelectorAll('[data-a=enpickit]')].find(
@@ -6403,6 +6472,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const none = p.querySelector('[data-a=encatset][data-c=""]');
               if (!ok(none)) return false;
               if (none.getAttribute('aria-pressed') !== 'true') none.click();
+              if(effect!==preferred&&![...p.querySelectorAll('[data-a=enk]')].some(b=>ok(b)&&b.innerText.split('\n')[0]===effect&&b.innerText.includes('Ainda não tem')))effect=preferred;
               const spell = [...p.querySelectorAll('[data-a=enk]')].find(
                 (b) =>
                   b.innerText.split('\n')[0] === effect && b.innerText.includes('Ainda não tem'),
@@ -7348,7 +7418,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const i=metal==='Couro'?0:tiers.indexOf(metal);
           if(!part||i<0||name!==kind+' de '+metal)return ['Receita não identificada',''];
           const lv=[1,5,15,40,80,200,500,1000,2500,6000,15000,40000,100000][i];
-          const fee=Math.round(Math.round(15*(lv+4)**1.05)*10*(i>=11?.85:1));
+          const fee=Math.round(Math.round(15*(lv+4)**1.05)*10*(i===12?.60:i===11?.85:1));
           const inputs=new Map([[i>1?'Lingote de '+metal:metal==='Madeira'?'Tábua':metal,part[0]]]);
           if(part[1])inputs.set('Tábua',(inputs.get('Tábua')||0)+part[1]);
           let cost=fee,missing=[];
@@ -8603,6 +8673,34 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return 'Dois recuos por vida baixa em 10 min. Voltando ao nível '+fmt(next)+' por pelo menos 30 min.';
         }
         let lastVitals, deathCount, lastCheck=0, lastCamp=0, lastLine='';
+        // O HUD não informa quem sofreu Ferida. Em áreas elegíveis só aumentamos
+        // a margem depois de dano observado, sem afirmar que o efeito está ativo.
+        function forecast255(previous,rates,area,now,limit,poison){
+          const same=previous?.area===area && previous.rates?.length===rates.length &&
+            now>=previous.at && now-previous.at<2500;
+          const old=same?previous:null;
+          const venomUntil=poison?now+4000:(old?.venomUntil||0);
+          const hits=rates.map((v,i)=>old?Math.max(0,old.rates[i]-v):0);
+          const bleedUntil=hits.map((hit,i)=>area>100 && hit>=1?now+10000:(old?.bleedUntil[i]||0));
+          // Quedas sucessivas em intervalos curtos podem ser pequenas por atualização.
+          const history=(old?.history||[]).filter(v=>now-v.at<=1400);
+          if(!history.length||now-history.at(-1).at>=100)history.push({at:now,rates});
+          const drops=rates.map((v,i)=>Math.max(hits[i],...history.map(t=>t.rates[i]-v)));
+          const bursts=drops.map((drop,i)=>drop>=12?
+            Math.max(Math.ceil(drop),old?.until[i]>now?old.bursts[i]:0):
+            old?.until[i]>now?old.bursts[i]:0);
+          const until=drops.map((d,i)=>d>=12?now+1800:(old?.until[i]||0));
+          let danger=limit, risk='';
+          for(const [i,pct] of rates.entries()){
+            const wound=bleedUntil[i]>now, venom=venomUntil>now;
+            const margin=Math.min(60,limit+bursts[i]+(wound?4:0)+(venom?6:0));
+            if(pct<=margin&&margin>=danger){
+              danger=margin;
+              risk=venom?'risco de veneno':wound?'risco de Ferida':bursts[i]?'queda rápida de vida':'';
+            }
+          }
+          return {area,at:now,rates,history,venomUntil,bleedUntil,bursts,until,danger,risk};
+        }
         function teamLife(bar,health,area,now,limit){
           const bars=[...bar.querySelectorAll('.htm > i')];
           const rates=bars.map(el=>{
@@ -8614,17 +8712,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const main=health?.maxHp>0?100*health.hp/health.maxHp:NaN;
           if(!valid&&!Number.isFinite(main))return;
           const percent=valid?Math.min(...rates,Number.isFinite(main)?main:100):main;
-          const previous=lastVitals;
-          const gap=previous?now-previous.at:0;
-          const same=previous&&previous.area===area&&gap>=0&&gap<2500;
-          // Um golpe grande pode atravessar o limite antes da próxima atualização.
-          const drop=same?previous.percent-percent:0;
-          const burst=drop>=12?Math.min(60,Math.ceil(drop+limit)):0;
-          const danger=Math.max(limit,burst,same&&previous.until>now?previous.burst:0);
+          const selected=bars.findIndex(el=>el.classList.contains('sel'));
+          if(valid&&selected>=0&&Number.isFinite(main))rates[selected]=Math.min(rates[selected],main);
+          const forecast=forecast255(lastVitals,valid?rates:[main],area,now,limit,
+            !!q('#rFight .tg .sty.veneno'));
           const down=valid&&rates.some(v=>v===0);
-          lastVitals={area,percent,at:now,burst:danger,until:burst?now+1800:same?previous.until:0,
+          lastVitals={...forecast,percent,
             stock:hudStock(),hidden:document.hidden,down};
-          return {hp:Math.max(1,Math.round(percent*100)),maxHp:10000,limit:danger,down};
+          return {hp:Math.max(1,Math.round(percent*100)),maxHp:10000,limit:forecast.danger,risk:forecast.risk,down};
         }
         function checkDeath(now){
           if(now-lastCheck<900)return;
@@ -8737,12 +8832,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(result.action==='retreat'){
             result.state.healthRetreat=hp*100<=threshold*maxHp;
             if(health.down)result.reason='Aliado caído ou com vida crítica. Recuando.';
-            else if(!shortage)result.reason='Recuo · vida mínima da equipe em '+Math.ceil(hp*100/maxHp)+'%.';
+            else if(!shortage)result.reason='Recuo · vida mínima da equipe em '+Math.ceil(hp*100/maxHp)+'%'+
+              (health.risk?' · '+health.risk:'')+'.';
             if(unsafe)result.reason='Recuo preventivo · '+(freezing===true?'aba entrando em suspensão.':'sem atualização recente do jogo.');
           }
           if(camp&&retreatState.phase==='retreat'&&result.state.phase==='rest'){
             lastCamp=now;
-            if(result.state.healthRetreat){lineupCfg.lastWipe=now;lineupCfg.next=0}
+            if(result.state.healthRetreat){watch255.retreats++;lineupCfg.lastWipe=now;lineupCfg.next=0}
             notice('Recuo confirmado · equipe no acampamento.');
             const lower=confirmedRest(cfg,result.state,now);
             if(lower){notice(lower);result.reason=lower}
@@ -9252,8 +9348,66 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         );
       }
       function armorSlot(slot){return ['Capacete','Peitoral','Calças','Botas'].includes(slot)}
+      // As fichas de amuleto mostram variação de atributos, não DPS.
+      function charmCard(box,t,w){
+        const table=box.querySelector('.fxp[data-k=cmp]:not([hidden]) .cmp.fxc');
+        if(!w?.id||!table)return;
+        const names=[...table.querySelectorAll('.cmph .fxvs .fxit b')].map(x=>x.textContent.trim());
+        if(names.length!==2||names[0]!==w.name||names[1]!==t.name)return;
+        const delta=(label,percent)=>{
+          const rows=[...table.querySelectorAll('tr')].filter(r=>r.cells[0]?.textContent.trim()===label);
+          if(rows.length!==1||rows[0].cells.length!==3)return;
+          const raw=rows[0].cells[2].textContent.trim();
+          if(raw==='—')return 0;
+          const match=raw.match(/^([+−-])\s*(.+)$/);
+          if(!match)return;
+          const v=percent?(/^(\d+)(,\d+)?\s*%$/.test(match[2])?Number(match[2].replace('%','').replace(',','.')):NaN)
+            : cardDamageNumber(match[2])?.value;
+          return Number.isFinite(v)?v*(match[1]==='+'?1:-1):undefined;
+        };
+        const attack=delta('Ataque'),crit=delta('Chance de crítico',true),res=delta('Resistência',true);
+        if([attack,crit,res].every(Number.isFinite)&&Math.abs(crit)<=100&&Math.abs(res)<=100)
+          return {attack,crit,res,reference:w.id};
+      }
+      function charmGain(c,w){
+        if(!c||!w||w.manualLock||c.reference!==w.id)return NaN;
+        if(c.res<0||c.attack<0||c.crit<0)return c.res<=0&&c.attack<=0&&c.crit<=0?-1:NaN;
+        return c.attack||c.crit||c.res;
+      }
+      function assignCharms(list){
+        const worn=list.find(t=>t.equipped&&t.slot==='Amuleto');
+        const free=list.filter(t=>t.equipped===false&&t.slot==='Amuleto'&&t.id&&t.power>0&&
+          !t.manualLock&&t.id!==policy.skip&&!(ai.blocked[t.id]>Date.now())&&!(state.partnerBlocked?.[t.id]>Date.now()));
+        if(worn)changes=changes.filter(x=>x.slot!=='Amuleto');
+        const options=[];
+        for(const m of party.members)m.bestCharm=null;
+        for(const t of free){
+          if(changes.some(x=>x.id===t.id))continue;
+          for(const m of [null,...party.members]){
+            if(m&&!m.options.Amuleto?.some(o=>o.id===t.id&&o.name===t.name&&o.power===t.power))continue;
+            const w=m?m.worn.Amuleto:worn,c=m?m.charms?.[t.id]:t.charm;
+            if(m&&w===null){options.push({m,t,empty:true});continue}
+            if(w&&!w.manualLock&&(!m||!w.special)&&charmGain(c,w)>0)
+              options.push({m,t,c,front:(m?m.line:position)==='Frente'});
+          }
+        }
+        const protect=build?.role==='Sobrevivência';
+        const defense=o=>o.front?o.c.res:0;
+        options.sort((a,b)=>Number(!!b.empty)-Number(!!a.empty)||(a.empty?b.t.power-a.t.power:
+          (protect?defense(b)-defense(a):0)||b.c.attack-a.c.attack||b.c.crit-a.c.crit||defense(b)-defense(a)||b.c.res-a.c.res));
+        const used=new Set(),owners=new Set();
+        for(const {m,t,c} of options){
+          if(used.has(t.id)||owners.has(m))continue;
+          used.add(t.id);owners.add(m);
+          if(m)m.bestCharm=t.id;
+          else changes.unshift({...t,reference:worn.id,gain:charmGain(c,worn),
+            reason:'Amuleto · '+(c.attack?'+'+fmt(c.attack)+' de ataque':c.crit?'+'+fmt(c.crit)+' p.p. de crítico':'+'+fmt(c.res)+' p.p. de resistência')});
+        }
+      }
+
       function frontDefense(list){
         if(!party?.valid||!position||!party.members.length||holdGear()||ai.trial||changes.some(t=>t.rollback))return;
+        assignCharms(list);
         const free=list.filter(t=>armorSlot(t.slot)&&t.equipped===false&&t.id&&t.power&&!t.manualLock&&
           t.id!==policy.skip&&!(ai.blocked[t.id]>Date.now())&&!(state.partnerBlocked?.[t.id]>Date.now()));
         const choices=[];
@@ -9281,11 +9435,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           else changes.unshift({...t,gain:c.delta,reference:c.reference,metric:c.metric,reason:'Linha de frente · +'+fmt(c.delta)+' s de sobrevivência'});
         }
       }
-      function readTeamDps(box,t,squad){
-        if(t.equipped||(!armorSlot(t.slot)&&t.slot!=='Arma')||!squad?.valid||!squad.members.length)return;
+      function readTeamDps(box,t,squad,items){
+        if(t.equipped||(!armorSlot(t.slot)&&t.slot!=='Arma'&&t.slot!=='Amuleto')||!squad?.valid||!squad.members.length)return;
         const selected=()=>box.querySelector('[data-a=fcmp].on');
         const pick=id=>box.querySelector('[data-a=fcmp][data-h="'+id+'"]');
         if(selected()?.dataset.h!=='-1')return;
+        if(t.slot==='Amuleto')t.charm=charmCard(box,t,items.find(w=>w.equipped&&w.slot==='Amuleto'));
         try{
           for(const m of squad.members){
             const w=m.worn[t.slot];
@@ -9294,6 +9449,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(!b?.offsetWidth||b.disabled||b.textContent.trim()!==m.name)continue;
             b.click();
             if(selected()?.dataset.h!==m.id||selected().textContent.trim()!==m.name)continue;
+            if(t.slot==='Amuleto'){
+              const c=charmCard(box,t,w);
+              if(c)(m.charms??={})[t.id]=c;
+              continue;
+            }
             if(!w){
               const c=cardDamage(box,t,null,m.name);
               if(c?.delta>0)(m.dps??={})[t.id]=c;
@@ -9307,17 +9467,38 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
         }finally{if(selected()?.dataset.h!=='-1')pick('-1')?.click()}
       }
-      function keepMace(owner,next){
-        // A resistência da Maça é exclusiva do portador e não aparece no DPS da ficha.
-        return (owner.line==='Frente'||build?.role==='Sobrevivência')&&
-          weaponName(owner.worn.Arma)==='Maça'&&weaponName(next)!=='Maça';
+
+      function metaFit(t,line){
+        const value=metaFit255(weaponName(t),line);
+        return Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
       }
+      function keepMace(owner,next,change){
+        if(weaponName(owner.worn.Arma)!=='Maça'||weaponName(next)==='Maça')return false;
+        if(build?.role==='Sobrevivência')return true;
+        if(owner.line!=='Frente')return false;
+        // A Maça contribui com 12 pontos de resistência. Exigir margem real na caçada.
+        const now=Date.now(),map=state.mapAdvance;
+        if(!map||now-lineupCfg.lastWipe<600000||now<map.saferUntil||map.pending||
+          map.lowLifeTrips?.some(x=>now-x.at<600000)||!ai.baseline||ai.baseline.deaths!==0||
+          now-ai.baseline.at>360000||!(ai.baseline.kills>0)||document.hidden||
+          !/lutando/i.test(document.querySelector('#rFight')?.textContent||'')||
+          /risco (alto|médio)/i.test(document.querySelector('#rFight')?.textContent||'')||
+          !(hudStock()>escapeStock())||finances().economy?.paused)return true;
+        const team=rowStats()?.members,me=team?.[Number(owner.id)+1];
+        const lives=[...document.querySelectorAll('#hpw .htm > i')];
+        if(!me?.lifeMeasured||me.life<45||lives.length!==team.length||
+          lives.some(el=>el.classList.contains('dn')||!(parseFloat(el.querySelector('b')?.style.height)>=75)))return true;
+        // Na primeira passagem de uma permuta ainda estamos apenas lendo as duas fichas.
+        if(!change)return false;
+        return !(change.reference===owner.worn.Arma.id&&change.delta>=(change.estimate-change.delta)*.15);
+      }
+
       function damagePlan(list){
         if(!party?.valid||!position||!party.members.length||ai.trial||changes.some(x=>x.rollback))return;
         const main=list.find(t=>t.slot==='Arma'&&t.equipped);
         if(!main)return;
         const owners=[{id:'-1',worn:{Arma:main},line:position},...party.members];
-        const dp=new Map([[0,{score:0,filled:0,moves:[]}]]);
+        const dp=new Map([[0,{score:0,fit:0,filled:0,moves:[]}]]);
         for(const t of list){
           if(t.slot!=='Arma'||t.equipped!==false||!t.power||!t.id||t.manualLock||t.id===policy.skip||
             ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now())continue;
@@ -9326,18 +9507,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const w=m.worn.Arma, c=i?m.dps?.[t.id]:t.comparison;
             if(!['Frente','Atrás'].includes(m.line)||!c?.includesPosition||c.metric!=='Dano por segundo'||
               !Number.isFinite(c.delta)||!(c.delta>0)||!Number.isFinite(c.estimate)||!(c.estimate>0)||
-              (w?(c.reference!==w.id||c.estimate<=c.delta||w.manualLock||keepMace(m,t)):(w!==null||!c.firstFit||c.reference!==null))||
+              (w?(c.reference!==w.id||c.estimate<=c.delta||w.manualLock||keepMace(m,t,c)):(w!==null||!c.firstFit||c.reference!==null))||
               (i&&w?.special&&!w.star)||
               (i&&!m.options.Arma.some(x=>x.id===t.id&&x.power===t.power&&x.name===t.name)))continue;
             for(const [mask,r] of prev){
               const dest=mask|(1<<i);
-              if(dest===mask||dp.get(dest)?.score>=r.score+c.delta)continue;
-              dp.set(dest,{score:r.score+c.delta,filled:r.filled+Number(!w),moves:[...r.moves,{m,t,c}]});
+
+              const score=r.score+c.delta,fit=r.fit+metaFit(t,m.line),old=dp.get(dest);
+              if(dest===mask||(old&&(old.score>score||old.score===score&&old.fit>=fit)))continue;
+              dp.set(dest,{score,fit,filled:r.filled+Number(!w),moves:[...r.moves,{m,t,c}]});
             }
           }
         }
         // Primeiro maximiza o número de aliados armados, depois o ganho da equipe.
-        const best=[...dp.values()].sort((x,y)=>y.filled-x.filled||y.score-x.score)[0];
+        const best=[...dp.values()].sort((x,y)=>y.filled-x.filled||y.score-x.score||y.fit-x.fit)[0];
         changes=changes.filter(t=>t.slot!=='Arma');
         for(const m of party.members)m.bestWeapon=null;
         for(const {m,t,c} of best.moves){
@@ -9382,16 +9565,42 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         };
         const origin=score(layout);
         if(!origin)return;
-        const base={...layout,...origin,steps:[]};
-        const queue=[base], seen=new Set([key(base)]);
+
+        // Até 72 estados. Primeiro classifica todos os destinos, depois procura uma
+        // rota segura. Nunca executa uma etapa perigosa para chegar a um destino bom.
+        const universe=new Map();
+        const fits=team.map(t=>[metaFit(t.weapon,'Frente'),metaFit(t.weapon,'Atrás')]);
+        function enumerate(prefix,left){
+          if(left.length){
+            const tried=new Set();
+            for(const [i,h] of left.entries()){
+              if(tried.has(h))continue;
+              tried.add(h);enumerate([...prefix,h],left.filter((_,j)=>j!==i));
+            }
+            return;
+          }
+          for(const k of ['13','22','31']){
+            const f={k,seats:prefix},s=score(f);
+            if(!s)continue;
+            const fit=prefix.reduce((n,h,i)=>n+(h<0?0:fits[h][i<+k[0]?0:1]),0);
+            universe.set(key(f),{...f,...s,fit});
+          }
+        }
+        if(layout.seats.length!==4||!team.every((_,i)=>layout.seats.includes(i))||
+          layout.seats.filter(i=>i!==-1).length!==count)return;
+        enumerate([],layout.seats);
+        const base=universe.get(key(layout));
+        if(!base)return;
+        base.steps=[];
+        const queue=[base],seen=new Set([key(base)]);
         for(const f of queue){
-          if(f.steps.length>=3)continue;
           function add(k,seats,action){
-            const next={k,seats},s=score(next);
-            if(!s||seen.has(key(next))||s.safety<origin.safety*(careful ? .98 : .75)||
-               s.damage<origin.damage*(emergency ? .90 : .995))return;
-            seen.add(key(next));
-            queue.push({...next,...s,steps:f.steps.concat({...next,action})});
+            const id=key({k,seats}),next=universe.get(id);
+            if(!next||seen.has(id)||next.safety<origin.safety*(careful ? .98 : .90)||
+               next.damage<origin.damage*(emergency ? .90 : .995))return;
+            seen.add(id);
+            next.steps=f.steps.concat({k,seats,action});
+            queue.push(next);
           }
           for(let j=0;j<4;j++)for(let h=0;h<count;h++){
             const seats=f.seats.slice(),from=seats.indexOf(h);
@@ -9403,14 +9612,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         const safest=Math.max(...queue.map(f=>f.safety));
         const pool=queue.filter(f=>f.safety>=safest*(emergency ? .97 : careful ? .93 : .75));
-        const best=pool.sort((a,b)=>b.damage-a.damage||b.safety-a.safety||a.steps.length-b.steps.length)[0];
+        const best=pool.sort((a,b)=>b.damage-a.damage||b.safety-a.safety||b.fit-a.fit||a.steps.length-b.steps.length)[0];
         if(!best?.steps.length)return;
         const gain=best.damage/origin.damage-1, guard=best.safety/origin.safety-1;
         if(gain<.005&&guard<.08)return;
         if(best.steps.length>1){
           // A primeira ação precisa melhorar o resultado por si ou preparar uma troca sem piorá-lo.
           const step=score(best.steps[0]);
-          if(step.damage<origin.damage*.995||step.safety<origin.safety*.98)return;
+          if(step.damage<origin.damage*(emergency ? .90 : .995)||step.safety<origin.safety*.98)return;
         }
         return {step:best.steps[0],gain,guard,more:best.steps.length>1};
       }
@@ -9433,15 +9642,27 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const defense=Object.entries(m.worn).filter(([slot,t])=>armorSlot(slot)&&t?.id&&t.power>0);
           const life=baseline('Tempo até cair',defense.map(([,t])=>t.id));
           const dps=baseline('Dano por segundo',[w.id]);
+
+          // Não confundir o índice de armadura com segundos medidos na ficha.
           const armor=defense.reduce((sum,[,t])=>sum+t.power,0);
-          members[id]={name:m.name,line:m.line,weapon:w,armor,life,dps};
+          members[id]={name:m.name,line:m.line,weapon:w,armor,life,dps,
+            lifeMeasured:life>0,dpsMeasured:dps>0};
         }
         const measured=members.every(m=>m.dps>0),resistance=members.every(m=>m.life>0);
+
+        // Escala relativa dos aliados medidos nesta mesma caçada. Se não houver
+        // referência, usa índices de Poder sem anunciar um valor em DPS ou segundos.
+        const ratio=values=>{
+          const sorted=values.filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);
+          return sorted.length?sorted[Math.floor((sorted.length-1)/2)]:1;
+        };
+        const lifeScale=ratio(members.map(t=>t.life/t.armor));
+        const damageScale=ratio(members.map(t=>t.dps*100/weaponRate(t.weapon,t.line)/t.weapon.power));
         for(const t of members){
-          const base=measured?t.dps*100/weaponRate(t.weapon,t.line):t.weapon.power;
+          const base=t.dpsMeasured?t.dps*100/weaponRate(t.weapon,t.line):t.weapon.power*damageScale;
           t.front=base*weaponRate(t.weapon,'Frente')/100;
           t.back=base*weaponRate(t.weapon,'Atrás')/100;
-          if(!resistance)t.life=t.armor;
+          if(!t.lifeMeasured)t.life=t.armor*lifeScale;
         }
         return {members,measured,resistance};
       }
@@ -9467,6 +9688,322 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return {k,seats,fields,aim};
       }
       const lineupCfg=(state.lineup??={enabled:policy.equip===true});
+      function createPublicMeta({state,save,signal,clearGame}){
+        // Somente botões de leitura do jogo. Nada da mochila e nenhum nome salvo.
+        const pref=state.publicMeta??={};
+        const weapons=['Espada','Machado','Maça','Lança','Arco','Grimório'];
+        const q=(s,r=document)=>r?.querySelector(s);
+        const all=(s,r=document)=>Array.from(r?.querySelectorAll(s)||[]);
+        const digits=s=>Number((s||'').replace(/\D/g,''));
+        const text=e=>e?.textContent.trim()||'';
+        const type=s=>weapons.find(k=>s===k||s?.startsWith(k+' de '));
+        const level=()=>Number(state.hero)||0;
+        const team=()=>party?.valid?party.members.length+1:solo?1:0;
+        const band=n=>[1,5,15,40,50,80,200,250,500,1000,2500,6000,15000,40000,100000].filter(v=>v<=n).length;
+        const cohort=()=>[band(level()),team(),ai.revision||0].join('/');
+        const comparable=n=>level()>0&&n>0&&band(n)===band(level())&&Math.abs(n-level())<=Math.max(5,.25*level());
+        const hour=3600000;
+        let next=Date.now()+45000, pending=null, batch=null;
+        const useful=()=>pref.enabled!==false&&pref.result?.cohort===cohort()&&
+          comparable(pref.result.level)&&Date.now()>=pref.result.at&&Date.now()-pref.result.at<6*hour&&pref.result.n>=4;
+        function score(name,line){
+          const w=type(name);
+          if(!w||!useful())return 0;
+          // A ficha não revela a posição. Aplicar apenas a regra local de alcance.
+          const factor=team()===1?1:line==='Frente'&&['Arco','Grimório'].includes(w) ? 0.92 : 
+            line==='Atrás'&&['Espada','Machado','Maça'].includes(w) ? 0.7 : 1;
+          return Math.min(1,(pref.result.counts[w]||0)/pref.result.n)*factor;
+        }
+        function effect(name){
+          const w=type(name);
+          if(!w||!useful()||!(pref.result.counts[w]>=4))return '';
+          const votes=Object.entries(pref.result.enchants||{}).filter(([k])=>k.startsWith(w+'|'))
+            .sort((a,b)=>b[1]-a[1]);
+          if(!votes.length||votes[0][1]<3||votes[0][1]*2<=pref.result.counts[w]||
+            votes[0][1]===(votes[1]?.[1]||0))return '';
+          return votes[0][0].split('|')[1];
+        }
+        function summary(){
+          if(pref.enabled===false)return 'Ranking desligado';
+          if(!useful())return 'Ranking · '+(batch?.n||0)+'/4 equipes parecidas para comparar';
+          const top=weapons.slice().sort((a,b)=>score(b)-score(a))[0];
+          return 'Ranking · '+(pref.result.counts[top]||0)+' de '+pref.result.n+' equipes usam '+top+' · só para desempate';
+        }
+        function readBuild(box,job){
+          const lv=digits(text(q('.hero.insp p b',box)));
+          const tabs=all('[data-a=insh]',box);
+          if(!comparable(lv)||job.cohort!==cohort()||job.batch!==batch||
+            (tabs.length||1)!==team()||tabs.length>4||tabs.length===1)return;
+          const found=new Set(),enchants=new Set();
+          for(let i=-1;i<team()-1;i++){
+            if(i>=0){
+              const btn=q('[data-a=insh][data-h="'+i+'"]',box);
+              if(!btn||btn.disabled)return;
+              btn.click();
+              if(!q('[data-a=insh].on[data-h="'+i+'"]',box))return;
+            }
+            const items=all('.slots .slot .icard[data-a=insf]',box);
+            const item=items.find(e=>type(text(q('.in b',e)).replace(/^“.*”\s*/,'')));
+            if(!item)return;
+            const w=type(text(q('.in b',item)).replace(/^“.*”\s*/,''));
+            found.add(w);
+            for(const tag of all('.enc',item)){
+              const en=text(tag).replace(/\s+[IVX]+$/,'');
+              if(/^[A-Za-zÀ-ÿ ]{2,32}$/.test(en))enchants.add(w+'|'+en);
+            }
+          }
+          if(!found.size)return;
+          for(const name of found)batch.counts[name]=(batch.counts[name]||0)+1;
+          for(const key of enchants)batch.enchants[key]=(batch.enchants[key]||0)+1;
+          batch.n++;
+          if(job.guild)batch.guilds++;
+          if(batch.n>=4){
+            pref.result={at:Date.now(),cohort:job.cohort,level:level(),n:batch.n,
+              withGuild:batch.guilds,counts:{...batch.counts},enchants:{...batch.enchants}};
+            save();
+          }
+        }
+        function cancel(){
+          if(!pending)return;
+          pending.observer.disconnect();
+          clearTimeout(pending.timer);
+          pending=null;
+        }
+        signal.addEventListener('abort',cancel,{once:true});
+        document.addEventListener('click',e=>{
+          if(e.isTrusted&&e.target.closest?.('[data-a=insp],[data-a=grkf],.prk-ft,.grk-fi,.hero.insp'))cancel();
+        },{capture:true,signal});
+        function observe(box,btn){
+          const name=btn.dataset.n;
+          if(!name||name===account)return;
+          const job={cohort:cohort(),batch,guild:!!q(".prk-fic .prk-fgl",box)};
+          job.observer=new MutationObserver(()=>{
+            if(pending!==job||signal.aborted||!player())return cancel();
+            const hero=q('.hero.insp',box);
+            if(!hero||text(q('h3 .nt',hero))!==name||q('h3 small',hero))return;
+            cancel();
+            try{
+              if(Date.now()<job.until&&pref.enabled!==false)guarded('Ficha pública',()=>readBuild(box,job));
+            }finally{
+              if(q('.hero.insp',box))q('button[data-a=mclose]',box)?.click();
+            }
+          });
+          job.until=Date.now()+12000;
+          job.timer=setTimeout(cancel,45000);
+          pending=job;
+          job.observer.observe(box,{childList:true});
+          btn.click();
+        }
+        function guildProfile(btn,box){
+          const name=text(q('.nm .nt,.who .n.nt',btn));
+          if(!name||btn.disabled||btn.dataset.a!=='grkf')return;
+          const job={};
+          job.observer=new MutationObserver(()=>{
+            if(signal.aborted||!player()||pending!==job)return cancel();
+            const card=q('.grk-fi',box);
+            if(!card||text(q('.fh .t h3 .nt',card))!==name)return;
+            cancel();
+            try{if(pref.enabled!==false)guarded('Comparar guildas',observeGuild255)}
+            finally{q('.fft button[data-a=mclose]',card)?.click()}
+          });
+          job.timer=setTimeout(cancel,20000);
+          pending=job;job.observer.observe(box,{childList:true});btn.click();
+        }
+        function tick(){
+          const now=Date.now();
+          if(pref.enabled===false||pending||now<next||signal.aborted||document.hidden||
+            !level()||!team()||!policy.equip||now-lastMove<5000||!clearGame()||
+            ai.trial||state.partnerWait||state.armorSwap||state.mapAdvance?.pending||
+            q('#loot')?.children.length||shadow.activeElement?.matches('input,textarea,select'))return;
+          const lives=all('#hpw .htm > i');
+          if(!/Combate\s*lutando/i.test(text(q('#rFight')))||!(hudStock()>escapeStock())||
+            (team()>1&&lives.length!==team())||lives.some(e=>e.classList.contains('dn')||!(parseFloat(q('b',e)?.style.height)>=70)))return;
+          const tab=q('.tab[data-a=tab][data-k=ranks]'),p=q('#panel'),box=q('#mbody'),modal=q('#modal');
+          const close=q('.side [data-a=pclose]');
+          if(window.scrollY>1||!tab?.offsetWidth||tab.disabled||!box||!p||!modal||!close)return;
+          if(!batch||batch.cohort!==cohort()||now-batch.start>=hour){
+            if(!batch&&useful()&&now-pref.result.at<hour)return;
+            batch={cohort:cohort(),start:now,ids:new Set(),n:0,guilds:0,attempts:0,counts:{},enchants:{}};
+          }
+          if(batch.n>=10||batch.attempts>=16)return;
+          next=now+90000;
+          batch.attempts++;
+          let previous='',filter='',profile;
+          const active=()=>q('[data-g=rk].on',p)?.dataset.k;
+          const select=k=>all('[data-g=rk][data-a=sub]',p).find(b=>b.dataset.k===k)?.click();
+          tab.click();
+          try{
+            previous=active();
+            if(!previous)return;
+            const guildRound=batch.attempts%4===3&&q('[data-g=rk][data-k=gd]',p);
+            const target=guildRound?'gd':batch.attempts%2?'pow':'boss';
+            if(previous!==target)select(target);
+            if(active()!==target)return;
+            if(guildRound){
+              const guilds=all('button[data-a=grkf]',p);
+              const mine=guilds.find(b=>b.classList.contains('me')||q('.grk-me',b));
+              const picks=[mine,...guilds.filter(b=>b!==mine)].filter(Boolean);
+              const guild=picks.find(b=>!batch.ids.has('guild/'+b.dataset.id));
+              if(guild){batch.ids.add('guild/'+guild.dataset.id);guildProfile(guild,box)}
+              return;
+            }
+            filter=q('[data-a=prkflt].on',p)?.dataset.k;
+            if(!filter)return;
+            if(filter!=='all')q('[data-a=prkflt][data-k=all]',p)?.click();
+            if(!q('[data-a=prkflt][data-k=all].on',p))return;
+            // Até 200 posições públicas. Buscar níveis próximos além do pódio.
+            let peer;
+            for(let i=0;i<7;i++){
+              peer=all('.prk-row[data-a=prkf],.prk-pc[data-a=prkf]',p).find(e=>
+                e.dataset.id&&e.dataset.id!=='me'&&!e.classList.contains('me')&&!q('.grk-me',e)&&
+                !batch.ids.has(e.dataset.id)&&comparable(digits(text(q('.chip[title="Nível"] b',e)||q('.chip b',e)))));
+              if(peer)break;
+              const more=q('[data-a=prkmore]',p);
+              if(!more||more.disabled||i===6)break;
+              more.click();
+            }
+            if(!peer){next=now+150000;return}
+            batch.ids.add(peer.dataset.id);
+            peer.click();
+            profile=q('.prk-fic',box);
+            if(!profile)return;
+            const btn=q('.prk-ft button[data-a=insp]',profile);
+            if(btn&&!btn.disabled)observe(box,btn);
+          }finally{
+            if(profile&&q('.prk-fic',box)===profile)modal.click();
+            if(active()){
+              if(filter&&filter!=='all')all('[data-a=prkflt]',p).find(b=>b.dataset.k===filter)?.click();
+              if(previous&&active()!==previous)select(previous);
+              if(active()&&!modal.offsetWidth)close.click();
+            }else if(q('.tab[data-k=ranks]')?.getAttribute('aria-pressed')==='true'&&!modal.offsetWidth)close.click();
+          }
+          return !!pending;
+        }
+        return {tick,summary,score,effect};
+      }
+
+      // Compara alvos em caçadas equivalentes, sem misturar uma troca de peça com a de alvo.
+      const aimNames255 = {foco:'Foco',fraco:'Menos vida',perto:'Mais perto',forte:'Mais vida',espalha:'Separados'};
+      function learnAim255(layout,team,danger,careful,now){
+        const mode=layout.aim;
+        if(!Object.hasOwn(aimNames255,mode)||!latest?.zone||!ai.anchor||lineupCfg.learnAim===false)return;
+        const cfg=lineupCfg, a=ai.anchor;
+        const key=JSON.stringify([a.area,a.signature,layout.k,layout.seats,ai.revision,state.guild255?.own?.values]);
+        let trial=cfg.aimStudy;
+        if(!trial||trial.key!==key||now-trial.at>2700000){
+          trial=cfg.aimStudy={key,at:now,base:mode,from:now,seen:[]};
+        }
+        if(trial.done&&now<(cfg.nextAimTest||trial.at+1800000))return;
+        if(trial.done){cfg.aimStudy=null;return}
+        const change=(to,reason)=>to!==mode&&Object.hasOwn(aimNames255,to)?{to,reason}:undefined;
+        const loss=danger||finances().economy?.paused||(state.hunt255?.confidence&&state.hunt255.zone===latest.zone&&now-state.hunt255.at<600000&&state.hunt255.net< -state.hunt255.goldError);
+        const hp=[...document.querySelectorAll('#hpw .htm > i')];
+        const h=state.hunt255;
+        const robust=h?.confidence&&h.stable&&!h.retreats&&!h.deaths&&h.net>h.goldError&&
+          h.zone===latest.zone&&now-h.at<360000&&hp.length===team.length&&
+          hp.every(b=>!b.classList.contains('dn')&&parseFloat(b.querySelector('b')?.style.height)>=85)&&
+          !/risco (alto|médio)/i.test(document.querySelector('#rFight')?.textContent||'');
+        const cautious=careful&&!robust;
+        if(trial.test&&mode===trial.test&&(loss||now-trial.from>900000)){
+          return change(trial.base,'Voltar ao alvo estável');
+        }
+        if(loss||cautious||ai.trial||changes.length||!cfg.enabled||cfg.learnAim===false)return;
+        if(mode!==trial.base&&mode!==trial.test)return;
+        const samples=ai.memory.filter(r=>r.area===a.area&&r.signature===a.signature&&
+          r.at-r.seconds*1000>=trial.from-2000&&r.seconds>=145&&r.xp>0&&r.kills>0&&
+          r.aim255===mode&&r.stable&&r.deaths===0&&!r.retreats).slice(0,2);
+        if(samples.length<2)return;
+        const avg=k=>(samples[0][k]+samples[1][k])/2;
+        const stats={xp:avg('xp'),kills:avg('kills'),gold:avg('gold'),net:samples.every(x=>x.confidence)?avg('net'):null};
+        if(trial.test){
+          if(mode!==trial.test||!trial.before)return;
+          const before=trial.before;
+          if(stats.xp>=before.xp*1.03&&stats.kills>=before.kills*.98&&stats.gold>=before.gold*.95&&(before.net==null||stats.net!=null&&stats.net>=Math.max(0,before.net*.95))){
+            trial.done=true;
+            recordDecision('Manter alvo '+aimNames255[mode]+' · XP/h +'+Math.round(100*(stats.xp/before.xp-1))+'%');
+            return;
+          }
+          return change(trial.base,'Voltar ao alvo com melhor rendimento');
+        }
+        if(now<(cfg.nextAimTest||0)||team.some(t=>!(t.life>0)))return;
+        const targets=['fraco','foco','perto','espalha','forte'].filter(x=>x!==mode);
+        const to=targets[(cfg.aimRound||0)%targets.length];
+        return {...change(to,'Comparar XP e abates'),stats};
+      }
+      function changeAim255(panel,layout,test,now,owner){
+        const el=panel.querySelector('select[data-ch=faim]');
+        if(!el?.isConnected||!el.offsetWidth||el.disabled||el.value!==layout.aim||
+           !Array.from(el.options).some(o=>o.value===test.to&&!o.disabled)||
+           !player()||formationInput!==owner||!lineupCfg.enabled||lineupCfg.learnAim===false)return false;
+        const trial=lineupCfg.aimStudy;
+        if(!trial||!simGate({action:'Formação',item:'Alvo · '+aimNames255[test.to],benefit:test.reason}))return false;
+        if(test.stats){
+          trial.before=test.stats;trial.test=test.to;
+          lineupCfg.aimRound=(lineupCfg.aimRound||0)+1;
+          lineupCfg.nextAimTest=now+1800000;
+        }else trial.done=true;
+        trial.from=now;
+        lineupCfg.aimPending={from:layout.aim,to:test.to,at:now};
+        actionAt=now;stamp=now-22500;formationSeen=0;
+        ai.anchor=null;
+        mods.save();
+        el.value=test.to;el.dispatchEvent(new Event('change',{bubbles:true}));
+        return true;
+      }
+      function observeGuild255(){
+        const chips=document.querySelectorAll('.gl-top .gl-chips .gl-chip');
+        const other=document.querySelector('.grk-fi .tree');
+        if(chips.length!==4&&!other)return;
+        const g=state.guild255??={};
+        const now=Date.now();
+        const capture=(key,nodes)=>{
+          const values={};
+          for(const el of nodes){
+            const text=el.textContent.trim(),k=text.match(/Mineração|Drops|Ouro|XP/)?.[0],v=text.match(/\+(\d+)%/);
+            if(k&&v&&+v[1]<=100)values[k]=+v[1];
+          }
+          if(Object.keys(values).length===4&&(!g[key]||now-g[key].at>600000||
+             JSON.stringify(g[key].values)!==JSON.stringify(values))){
+            g[key]={at:now,values};mods.save();
+          }
+        };
+        if(chips.length)capture('own',chips);
+        if(other)capture(other.closest('.grk-fi')?.querySelector('[data-a=grkmine]')?'own':'other',other.children);
+      }
+      function guildNote255(){
+        const g=state.guild255,now=Date.now();
+        const own=now-g?.own?.at<3600000?g.own.values:null;
+        const other=now-g?.other?.at<3600000?g.other.values:null;
+        const metric=state.hunt255?.net<0||finances().economy?.paused?'Ouro':'XP';
+        const view=v=>Object.entries(v).map(([k,n])=>k+' +'+n+'%').join(' · ');
+        if(!own&&!other)return 'Aguardando bônus visíveis da guilda.';
+        const lines=[];
+        if(own)lines.push('Sua guilda · '+view(own));
+        if(other)lines.push('Última ficha pública · '+view(other));
+        if(own&&other)lines.push(metric+' · diferença de '+(other[metric]-own[metric])+' pontos percentuais.');
+        return lines.join('\n');
+      }
+      function metaFit255(kind,line){
+        if(lineupCfg.study===false||!lineupCfg.enabled||!policy.equip)return 0;
+        const s=publicMeta.score(kind,line);
+        return Number.isFinite(s)?Math.max(0,Math.min(1,s)):0;
+      }
+      function forgeOrder255(a,b){
+        const diff=b.projection.score-a.projection.score;
+        if(!a.t||!b.t||a.t.slot!=='Arma'||b.t.slot!=='Arma'||a.t.id!==b.t.id||
+           !(a.projection.score>0&&b.projection.score>0)||build?.role==='Sobrevivência')return diff||a.fee-b.fee;
+        const value=x=>x.projection.score*(1+.015*metaFit255(x.kind,position));
+        return value(b)-value(a)||diff||a.fee-b.fee;
+      }
+      function effect255(kind,preferred,fragile){
+        if(fragile||!metaFit255(kind,position))return preferred;
+        const allowed={Espada:['Corte Duplo','Lâmina Repulsora'],Machado:['Golpe Giratório','Executor','Fúria'],
+          Maça:['Peso Pesado','Esmagador'],Lança:['Investida','Raio Cortante','Perfuração'],Arco:['Chuva de Setas','Flecha Ígnea']};
+        const effect=publicMeta.effect?.(kind);
+        return allowed[kind]?.includes(effect)?effect:preferred;
+      }
+
+      const publicMeta=createPublicMeta({state,save:mods.save,signal,clearGame});
       function lineupText(message){
         lineupCfg.status=message;
         const label=$('#lineupState');
@@ -9497,12 +10034,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const danger=now-cfg.lastWipe<600000||now<map.saferUntil||
           map.lowLifeTrips?.some(x=>now-x.at<600000)||/risco alto/i.test(f);
         const careful=danger||!/risco baixo/i.test(f)||finances().economy?.paused||
-          (stats.resistance&&team.some(m=>m.life<12));
+          !stats.resistance||!stats.measured||team.some(m=>m.life<12);
         if(ownedFormation)return true;
-        if(!cfg.pending&&now-formationSeen<=120000){
+        if(!cfg.pending&&!cfg.aimPending&&now-formationSeen<=120000){
           const cached=inspectRows(document.querySelector('#fpan'),team,true);
           if(cached&&team.every((m,i)=>m.line===(cached.seats.indexOf(i)<+cached.k[0]?'Frente':'Atrás'))&&
-             !planRows(cached,team,careful,danger)){
+             !planRows(cached,team,careful,danger)&&!learnAim255(cached,team,danger,careful,now)){
+            cfg.lastAim=cached.aim;
             lineupText(team.map(t=>t.name+' · '+t.line).join(' / ') + (careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
             return false;
           }
@@ -9521,6 +10059,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           const names=team.map(m=>m.name);
           const current=JSON.stringify([layout.k,layout.seats,layout.aim,names]);
+          cfg.lastAim=layout.aim;
+          if(cfg.aimPending){
+            const sent=cfg.aimPending;
+            if(layout.aim!==sent.to&&now-sent.at<18000){stamp=now-25000;return true}
+            cfg.aimPending=null;
+            if(layout.aim!==sent.to){cfg.aimStudy=null;cfg.nextAimTest=now+1800000}
+            recordDecision(layout.aim===sent.to?'Alvo confirmado · '+aimNames255[layout.aim]:'Alvo não confirmado. Teste pausado.');
+            return true;
+          }
           if(cfg.pending){
             const sent=cfg.pending;
             if(current!==sent.expected&&now-sent.at<18000){stamp=now-25500;return true}
@@ -9542,6 +10089,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return 'Frente · '+group(r.seats.slice(0,+r.k[0]))+' | Atrás · '+group(r.seats.slice(+r.k[0]));
           };
           if(!decision){
+            const test=learnAim255(layout,team,danger,careful,now);
+            if(test&&changeAim255(panel,layout,test,now,owner))return true;
             const base=stats.resistance&&stats.measured?'Fichas da equipe':'Estimativa pelo equipamento';
             lineupText(describe(layout)+' · '+base+(careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
             return false;
@@ -9577,6 +10126,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function partnerGain(m,t){
         const old=m.worn[t.slot];
         if(!Object.hasOwn(m.worn,t.slot)||!m.options[t.slot]?.some(x=>x.id===t.id&&t.power===x.power&&t.name===x.name))return NaN;
+        if(t.slot==='Amuleto'&&old)return charmGain(m.charms?.[t.id],old);
         if(armorSlot(t.slot)&&old){
           const c=m.defense?.[t.id];
           return c?.reference===old.id?c.delta:NaN;
@@ -9603,6 +10153,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
              !names[t.slot]||changes.some(x=>x.id===t.id))continue;
           if(t.slot==='Arma'&&(!m.line||(m.worn.Arma||m.bestWeapon)&&m.bestWeapon!==t.id||
             party.members.some(other=>other!==m&&other.bestWeapon===t.id)))continue;
+          if(t.slot==='Amuleto'&&m.bestCharm!==t.id)continue;
           const front=m.priorityArmor?.[t.slot]===t.id;
           if(armorSlot(t.slot)&&(!m.line||party.members.some(x=>x!==m&&x.priorityArmor?.[t.slot]===t.id)))continue;
           const old=m.worn[t.slot], gain=partnerGain(m,t);
@@ -9636,7 +10187,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         el.append(note);
         const rule=document.createElement('p');rule.textContent='Armaduras · compara as duas filas e troca as peças se a frente resistir mais sem comprometer a retaguarda.';el.append(rule);
         const weapons=document.createElement('p');
-        weapons.textContent='Armas · prioriza aliados desarmados e compara o dano por segundo de cada dupla. Mantém a Maça na frente. Uma troca pode reduzir o dano individual para aumentar o total.';
+        weapons.textContent='Armas · maior dano da equipe com proteção na frente. Amuletos · compara ataque, crítico e resistência de cada integrante.';
         el.append(weapons);
       }
       function swapCard(p,source,dest,slot,send){
@@ -9687,7 +10238,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           !(front.estimate>front.delta)||!(rear.estimate>0)||!(rear.estimate>rear.delta))return 0;
         // Compara o tempo de sobrevivência proporcional à exposição de cada fila.
         const score=.85*front.delta/(front.estimate-front.delta)+.15*rear.delta/(rear.estimate-rear.delta);
-        return score>0&&rear.estimate>=.9*(rear.estimate-rear.delta)?score:0;
+        const floor=Math.min(12,rear.estimate-rear.delta);
+        return score>0&&rear.estimate>=Math.max(floor,.9*(rear.estimate-rear.delta))?score:0;
       }
       function weaponPairs(roster,now){
         if(solo||changes.some(t=>t.slot==='Arma'||t.rollback)||party.members.some(m=>m.bestWeapon)||
@@ -9711,7 +10263,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const valid=(c,m)=>c?.reference===m.worn.Arma.id&&c.metric==='Dano por segundo'&&
           c.includesPosition&&Number.isFinite(c.estimate)&&Number.isFinite(c.delta)&&
           Number.isFinite(c.uncertainty)&&c.uncertainty>=0&&c.estimate>0&&c.estimate>c.delta;
-        if(!valid(first,a)||!valid(second,b))return 0;
+        if(!valid(first,a)||!valid(second,b)||keepMace(a,b.worn.Arma,first)||keepMace(b,a.worn.Arma,second))return 0;
         const net=first.delta+second.delta;
         return net>=1+first.uncertainty+second.uncertainty?net:0;
       }
@@ -10210,6 +10762,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(backgroundStale()||['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))return;
         }else guarded('Reposição prioritária', priorityHeal);
         const idle = Date.now() - lastMove > 1800;
+        guarded('Bônus de guilda',observeGuild255);
+        if(idle&&lineupCfg.enabled&&lineupCfg.study!==false&&!holdGear()&&!sales.pending&&!altar.pending&&
+           !policy.wait&&!policy.pending&&!ownedFormation&&!['buy','melt'].includes(iron.phase)&&
+           (!state.mapAdvance?.retreatState?.phase||state.mapAdvance.retreatState.phase==='idle')&&
+           guarded('Ranking público',publicMeta.tick))return;
         if (
           idle &&
           Date.now() - stamp > 30000 &&
@@ -10304,6 +10861,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 
       function guide() {
         const sections = [
+          ['Build automática', 'Em Formação, ligue o estudo do ranking para comparar armas e encantamentos de equipes parecidas. A Gigi só usa o ranking com quatro fichas ou mais. O alvo só muda após medir a caça e pode voltar ao anterior. Em Equipamento, veja como a decisão foi tomada.'],
           ['Como usar', 'Alt + G abre e fecha o painel. No Início, toque em Ouro para mudar a reserva, em Poções para ajustar a compra ou no tempo para mudar a meta de nível. Histórico mostra o que caiu, o que foi coletado e o que foi vendido.'],
           [
             'O que roda localmente',
