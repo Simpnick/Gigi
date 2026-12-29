@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.8
+// @version      2.5.9
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -87,74 +87,53 @@
     document.documentElement.append(host);
 
     const num = (t) => Number(t.replace(/\./g, ''));
-    function read() {
-      const heroTab = document.querySelector('.tab[data-k=heroi]');
-      if (!heroTab) return null;
-      const text = document.body.innerText;
-      const hud = text.split(/\nChat\n/)[0];
-      const block =
-        [...document.querySelectorAll('#cSess .kv > *')]
-          .map((e) => e.textContent.trim())
-          .join('\n') || hud.split('Sessão\n').pop().split('Zerar sessão')[0];
-      const pick = (s, re) => {
-        const m = s.match(re);
-        return m ? num(m[1]) : undefined;
-      };
-      const region = hud.match(/Nv ([\d.]+) · ([^\n]+)/);
-      const data = {
-        xp: pick(block, /XP\/h\n([\d.]+)/),
-        gold: pick(block, /Ouro\/h\n([\d.]+)/),
-        kills: pick(block, /Abates\/h\n([\d.]+)/),
-        blocks: pick(block, /Blocos\/h\n([\d.]+)/),
-        deaths: pick(block, /Mortes\n([\d.]+)/),
-        pots: pick(hud, /Poções: ([\d.]+)/),
-        zone: region?.[0],
-        layer: hud.match(/Mina · (.+)/)?.[1],
-        time: Date.now(),
-      };
-      for (const [k, label] of [
-        ['xp', 'XP/h'],
-        ['gold', 'Ouro/h'],
-        ['kills', 'Abates/h'],
-        ['blocks', 'Blocos/h'],
-      ]) {
-        const raw = block
-          .split(label + '\n')[1]
-          ?.split('\n')[0]
-          ?.trim();
-        const m = raw?.match(/^([\d.]+(?:,\d+)?)\s*(mil|mi|bi)?$/i);
-        if (m)
-          data[k] = Math.round(
-            Number(m[1].replace(/\./g, '').replace(',', '.')) *
-              ({ mil: 1e3, mi: 1e6, bi: 1e9 }[m[2]?.toLowerCase()] || 1),
-          );
+    // A cache pertence à sessão do personagem. Cada bloco depende só dos campos lidos.
+    function read(cache=new Map(),dirty=[]){
+      const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'';
+      if(!q('.tab[data-k=heroi]'))return null;
+      const data={time:Date.now()};
+      function block(k,key,parse){
+        let row=cache.get(k);
+        if(!row||row.key!==key){
+          row={key,value:parse()};cache.set(k,row);dirty.push(k);
+        }
+        Object.assign(data,row.value);
       }
-      const prof = document.querySelector('.prof');
-      const nums = prof?.querySelectorAll('.lvn');
-      if (nums?.length) {
-        data.hero = num(nums[0].textContent);
-        if (nums[1]) data.mine = num(nums[1].textContent);
-      }
-      const progress = prof?.textContent.match(/%([\d.]+)\s*\/\s*([\d.]+) XP/);
-      if (progress) data.left = num(progress[2]) - num(progress[1]);
-      if (data.kills === undefined) return null;
-      const panel = text.slice(text.lastIndexOf('\n✕\n') + 3);
-      if (
-        document.querySelector('.tab[data-k=heroi][aria-pressed=true]') &&
-        panel.includes('Poder do herói')
-      ) {
-        data.hero = pick(panel, /Nível\n([\d.]+)/);
-        data.mine = pick(panel, /Mineração ([\d.]+)/);
-        data.left = pick(panel, /Faltam ([\d.]+) XP/);
-        data.gear = [...document.querySelectorAll('[title],[aria-label]')]
-          .filter((b) => b.getClientRects().length)
-          .map((b) => (b.title || b.ariaLabel || '').match(/^(.{2,55}) · N (\d+,\d+)$/))
-          .filter(Boolean)
-          .map((m) => [m[1], Number(m[2].replace(',', '.'))])
-          .slice(0, 7);
-      }
-      if (document.querySelector('.tab[data-k=fornalha][aria-pressed=true]'))
-        data.coal = pick(panel, /Fornalha\n([\d.]+)\nCarvão/);
+      const sess=[...document.querySelectorAll('#cSess .kv > *')].map(e=>e.textContent.trim());
+      const lines=sess.length?sess:txt('#cSess').split('\n').map(s=>s.trim());
+      block('Ritmo',lines.join('\n'),()=>{
+        const rates={};
+        for(const [k,label] of Object.entries({xp:'XP/h',gold:'Ouro/h',kills:'Abates/h',blocks:'Blocos/h',deaths:'Mortes'})){
+          const i=lines.indexOf(label);
+          const m=i<0?null:lines[i+1]?.match(/^([\d.]+(?:,\d+)?)\s*(mil|mi|bi)?$/i);
+          if(m)rates[k]=Math.round(Number(m[1].replace(/\./g,'').replace(',','.'))*({mil:1e3,mi:1e6,bi:1e9}[m[2]?.toLowerCase()]||1));
+        }
+        return rates;
+      });
+      const bars=q('#rBars')||q('.prof'),progress=bars?.textContent||'';
+      const levels=[...document.querySelectorAll('.prof .lvn')].map(e=>e.textContent);
+      block('Nível',[progress,...levels].join('|'),()=>{
+        const xp=progress.match(/%\s*([\d.]+)\s*\/\s*([\d.]+) XP/);
+        return {hero:levels[0]?num(levels[0]):undefined,mine:levels[1]?num(levels[1]):undefined,left:xp?num(xp[2])-num(xp[1]):undefined};
+      });
+      const place=txt('#rFight .ar small')||txt('#hud .tl span'),layer=txt('#mhud .tl b');
+      block('Área',place+'|'+layer,()=>({zone:place.match(/Nv\.?\s*[\d.]+\s*·\s*.+/)?.[0],layer:layer.match(/Mina · (.+)/)?.[1]}));
+      const hp=txt('#hpw .hp')||txt('#hpw');
+      block('Poções',hp,()=>{const m=hp.match(/Poções:\s*([\d.]+)/);return m?{pots:num(m[1])}:{}});
+      const tab=q('.tab[aria-pressed=true]')?.dataset.k;
+      const panel=tab==='heroi'?q('#panel')?.innerText||'':tab==='fornalha'?txt('#panel .fz-coal b'):'';
+      block('Ficha',tab+'|'+panel,()=>{
+        if(tab==='fornalha'&&panel)return {coal:num(panel)};
+        if(tab!=='heroi'||!panel.includes('Poder do herói'))return {};
+        const out={};
+        for(const [key,re] of [['hero',/Nível\n([\d.]+)/],['mine',/Mineração ([\d.]+)/],['left',/Faltam ([\d.]+) XP/]]){
+          const match=panel.match(re);if(match)out[key]=num(match[1]);
+        }
+        out.gear=[...document.querySelectorAll('#panel [title],#panel [aria-label]')]
+          .map(b=>(b.title||b.ariaLabel||'').match(/^(.{2,55}) · N (\d+,\d+)$/)).filter(Boolean)
+          .map(m=>[m[1],Number(m[2].replace(',','.'))]).slice(0,7);
+        return out;
+      });
       return data;
     }
 
@@ -416,7 +395,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.8';
+    host.dataset.version = '2.5.9';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -1929,12 +1908,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           blockedIds: Object.keys(ai.blocked),
         };
         if (policy.skip) ctx.blockedIds.push(policy.skip);
-        build = rankBuild(list, position, ctx);
-        plan = evolutionPlan(
-          { ...state, ...latest, items: list, deathsPerHour: danger },
-          position,
-          meta,
-        );
+        const key259=JSON.stringify([position,ctx,list]);
+        if(!baseBuild259||key259!==buildKey259){
+          baseBuild259=rankBuild(list,position,ctx);buildKey259=key259;
+        }
+        build={...baseBuild259};
+        if(!plan||changed259('evolution',[gearRev259,position,danger,latest.hero??state.hero,latest.mine??state.mine,
+          latest.xp??state.xp,latest.left??state.left,state.supplies,state.oficina?.stock,meta?.params])){
+          plan=evolutionPlan({...state,...latest,items:list,deathsPerHour:danger},position,meta);
+        }
         changes = build.choices.map((x) => ({ ...list.find((t) => t.id === x.id), ...x }));
         if (ai.trial) {
           const trial = ai.trial,
@@ -2979,6 +2961,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         });
         catalog.update(list);
         const changed = JSON.stringify(list) !== JSON.stringify(prev);
+        if(changed)gearRev259++;
         state.items = list;teamInfo();
         stamp = Date.now();
         saleSummary();
@@ -3437,7 +3420,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function continueCards256(){
         const now=Date.now(),job=pendingCards256;
-        if(!job?.waiting.length||now<nextCards256||now-job.at>30000||document.hidden||(!sheet.hidden&&current!==0)||
+        if(!job?.waiting.length||now<nextCards256||now-job.at>30000||backgroundStale()||(!sheet.hidden&&current!==0)||
            now-lastMove<2200||!clearGame()||!player()||policy.pending||policy.wait||state.partnerWait||
            state.armorSwap||holdGear()||sales.pending||altar.pending||hudStock()<=escapeStock()||
            document.querySelector('#loot')?.children.length||context256(job.items,job.squad)!==job.ctx)return;
@@ -3448,7 +3431,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         try{
           if(!p.querySelector('.moc')||!p.querySelector('[data-g=moc][data-k=eq][aria-pressed=true]')||
             p.querySelector('.moside[data-h]')?.dataset.h!=='-1')return;
-          scanCards256(2);
+          scanCards256(document.hidden?1:2);
         }finally{
           if(p.querySelector('.moc')&&p.offsetWidth)document.querySelector('.side [data-a=pclose]')?.click();
         }
@@ -3912,8 +3895,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 craftSyncAt=performance.timeOrigin+syncClock.start;
                 guarded('Resultado da forja',settleCraft);
               }
-              renderSim();
-              if(document.hidden)backgroundPulse();
+              if(syncClock.status>=200&&syncClock.status<300)synced259();
+              else if(document.hidden)backgroundPulse();
             }
           });
           obs.observe({ type: 'resource', buffered: true });
@@ -10594,6 +10577,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return;
         }
         const ground = document.querySelector('.scene #loot');
+        if(document.hidden&&backgroundStale())return;
         if (!policy.loot) return countLoot('Coleta desligada');
         if (nativeCheck('autoloot')?.checked)
           return countLoot('Aguardando desligar a coleta do jogo.');
@@ -10632,6 +10616,70 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       const pickTimer = setInterval(() => guarded('Coleta', collect), 650);
 
+      // Dados e agendamento são locais à aba e ao personagem. Nenhuma sondagem de rede.
+      const hud259=new Map(),views259=new Map();
+      let lastRead259=-Infinity,lastTick259=-Infinity,lastGood259=0,queued259=false,seenPanel259=null;
+      let lastGroups259=[],gearRev259=0,buildKey259='',baseBuild259=null;
+      function changed259(name,values,ttl=Infinity){
+        const now=performance.now(),key=JSON.stringify(values),row=views259.get(name);
+        if(row&&key===row.key&&now-row.at<ttl)return false;
+        views259.set(name,{key,at:now});return true;
+      }
+      function measure259(){
+        lastRead259=performance.now();
+        const dirty=[],next=read(hud259,dirty);
+        if(!next){latest={};hud259.clear();lastGroups259=[];return}
+        latest=next;
+        if(latest.hero>=state.goal){
+          state.goal=latest.hero+1;
+          if(current===0&&$('#goal'))$('#goal').value=state.goal;
+        }
+        for(const k of ['xp','gold','kills','blocks','mine','hero','left','pots','deaths']){
+          if(!Number.isFinite(next[k])||shadow.activeElement?.id===k)continue;
+          state[k]=next[k];
+          const input=current===0&&$('#'+k);
+          if(input&&input.value!==String(next[k]))input.value=next[k];
+        }
+        lastGroups259=dirty;seenPanel259=document.querySelector('.tab[aria-pressed=true]')?.dataset.k||'';
+      }
+      function paint259(){
+        if(document.hidden||sheet.hidden)return;
+        const v=latest||{};
+        const clock=$('#simClock');
+        if(clock){
+          const title=lastGroups259.length?'Última leitura · '+lastGroups259.join(', '):'Última leitura · sem mudanças nos indicadores';
+          if(clock.title!==title)clock.title=title;
+          const label=syncLabel();if(clock.textContent!==label)clock.textContent=label;
+        }
+        if(changed259('sim',[current,simLog[0]?.text,simLog.length,craftLab.records.length,stamp],15000))renderSim();
+        if(changed259('bank',[current,document.querySelector('#hGold')?.textContent,v.gold,v.pots,purchase256(),heal256.reason,bank.reason,bank.floor,policy.pending?.n,stamp],7500))bankDisplay();
+        if(current===0){
+          if(changed259('xp',[state.hero,state.left,state.goal,state.xp,state.kills,state.mine,gearRev259]))calc();
+          if(changed259('home',[v.zone,v.layer,v.xp,v.gold,v.kills,v.pots,stamp,gearRev259,position,build?.summary,plan?.next],10000))display();
+        }else if(current===7&&changed259('plan',[stamp,v.hero,v.mine,v.deaths,v.zone,position,build?.summary,plan?.next],10000))renderBrain();
+        else if(current===2&&$('#forgeWhy')&&changed259('forge',[stamp,v.hero,v.mine,bank.reason],10000))$('#forgeWhy').textContent=forgeWarning();
+      }
+      function pulse259(){
+        if(signal.aborted||!host.isConnected||!player())return;
+        const now=performance.now();
+        if(now-lastTick259<2450)return;
+        lastTick259=now;
+        guarded('Leitura e automação',tick);
+      }
+      function synced259(){
+        lastGood259=syncClock.last;
+        if(queued259)return;
+        queued259=true;
+        // Esperar o jogo aplicar a resposta. Leituras atrasadas se juntam numa só.
+        setTimeout(()=>{
+          queued259=false;
+          if(signal.aborted||!host.isConnected||!player())return;
+          guarded('Dados do jogo',measure259);
+          if(document.hidden)backgroundPulse();
+          else guarded('Painel',paint259);
+          if(document.hidden||!document.hasFocus())pulse259();
+        },80);
+      }
       let bagJob256=0;
       function stage256(task,token){
         if(document.hidden)return task()?.catch?.(err=>diagnose('Ciclo da mochila',err));
@@ -10648,22 +10696,25 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return;
         }
         if (!player()) return;
-        mark();
-        guarded('Mercado RMT',()=>{realView.tick();marketDisplay()});
+        const panel259=document.querySelector('.tab[aria-pressed=true]')?.dataset.k||'';
+        if(panel259==='mochila')mark();
+        if(panel259==='rmt'||seenPanel259==='rmt'||seenPanel259===null)
+          guarded('Mercado RMT',()=>{realView.tick();marketDisplay()});
+        if(panel259==='guilda'||panel259==='ranks'||document.querySelector('#panel .gl-top,#panel .grk-fi'))
+          guarded('Bônus de guilda',observeGuild255);
+        if(!latest||performance.now()-lastRead259>=4500||panel259!==seenPanel259||
+           policy.pending||hudStock()!==latest.pots)measure259();
+        seenPanel259=panel259;
+        if(document.hidden&&backgroundStale()){backgroundPulse();return}
         guarded('Automação nativa', syncNative);
         guarded('Rentabilidade', sampleEconomy);
         guarded('Rendimento da área', mapa.observe);
-        if(!sheet.hidden)renderSim();
-        if(!sheet.hidden)bankDisplay();
-
-        latest = read();
-        latest ??= {};
+        guarded('Painel',paint259);
         if(document.hidden){
           backgroundPulse();
           if(backgroundStale()||['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))return;
         }else guarded('Reposição prioritária', priorityHeal);
         const idle = Date.now() - lastMove > 1800;
-        guarded('Bônus de guilda',observeGuild255);
         if(idle&&lineupCfg.enabled&&lineupCfg.study!==false&&!holdGear()&&!sales.pending&&!altar.pending&&
            !policy.wait&&!policy.pending&&!ownedFormation&&
            (!state.mapAdvance?.retreatState?.phase||state.mapAdvance.retreatState.phase==='idle')&&
@@ -10745,24 +10796,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
             },token);},token);
           }
-        }
-        if (latest.hero >= state.goal) {
-          state.goal = latest.hero + 1;
-          if (current === 0 && $('#goal')) $('#goal').value = state.goal;
-        }
-        for (const k of ['xp', 'gold', 'kills', 'blocks', 'mine', 'hero', 'left', 'pots', 'deaths'])
-          if (
-            Number.isFinite(latest[k]) &&
-            (!shadow.activeElement || shadow.activeElement.id !== k)
-          ) {
-            state[k] = latest[k];
-            if (current === 0 && $('#' + k)) $('#' + k).value = latest[k];
-          }
-        if (current === 7) renderBrain();
-        if (current === 2 && $('#forgeWhy')) $('#forgeWhy').textContent = forgeWarning();
-        if (current === 0) {
-          calc();
-          display();
         }
       }
 
@@ -10925,6 +10958,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       if (state.errors?.length) $('#help').textContent = 'Erros (' + state.errors.length + ')';
       $('#help').onclick = () => show(5);
       function show(i) {
+        views259.clear();
         const previousTop = current === i ? sheet.scrollTop : 0;
         current = i;
         root.replaceChildren();
@@ -11075,7 +11109,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       toggle.onclick = () => {
         sheet.hidden = !sheet.hidden;
         toggle.textContent = sheet.hidden ? toggle.dataset.caption || 'Gigi' : '× Fechar';
-        if (!sheet.hidden) display();
+        views259.clear();
+        if (!sheet.hidden){display();paint259()}
       };
       // Permite reabrir o painel sem depender da posição do botão.
       document.addEventListener('keydown', (ev) => {
@@ -11091,8 +11126,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       let hiddenAt=document.hidden?performance.now():null,lastPulse=0;
       function backgroundStale(){
         if(!document.hidden||hiddenAt===null)return false;
-        return performance.now()-Math.max(hiddenAt,syncClock.last||0)>40000||
-          (syncClock.last>=hiddenAt&&syncClock.status>=400);
+        return performance.now()-(lastGood259||hiddenAt)>40000||
+          (syncClock.last>=hiddenAt&&syncClock.status>0&&(syncClock.status<200||syncClock.status>=300));
       }
       function backgroundPulse(force=false){
         if(signal.aborted||!host.isConnected||!player())return;
@@ -11105,7 +11140,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function visibility(){
         hiddenAt=document.hidden?performance.now():null;
+        views259.clear();lastRead259=-Infinity;
         backgroundPulse(true);
+        if(!document.hidden)pulse259();
       }
       document.addEventListener('visibilitychange',visibility,{signal});
       document.addEventListener('freeze',()=>{if(document.hidden)guarded('Recuo',()=>mapa.rescue(true))},{signal});
@@ -11130,8 +11167,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         trackHealth();
         if(document.hidden)backgroundPulse();else guarded('Recuo', mapa.rescue);
       }, 250);
-      const timer = setInterval(() => guarded('Leitura e automação', tick), 2500);
-      setTimeout(() => guarded('Leitura e automação', tick), 500);
+      const timer = setInterval(pulse259,2500);
+      signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
+      setTimeout(pulse259,500);
     })();
   }
 })();
