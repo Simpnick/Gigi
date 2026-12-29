@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.5
+// @version      2.5.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -197,9 +197,7 @@
               if(!modal.offsetWidth||!box?.querySelector('[data-a=mclose]')||
                 box.querySelector('h2 .nt')?.textContent.trim()!==person.name)return result;
               box.querySelector('[data-a=tpmore]')?.click();
-              const read=e=>({id:e.dataset.id,name:e.innerText.split('\n')[0].trim(),
-                power:Number(e.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,'')),
-                star:e.innerText.includes('★'),special:/Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(e.innerText)});
+              const read=e=>{const text=e.innerText;return {id:e.dataset.id,name:text.split('\n')[0].trim(),power:Number(text.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,'')),star:text.includes('★'),special:/Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(text)}};
               const current=box.querySelector('.icard[data-a=ficha]');
               if(!current&&!b.classList.contains('em'))return result;
               person.worn[slot]=current?read(current):null;
@@ -418,7 +416,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.5';
+    host.dataset.version = '2.5.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -1775,7 +1773,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             ai.trial = null;
             ai.anchor = null;
             policy.skip = null;
-            verifiedAt.clear();
+            verifiedAt.clear();compare256.clear();pendingCards256=null;
             ai.lastChange = result.changes.join(', ');
             recordDecision('Wiki alterada · ' + ai.lastChange);
           }
@@ -2013,6 +2011,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return !!(bank.trial || state.workshop.craftPending || ai.upgrading);
       }
       function preserve(t) {
+        if(pendingCards256?.waiting.some(item=>item.id===t.id))return true;
         return (
           ai.trial?.old === t.id ||
           ai.blocked[t.id] > recent() ||
@@ -3300,6 +3299,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(k==null||bagPage(p)===k)return;
         const target=[...p.querySelectorAll('.mopg button[data-a=mpg]')].find(b=>b.dataset.k===k);
         if(target?.offsetWidth&&!target.disabled&&player())target.click();
+        if(bagPage(p)===k)for(const tile of p.querySelectorAll('.msl[data-a=ficha][data-id]'))pageHint256.set(tile.dataset.id,k);
       }
       function findBagTile(p,id){
         const find=()=>[...p.querySelectorAll('.msl[data-a=ficha]')].find(b=>b.dataset.id===id&&b.offsetWidth);
@@ -3307,12 +3307,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(found||page==null||!/^\d+$/.test(page))return found;
         // Não muda filtros nem ordenação. Percorre somente as páginas numeradas pelo jogo.
         const pages=[...p.querySelectorAll('.mopg button[data-a=mpg]')].map(b=>b.dataset.k)
-          .filter(k=>/^\d+$/.test(k)&&k!==page).slice(0,10);
+          .filter(k=>/^\d+$/.test(k)&&k!==page).slice(0,10).sort((a,b)=>Number(b===pageHint256.get(id))-Number(a===pageHint256.get(id)));
         for(const k of pages){
           turnBag(p,k);
           if(bagPage(p)!==k)break;
           const tile=find();
-          if(tile)return tile;
+          if(tile){pageHint256.set(id,k);return tile}
         }
       }
       function withFicha(t, fn) {
@@ -3385,22 +3385,77 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           /brilhante|relíquia|em uso por|refinado|com runa|encantado|inestimável/i.test(text);
         return { npc: verified ? npc : null, protected: protectedItem, verified };
       }
-      function fillCatalog(items,squad) {
+      // Reaproveitar só a comparação. A venda continua reabrindo e validando as duas fichas.
+      const compare256=new Map(),pageHint256=new Map();
+      let pendingCards256=null, nextCards256=0;
+      function context256(items,squad){
+        return JSON.stringify([latest?.zone,latest?.hero,position,ai.revision,squad?.valid,
+          items.filter(t=>t.equipped).map(t=>[t.id,t.power,t.grade]),
+          squad?.members.map(m=>[m.id,m.line,Object.values(m.worn).map(t=>[t?.id,t?.power])])]);
+      }
+      function collectCards256(items,squad){
         catalog.update(items);
-        const time = Date.now();
-        let budget = 10;
-        for (const t of items
-          .filter((t) => t.id && t.power && Number.isFinite(t.grade))
-          .sort((a, b) => (verifiedAt.get(a.id) || 0) - (verifiedAt.get(b.id) || 0))) {
-          const cached = verifiedAt.get(t.id) || 0;
-          const priority=t.firstFit||(!t.equipped&&t.slot==='Amuleto');
-          if (
-            (t.equipped ||
-              !['Arma', 'Calças', 'Capacete', 'Peitoral', 'Botas', 'Picareta'].includes(t.slot)) &&
-            !priority&&time - cached < (t.verified ? 300000 : 45000)
-          )
-            continue;
-          if (!priority&&(t.slot!=='Arma'||t.equipped||!squad?.members.length)&&budget--<=0)continue;
+        const ctx=context256(items,squad), time=Date.now(), waiting=[];
+        const ids=new Set(items.map(t=>t.id));
+        for(const map of [compare256,pageHint256,verifiedAt])for(const id of map.keys())if(!ids.has(id))map.delete(id);
+        for(const t of items){
+          if(!t.id||!t.power||!Number.isFinite(t.grade))continue;
+          const row=compare256.get(t.id);
+          if(row&&row.ctx===ctx&&row.power===t.power&&row.grade===t.grade&&row.name===t.name&&
+             row.slot===t.slot&&row.equipped===t.equipped&&time-row.at<(row.ok?240000:40000)){
+            Object.assign(t,row.hero);
+            for(const m of squad?.members||[]){
+              const data=row.team[m.id];
+              if(data)for(const [metric,value] of Object.entries(data))(m[metric]??={})[t.id]=value;
+            }
+          }else waiting.push(t);
+        }
+        const score=t=>t.firstFit?1e9:t.equipped?1e8:t.power;
+        waiting.sort((a,b)=>score(b)-score(a));
+        pendingCards256={items,squad,ctx,waiting,at:time};
+        nextCards256=time+1100;
+        scanCards256(1);
+      }
+      function scanCards256(max){
+        const job=pendingCards256;
+        if(!job?.waiting.length)return;
+        const {items,squad,ctx,waiting}=job;
+        const start=performance.now();
+        for(let j=0;j<max&&waiting.length&&(j===0||performance.now()-start<18);j++){
+          const t=waiting.shift();
+          const time=Date.now();
+          const info=inspectCard256(t,items,squad);
+          const hero={},team={};
+          for(const k of ['comparison','charm','attack','attackDiff'])if(t[k]!=null)hero[k]=t[k];
+          for(const m of squad?.members||[]){
+            const data=team[m.id]={};
+            for(const k of ['dps','defense','charms'])if(m[k]?.[t.id])data[k]=m[k][t.id];
+          }
+          compare256.set(t.id,{ctx,power:t.power,grade:t.grade,name:t.name,slot:t.slot,
+            equipped:t.equipped,at:time,ok:!!info?.verified,hero,team});
+        }
+      }
+      function continueCards256(){
+        const now=Date.now(),job=pendingCards256;
+        if(!job?.waiting.length||now<nextCards256||now-job.at>30000||document.hidden||(!sheet.hidden&&current!==0)||
+           now-lastMove<2200||!clearGame()||!player()||policy.pending||policy.wait||state.partnerWait||
+           state.armorSwap||holdGear()||sales.pending||altar.pending||hudStock()<=escapeStock()||
+           document.querySelector('#loot')?.children.length||context256(job.items,job.squad)!==job.ctx)return;
+        nextCards256=now+3200;
+        const p=document.querySelector('#panel'),tab=document.querySelector('.tab[data-a=tab][data-k=mochila]');
+        if(!p||!tab?.offsetWidth)return;
+        tab.click();
+        try{
+          if(!p.querySelector('.moc')||!p.querySelector('[data-g=moc][data-k=eq][aria-pressed=true]')||
+            p.querySelector('.moside[data-h]')?.dataset.h!=='-1')return;
+          scanCards256(2);
+        }finally{
+          if(p.querySelector('.moc')&&p.offsetWidth)document.querySelector('.side [data-a=pclose]')?.click();
+        }
+      }
+      function inspectCard256(t,items,squad){
+        const time=Date.now();
+
           const info = withFicha(t, (box) => {
             readComparison(t, box, items);
             readTeamDps(box,t,squad,items);
@@ -3446,7 +3501,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           });
           verifiedAt.set(t.id, time);
           catalog.enrich(t, info || { npc: null, verified: false, protected: true });
-        }
+          return info;
       }
       function saleCandidates() {
         return state.items
@@ -3695,7 +3750,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             };
             receipt();
             setTimeout(receipt, 450);
-            stamp = Date.now() - 24900;
+            stamp = Date.now() - 15500;
             notice('Venda enviada ao NPC · ' + t.name + ' · ' + fmt(t.npc) + ' ouro');
           });
         } finally {
@@ -3722,7 +3777,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function sampleEconomy() {
         const at = Date.now(),
           stock = hudStock(),
-          type = policy.type;
+          type = purchase256();
         if (huntPrev?.type !== type) {
           huntSamples = [];
           huntPrev = null;
@@ -3771,7 +3826,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
       }
       function huntEconomy(income, hasIncome) {
-        const type = policy.type,
+        const type = purchase256(),
           unit = healingType() ? prices[type] : 0;
         let elapsed = 0,
           used = 0;
@@ -4356,6 +4411,135 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       let lastPotionCheck = 0,
         lastBlock = '',
         blockedAt = 0;
+      // A caçada comum compartilha uma cura por segundo. O HUD mostra o saldo
+      // da equipe e a vida máxima do herói selecionado. Amostras são locais à aba.
+      const healKinds256=[
+        ['Poção Pequena','pocao_p',10,3500],
+        ['Poção Média','pocao_m',25,30000],
+        ['Poção Grande','pocao_g',50,150000],
+        ['Poção Suprema','pocao_s',75,Infinity]
+      ];
+      const heal256={samples:[],max:[],selected:null,hold:0,check:0,manual:0,reason:'Medindo o dano da equipe…'};
+      function smart256(){
+        return policy.buy&&dynamicHeal()&&policy.smartHeal!==false&&Date.now()>=heal256.manual;
+      }
+      function purchase256(){
+        return smart256()&&heal256.selected?heal256.selected:policy.type;
+      }
+      function liveSize256(){
+        const el=document.querySelector('#cAuto [data-a=pkopen]');
+        return healKinds256.find(row=>row[0]===el?.title)?.[0];
+      }
+      function selectedStock256(){
+        const stock=hudStock();
+        if(stock==null||!smart256()||purchase256()===healKinds256[0][0]||liveSize256()!==purchase256())return stock;
+        const text=document.querySelector('#cAuto [data-a=pkopen] b')?.textContent?.trim();
+        if(!/^\d[\d.]*$/.test(text||''))return stock;
+        const n=Number(text.replace(/\./g,''));
+        return n<=stock?n:stock;
+      }
+      function traceHeal256(bar,rates,area,now,forecast){
+        if(!smart256()||!area||!rates.length||!rates.every(v=>Number.isFinite(v)&&v>=0&&v<=100))return;
+        const h=heal256,slot=Math.max(0,[...bar.querySelectorAll('.htm > i')].findIndex(i=>i.classList.contains('sel')));
+        if(h.area!==area||h.prev?.length!==rates.length||now-h.at>5000){
+          h.samples=[];h.max=[];h.prev=null;h.bucket=null;h.area=area;
+        }
+        const raw=bar.querySelector('.hv .hm')?.textContent||bar.querySelector('.hv')?.textContent||'';
+        const m=raw.match(/\/\s*([\d.]+(?:,\d+)?)\s*(mil|mi|bi|tri)?\s*$/i);
+        if(m){
+          const val=Number(m[1].replace(/\./g,'').replace(',','.'))*({mil:1e3,mi:1e6,bi:1e9,tri:1e12}[m[2]?.toLowerCase()]||1);
+          if(val>0&&Number.isSafeInteger(Math.round(val)))h.max[slot]=val;
+        }
+        if(!h.bucket||now-h.bucket.start>=1000){
+          if(h.bucket&&now-h.bucket.start<2500)h.samples.push(h.bucket);
+          h.samples=h.samples.filter(b=>now-b.start<30000).slice(-30);
+          h.bucket={start:now,drop:0,peak:0,min:100};
+        }
+        const b=h.bucket;
+        rates.forEach((v,i)=>{
+          const hit=h.prev?Math.max(0,h.prev[i]-v):0;
+          b.drop+=hit;b.peak=Math.max(b.peak,hit);b.min=Math.min(b.min,v);
+        });
+        h.prev=rates.slice();h.at=now;h.risk=forecast.risk;
+      }
+      function chooseHeal256(rows,maxHp,budget,base,rate){
+        const peak=Math.max(0,...rows.map(x=>x.peak)), low=Math.min(100,...rows.map(x=>x.min));
+        const drops=rows.map(x=>x.drop).sort((a,b)=>b-a);
+        // Um golpe isolado muda o gatilho. Picos repetidos pedem cura maior.
+        const repeated=drops[1]||0;
+        const urgent=low<=32||peak>=30;
+        const need=Math.min(75,Math.max(0,repeated*1.1,urgent?peak:0,low<=25?25:0,
+          low<43&&rate>=36?20:0));
+        const trigger=Math.max(base,urgent||repeated>=18||low<=40?70:50);
+        const room=Math.min(100,100-trigger+Math.max(peak,repeated*.5));
+        const options=healKinds256.map(([name,key,pct,cap])=>{
+          const heal=Math.min(pct,cap*100/maxHp);
+          const effective=Math.min(heal,room);
+          const cost=prices[name];
+          return {name,key,heal,effective,cost,efficiency:effective/cost};
+        }).filter(v=>v.cost<=budget);
+        if(!options.length)return;
+        const fit=options.filter(v=>v.effective>=need);
+        const byValue=(a,b)=>b.efficiency-a.efficiency||a.cost-b.cost;
+        const best=fit.sort(byValue)[0]||options.sort((a,b)=>b.effective-a.effective||byValue(a,b))[0];
+        return {...best,trigger,peak,need,urgent,low,limited:!fit.length};
+      }
+      function monitorHeal256(){
+        const h=heal256,now=Date.now();
+        if(!smart256()||policy.pending||!player()||now-h.at>3000||!h.bucket||!h.max.some(Boolean)||
+           !clearGame()||now-lastMove<1400||document.querySelector('#cAuto .pkm')||
+           !/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent||''))return;
+        const auto=nativeCheck('autopot'),sel=document.querySelector('#cAuto select[data-ch=potthr]');
+        if(!auto||!sel||sel.disabled||auto.disabled||!auto.checked){
+          h.reason='Aguardando “Beber poção” ligado no jogo.';return;
+        }
+        const current=Math.round(Number(sel.value)*100);
+        if(![10,20,30,35,50,70].includes(current))return;
+        if(h.base==null)h.base=current;
+        const b=finances(),free=Math.min(policy.cap,Math.max(0,b.gold-b.reserve));
+        const maxHp=Math.max(...h.max.filter(Boolean));
+        const rows=h.samples.concat(h.bucket);
+        const pick=chooseHeal256(rows,maxHp,free,h.base,policy.burn||0);
+        if(!pick){h.reason='Sem ouro livre para reposição. Reserva protegida.';return}
+        if(rows.length<4&&!pick.urgent&&hudStock()>escapeStock()&&!h.selected)return;
+        if(h.selected&&prices[h.selected]<=free&&pick.cost<prices[h.selected]&&
+           (now<h.hold||rows.length<12))return;
+        if(h.selected!==pick.name){
+          if(h.selected)notice('Cura · '+pick.name+' · queda de até '+Math.round(pick.peak)+'% da vida.');
+          h.selected=pick.name;h.hold=now+45000;h.check=0;
+        }
+        const target=pick.trigger;
+        const expected=pick.name.replace('Poção ','')+' · até '+fmt(Math.round(pick.heal*10)/10)+'% de cura · '+pick.cost+' ouro';
+        h.reason=expected+' · '+(pick.limited?'dano acima da cura disponível': 'pico de '+Math.round(pick.peak)+'%');
+        if(current!==target&&(!h.triggerAt||now-h.triggerAt>=(target>current?8000:45000))&&
+           [...sel.options].some(o=>+o.value===target/100&&!o.disabled)){
+          h.triggerAt=now;
+          sel.value=String(target/100);sel.dispatchEvent(new Event('change',{bubbles:true}));
+          return;
+        }
+        const open=()=>document.querySelector('#cAuto .aur[data-bk=au_pot] [data-a=pkopen]');
+        if(!open()||open().disabled||liveSize256()===pick.name||now-h.check<12000)return;
+        h.check=now;
+        open().click();
+        try{
+          const opt=document.querySelector('#cAuto .pkm [data-a=pkset][data-v="'+pick.key+'"]');
+          if(opt&&opt.title===pick.name&&!opt.disabled&&!opt.classList.contains('on')&&player())opt.click();
+        }finally{
+          if(document.querySelector('#cAuto .pkm'))open()?.click();
+        }
+      }
+      function healText256(){
+        if(!policy.buy)return 'Compras desligadas';
+        if(!dynamicHeal()||policy.smartHeal===false)return 'Tamanho fixo · '+policy.type;
+        if(Date.now()<heal256.manual)return 'Controle manual por 10 min';
+        const threshold=document.querySelector('#cAuto select[data-ch=potthr]')?.value;
+        return heal256.reason+(threshold?' · beber abaixo de '+Math.round(+threshold*100)+'%':'');
+      }
+      for(const event of ['click','change'])document.addEventListener(event,e=>{
+        if(!e.isTrusted||!e.target.closest?.('#cAuto [data-a=pkset],#cAuto [data-ch=potthr],#au-autopot'))return;
+        heal256.manual=Date.now()+600000;heal256.base=null;heal256.selected=null;
+      },{capture:true,signal});
+
       function healingType() {
         return ['Poção Pequena', 'Poção Média', 'Poção Grande', 'Poção Suprema'].includes(
           policy.type,
@@ -4413,7 +4597,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function healingBuffer() {
         if (!policy.buy || !healingType()) return 0;
-        return Math.min(policy.cap, prices[policy.type] * healPlan().goal);
+        return Math.min(policy.cap, prices[purchase256()] * healPlan().goal);
       }
       function potionSpent() {
         return bank.ledger.reduce(
@@ -4424,7 +4608,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function potionFunds(b) {
         const surplus = Math.max(0, b.gold - b.reserve);
         const limit = dynamicHeal()
-          ? Math.min(policy.cap, prices[policy.type] * healPlan().goal)
+          ? Math.min(policy.cap, prices[purchase256()] * healPlan().goal)
           : Math.min(policy.cap, policy.budget - potionSpent());
         return b.settling
           ? 0
@@ -4442,12 +4626,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function priorityHeal() {
         if (!policy.buy || !healingType() || !player()) return;
         const stock = hudStock();
+        guarded('Cura adaptativa',monitorHeal256);
         if (stock == null) return;
         measureBurn(stock);
         const pending = policy.pending;
         if (
           pending &&
-          pending.name === policy.type &&
+          healKinds256.some(([name])=>name===pending.name) &&
           Number.isInteger(pending.initialHud) &&
           stock > pending.initialHud
         ) {
@@ -4456,7 +4641,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           guarded('Recuo', mapa.rescue);
           return;
         }
-        if (stock >= healPlan().low || !clearGame()) return;
+        if ((selectedStock256()??stock) >= healPlan().low || !clearGame()) return;
         if (pending && Date.now() - policy.lastBuy > 60000) {
           policy.pending = null;
           policy.lastBuy = Date.now();
@@ -4488,10 +4673,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const pickReason = $('#pickReason');
         if (pickReason && pickReason.textContent !== (bank.reason || ''))
           pickReason.textContent = bank.reason || '';
+        const suggestion=$('#heal256');if(suggestion)suggestion.textContent=healText256();
         const line = $('#healPlan'), node = $('#bankView');
         if (!line && !node) return;
-        const b = finances(), {low,goal} = healPlan(), stock = hudStock();
-        const cost = prices[policy.type], funds = potionFunds(b);
+        const b = finances(), {low,goal} = healPlan(), stock = selectedStock256();
+        const cost = prices[purchase256()], funds = potionFunds(b);
         const canBuy = policy.buy && stock != null && stock < low
           ? Math.max(0, Math.min(goal - stock, Math.floor(funds / cost))) : 0;
         if (line) {
@@ -4513,7 +4699,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ? potionBlock(b) : '';
       }
       function potionBlock(b) {
-        const cost = prices[policy.type];
+        const cost = prices[purchase256()];
         if (b.settling) return 'Aguardando o jogo atualizar o saldo.';
         if (b.gold < cost) return 'Faltam ' + fmt(cost-b.gold) + ' de ouro para uma poção.';
         if (b.gold-b.reserve < cost) return 'A reserva impede a compra. Reduza para ' + fmt(b.gold-cost) + ' ou use o ajuste automático.';
@@ -4829,6 +5015,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         Amuleto: 'amuleto',
       };
       policy.adaptive ??= true;
+      policy.smartHeal ??= true;
       let actionAt = 0;
       function notice(t) {
         logAlert('Gigi', t);
@@ -6690,10 +6877,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return true;
           });
         }
+        let nextTask256=0;
         function tick() {
           if (ai.trial || !clearGame() || Date.now() - (c.last || 0) < 27500) return;
           c.last = Date.now();
-          for (const [k, fn] of [
+          const tasks256=[
             ['mine', mine],
             ['pick', () => forge(true)],
             ['smelt', smelt],
@@ -6701,7 +6889,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             ['forge', smartForge],
             ['refine', refine],
             ['ench', enchant],
-          ]) {
+          ];let work256=0;
+          for(let step=0;step<tasks256.length;step++){
+            const [k,fn]=tasks256[nextTask256];nextTask256=(nextTask256+1)%tasks256.length;
             if (!(k === 'pick' ? bank.pick : c[k]) || !clearGame()) continue;
             if (k === 'mine') {
               const key = [state.mine, worn('Picareta')?.id, c.max].join('/');
@@ -6724,7 +6914,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               ?.closest('details')
               ?.querySelector('[data-state]');
             if (badge) badge.textContent = c[k] ? 'Ligado' : 'Desligado';
-            if (acted) break;
+            if (acted||++work256>=2) break;
           }
           save();
         }
@@ -8716,6 +8906,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(valid&&selected>=0&&Number.isFinite(main))rates[selected]=Math.min(rates[selected],main);
           const forecast=forecast255(lastVitals,valid?rates:[main],area,now,limit,
             !!q('#rFight .tg .sty.veneno'));
+          traceHeal256(bar,valid?rates:[main],area,now,forecast);
           const down=valid&&rates.some(v=>v===0);
           lastVitals={...forecast,percent,
             stock:hudStock(),hidden:document.hidden,down};
@@ -9013,7 +9204,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const hero = heroLevel(profile);
           if (!Number.isSafeInteger(hero) || hero <= 0)
             return status('Aguardando o nível do herói.');
-          const current = latestSample?.area === area && latestSample.type === policy.type &&
+          const current = latestSample?.area === area && latestSample.type === purchase256() &&
             latestSample.deaths === deaths && now >= latestSample.at && now - latestSample.at <= 10000 &&
             huntWindow(latestSample);
           if (!current) return status('Aguardando 90 s de dados da área ' + fmt(area) + '.');
@@ -9214,8 +9405,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             '</section><section class="card"><h2>Poções do NPC</h2><form id="potForm">') +
           check('buy', 'Ativar compras com ouro') +
           check('adaptive', 'Ajustar o estoque ao consumo') +
-          '<p id="healPlan"></p>' +
-          '<label>Poção<select name="type">' +
+          check('smartHeal','Escolher a cura pelo dano recebido') + '<p class="good" id="heal256"></p><p id="healPlan"></p>' +
+          '<label>Poção no modo fixo<select name="type">' +
           Object.keys(prices)
             .map(
               (n) =>
@@ -9272,10 +9463,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           for (let k of ['low', 'goal', 'cap', 'budget']) v[k] = Number(v[k]);
           v.buy = !!v.buy;
           v.adaptive = !!v.adaptive;
+          v.smartHeal = !!v.smartHeal;
           return v;
         };
         function preview() {
           const v = values();
+          if(v.smartHeal&&v.adaptive&&v.buy){$('#preview').textContent='Escolha automática por dano e custo. O teto por compra e a reserva continuam valendo.';return}
           $('#preview').textContent =
             'Preço unitário de ' +
             fmt(prices[v.type]) +
@@ -9306,6 +9499,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return;
           }
           Object.assign(policy, v);
+          heal256.selected=null;heal256.hold=0;heal256.manual=0;
           bankDisplay();
           mods.save();
           msg.textContent = policy.buy ? 'Compras ligadas.' : 'Compras desligadas.';
@@ -10518,12 +10712,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         )
           return;
         lastPotionCheck = Date.now();
-        if (potionFunds(finances()) < prices[policy.type]) {
+        if (potionFunds(finances()) < prices[purchase256()]) {
           noteBlock(potionBlock(finances()));
           return;
         }
         const p = document.querySelector('#panel'),
-          name = policy.type,
+          name = purchase256(),
           cost = prices[name];
         document.querySelector('.tab[data-a=tab][data-k=npc]')?.click();
         try {
@@ -10548,11 +10742,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               ?.replace(/\./g, ''),
           );
           const n = Math.min(
+            smart256()&&cost>40?Math.max(1,Math.ceil(Math.min(healPlan().goal,Math.max(3,(policy.burn||15)/4))),Math.floor(finances().income/120/cost)):Infinity,
             Math.floor(potionFunds(finances()) / cost),
+            Math.max(0,policy.goal-(dynamicHeal()?hudStock()??policy.goal:have)),
             quantity(
-              dynamicHeal() ? Math.max(have, hudStock() ?? 0) : have,
+              dynamicHeal() ? Math.max(have, selectedStock256() ?? 0) : have,
               lowerGold(document.querySelector('#hGold')?.textContent),
-              { ...policy, ...healPlan() },
+              { ...policy, type:name, ...healPlan() },
             ),
           );
           const input = p.querySelector('#mkqi');
@@ -10664,8 +10860,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         if (
           policy.buy &&
-          (inv.consumables[policy.type] || 0) < healPlan().low &&
-          (!dynamicHeal() || (hudStock() ?? 0) < healPlan().low)
+          (inv.consumables[purchase256()] || 0) < healPlan().low &&
+          (!dynamicHeal() || (selectedStock256() ?? 0) < healPlan().low)
         )
           replenish();
       }
@@ -10739,6 +10935,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       const pickTimer = setInterval(() => guarded('Coleta', collect), 650);
 
+      let bagJob256=0;
+      function stage256(task,token){
+        if(document.hidden)return task();
+        setTimeout(()=>{
+          if(signal.aborted||!host.isConnected||token!==bagJob256||!player()||Date.now()-lastMove<1400||!clearGame())return;
+          guarded('Ciclo da mochila',task);
+        },65);
+      }
       function tick() {
         if (!host.isConnected) {
           clearInterval(timer);
@@ -10752,8 +10956,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         guarded('Automação nativa', syncNative);
         guarded('Rentabilidade', sampleEconomy);
         guarded('Rendimento da área', mapa.observe);
-        renderSim();
-        bankDisplay();
+        if(!sheet.hidden)renderSim();
+        if(!sheet.hidden)bankDisplay();
 
         latest = read();
         latest ??= {};
@@ -10767,6 +10971,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
            !policy.wait&&!policy.pending&&!ownedFormation&&!['buy','melt'].includes(iron.phase)&&
            (!state.mapAdvance?.retreatState?.phase||state.mapAdvance.retreatState.phase==='idle')&&
            guarded('Ranking público',publicMeta.tick))return;
+        if(idle&&Date.now()-stamp<28500)guarded('Fichas em espera',continueCards256);
         if (
           idle &&
           Date.now() - stamp > 30000 &&
@@ -10777,9 +10982,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(party?.valid){position=readPosition();teamInfo()}
             return;
           }
-          guarded('Wiki', refreshMeta);
-          const inv = scanBag(fillCatalog);
-          if (inv) {
+          if(Date.now()>=wikiNext&&clearGame()&&!document.querySelector('#loot')?.children.length){guarded('Wiki', refreshMeta);if(wikiNext>Date.now())return;}
+          const inv = scanBag(collectCards256);
+          if (inv) {const token=++bagJob256;stage256(()=>{
             sync(inv);
             workshop.checkCraft(inv);
             workshop.finishUpgrade(inv);
@@ -10806,6 +11011,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               }
             }
             mods.save();
+            stage256(()=>{
             if(state.armorSwap&&swapEquipment())return;
             if(state.partnerWait&&partnerTick())return;
             if(guarded('Formação automática',lineupTick))return;
@@ -10816,10 +11022,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const last = bank.lastPick;
               const wasPending = !!sales.pending;
               if (wasPending) saleCycle();
+              stage256(()=>{
               if (!state.mapAdvance.pending) {
                 guarded('Mercado de ferro',marketCycle);
                 if (!['buy','melt'].includes(iron.phase)||!iron.enabled||Date.now()-iron.started>120000) guarded('Oficina', workshop.tick);
               }
+              stage256(()=>{
               if (
                 bank.lastPick === last &&
                 !ai.upgrading &&
@@ -10836,7 +11044,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 if (!wasPending && !sales.pending) saleCycle();
                 if (!sales.pending) guarded('Mapa', mapa.tick);
               }
+              },token);},token);
             }
+            },token);},token);
           }
         }
         if (latest.hero >= state.goal) {
@@ -11203,7 +11413,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       document.addEventListener('visibilitychange',visibility,{signal});
       document.addEventListener('freeze',()=>{if(document.hidden)guarded('Recuo',()=>mapa.rescue(true))},{signal});
       document.addEventListener('resume',()=>backgroundPulse(true),{signal});
+      let lastRecheck256=-Infinity;
       const hpObserver = new MutationObserver(() => {
+        const now=performance.now();if(now-lastRecheck256<85)return;lastRecheck256=now;
         if (document.hidden)backgroundPulse();
         else if (!signal.aborted && host.isConnected) guarded('Recuo', mapa.rescue);
       });
