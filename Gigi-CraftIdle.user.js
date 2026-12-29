@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.6.0
+// @version      2.6.1
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.0';
+    host.dataset.version = '2.6.1';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -5296,7 +5296,21 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               add(max+1,costs[kind]||costs[slot]||4,30,'Próxima evolução de '+slot.toLowerCase());
             }
           }
+          const need=pickNeed261();
+          if(need){
+            const d=needs[need]??={count:3,weight:80,label:'Melhorar picareta'};
+            d.pickGoal=3;
+          }
           return needs;
+        }
+        function pickNeed261(){
+          if(!bank.pick||!policy.equip||bank.trial)return;
+          const pk=worn('Picareta'),tier=pickTier260(pk),target=targetPick260();
+          if(pk?pk.manualLock||tier<0:!emptyPick260)return;
+          const max=pickLevels.findLastIndex(n=>n<=(latest?.mine||state.mine||0));
+          const goal=Math.min(target,max);
+          if(goal<2||tier>=goal||state.items.some(t=>t.usablePick260&&pickTier260(t)>=goal))return;
+          return mats[goal];
         }
         function plan258({free,running,ores,coal,minimum,reserve,needs}){
           const jobs=[],idle=reason=>({jobs,reason});
@@ -5311,16 +5325,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const split=running.filter(r=>r.qty>=2&&r.canSplit&&needs[r.metal]?.count>r.bars)
             .sort((a,b)=>needs[b.metal].weight-needs[a.metal].weight||b.qty*b.seconds-a.qty*a.seconds)[0];
           for(const i of free){
-            const score=o=>o.missing>0?1000+o.d.weight:(o.d?10:0)+mats.indexOf(o.metal)-Math.log2(1+o.stock);
+            const urgent=o=>Math.max(0,(o.d?.pickGoal||0)-o.stock);
+            const score=o=>urgent(o)>0?5000:o.missing>0?1000+o.d.weight:(o.d?10:0)+mats.indexOf(o.metal)-Math.log2(1+o.stock);
             const pool=list.filter(o=>o.qty>=minimum&&available>=minimum).sort((a,b)=>score(b)-score(a)||b.missing-a.missing||b.qty-a.qty);
             const o=pool[0];
-            if(!jobs.length&&available>=0&&split&&(!o||split.qty*split.seconds>60&&(!o.missing||needs[split.metal].weight>o.d.weight)))
+            if(!jobs.length&&available>=0&&split&&(!o||!urgent(o)&&split.qty*split.seconds>60&&(!o.missing||needs[split.metal].weight>o.d.weight)))
               return {jobs:[{...split,split:true,label:needs[split.metal].label}]};
             if(!o)break;
             const n=free.length-jobs.length;
             const share=Math.ceil(Math.min(o.qty,available)/n);
-            const qty=Math.min(o.qty,available,Math.max(minimum,Math.min(Math.ceil(600/o.seconds),o.missing||share)));
-            jobs.push({i,qty,metal:o.metal,key:o.key,have:o.qty,label:o.missing?o.d.label:'Repor estoque',fuel:Math.ceil((queued+qty)/2)});
+            const deficit=urgent(o);
+            const qty=Math.min(o.qty,available,Math.max(minimum,Math.min(Math.ceil(600/o.seconds),deficit||o.missing||share)));
+            jobs.push({i,qty,metal:o.metal,key:o.key,have:o.qty,label:deficit?'Picareta de '+o.metal:o.missing?o.d.label:'Repor estoque',fuel:Math.ceil((queued+qty)/2)});
             o.qty-=qty;o.stock+=qty;o.missing=Math.max(0,o.missing-qty);available-=qty;
           }
           if(jobs.length)return {jobs};
@@ -5331,10 +5347,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         let wake258=0;
         function furnace258(){
           const now=Date.now();
-          if(!c.smelt||now<wake258||!clearGame()||!player()||
-            policy.wait||policy.pending||state.partnerWait||sales.pending||altar.pending||
-            state.mapAdvance?.pending||ai.upgrading||!party?.valid||!stamp||now-stamp>90000||
-            document.querySelector('#loot')?.children.length||!(hudStock()>escapeStock()))return false;
+          if(!c.smelt||now<wake258||!clearGame()||!player()||!stamp||now-stamp>90000)return false;
+          if(!(hudStock()>escapeStock()))return msg('smelt','Repondo poções antes de fundir.');
+          if(policy.wait||policy.pending||state.partnerWait||sales.pending||altar.pending||
+            state.mapAdvance?.pending||ai.upgrading||document.querySelector('#loot')?.children.length)return false;
+          const needed=pickNeed261();
+          if(!party?.valid&&!needed)return msg('smelt','Aguardando leitura da equipe.');
           wake258=now+15000;
           return visit('fornalha',p=>{
             const status=(text,delay=30000)=>{wake258=Date.now()+delay;msg('smelt',text);return false};
@@ -5382,7 +5400,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if(prev.mode)notice('Fornalha '+((prev.target??prev.i)+1)+' · '+prev.metal+' · '+(prev.mode==='split'?'fila dividida':fmt(prev.qty)+' minérios')+' · '+prev.label);
               if(free.length)return status('Fila atualizada. Próxima vaga em análise.',2500);
             }
-            const result=plan258({free,running,ores,coal,minimum:c.min,reserve:c.coal,needs:needs258()});
+            const deficit=needed&&stock.has(needed)?Math.max(0,3-stock.get(needed).bars):0;
+            const inQueue=running.filter(r=>r.metal===needed).reduce((n,r)=>n+r.qty,0);
+            if(deficit&&inQueue>=deficit&&(!free.length||!party?.valid))
+              return status(needed+' · '+inQueue+' na fila'+(coal?' para a picareta.':' · falta carvão.'),10000);
+            if(deficit&&!free.length)return status('Aguardando vaga · '+running.map(r=>r.metal+' ×'+fmt(r.qty)).join(', ')+(coal?'':' · falta carvão.'),15000);
+            if(!party?.valid&&(!deficit||!ores.some(o=>o.metal===needed&&o.qty>=c.min)||running.length))return status('Aguardando leitura da equipe.');
+            const result=plan258({free,running,ores:party?.valid?ores:ores.filter(o=>o.metal===needed),coal,minimum:c.min,reserve:c.coal,needs:needs258()});
             const job=result.jobs[0];
             if(!job){
               const seconds=Math.min(90,...running.map(r=>r.qty*r.seconds));
@@ -8500,10 +8524,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               return result(normal, 'Vida acima do limite de recuo.');
             if (ready !== true)
               return result(normal, 'Vida baixa. Aguardando acesso seguro ao acampamento.');
-            const repeat =
-              Number.isSafeInteger(lastReturn) && now >= lastReturn && now - lastReturn < 60000;
             return result(
-              { phase: 'retreat', area, at: now, restMs: repeat ? 60000 : 2000 },
+              { phase: 'retreat', area, at: now, restMs: 250 },
               (sample.shortage
                 ? 'Estoque crítico · ' + potions + ' poções'
                 : 'Vida em ' + Math.ceil((hp * 100) / maxHp) + '%') +
@@ -8519,17 +8541,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             );
           }
           if (old.phase === 'return') {
-            if (now - old.sent < 8000) return result(old, 'Aguardando confirmação da caça.');
+            if (now - old.sent < 5000) return result(old, 'Aguardando confirmação da caça.');
             return result(
-              { ...old, phase: 'rest', retryAt: now + 30000 },
-              'Retorno não confirmado. Nova tentativa em 30 s.',
+              { ...old, phase: 'rest', retryAt: now + 1000 },
+              'Retorno não confirmado. Conferindo a rota.',
             );
           }
           const state = old.phase === 'retreat' ? { ...old, phase: 'rest', arrived: now } : old;
           if (!valid || hp < maxHp) return result(state, 'Descansando até a vida encher.');
           if (!Number.isSafeInteger(potions) || potions < safeReturnStock())
             return result(state, 'Aguardando estoque seguro para voltar.');
-          if (!Number.isSafeInteger(state.arrived) || now - state.arrived < (state.restMs || 2000))
+          if (!Number.isSafeInteger(state.arrived) || now - state.arrived < 250)
             return result(state, 'Vida cheia. Aguardando retorno seguro.');
           if (ready !== true) return result(state, 'Aguardando acesso à área anterior.');
           return result(
@@ -8542,8 +8564,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         cfg.rescue ??= true;
         if (!Number.isInteger(cfg.hpLimit) || cfg.hpLimit < 5 || cfg.hpLimit > 50) cfg.hpLimit = 22;
         let retreatState = cfg.retreatState || { phase: 'idle' };
-        if (retreatState.phase === 'rest' && cfg.rescueMessage?.includes('90 s de combate'))
-          retreatState.retryAt = 0;
+        if(retreatState.phase==='rest'){
+          retreatState.retryAt=Math.min(retreatState.retryAt||0,Date.now()+1000);
+          if(!Number.isSafeInteger(retreatState.arrived))retreatState.arrived=Date.now();
+        }
         let lastAttempt = 0;
 
         let lastRecoveryCheck = 0;
@@ -8604,7 +8628,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!route || !player()) return rescueStatus('Sem desmaio por falta de poções confirmado.');
           cfg.autoStop = true;
           cfg.retreatState = retreatState = {
-            phase:'rest', area:route, at:now, arrived:now, restMs:2000, afterStop:true
+            phase:'rest', area:route, at:now, arrived:now, restMs:250, afterStop:true
           };
           cfg.pending = null;
           save();
@@ -8770,10 +8794,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return stop('Aguardando condições seguras para entrar.');
           const hud=q('#hud'),area=num(hud?.querySelector('.tl span')?.textContent.match(/^Nv\.?\s*([\d.]+)\s*·/)?.[1]);
           const idx=levels.indexOf(area),fight=q('#rFight')?.textContent||'',profile=q('.prof');
-          if(!profile||!(heroLevel(profile)>=150)||idx<0||area<150||area>cfg.limit||
+          if(!profile||!(heroLevel(profile)>=150)||idx<0||area>cfg.limit||
             !hud.textContent.includes('· '+regionAt(idx))||!/Combate\s*lutando/i.test(fight)||
             !/risco\s+baixo/i.test(fight)||!hud.querySelector('button[data-a=camp]')?.offsetWidth)
-            return stop('Comprove risco baixo em uma caça comum de nível 150 ou mais.');
+            return stop('Aguardando uma caça comum com risco baixo.');
           const hp=lastVitals;
           if(!hp||hp.area!==area||now-hp.at>2500||hp.down||!(hp.percent>=90)||
             hp.rates.length<(party?.members?.length||0)+1||hp.bursts.some(n=>n>=12)||
@@ -8855,7 +8879,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               );
             }
           }
-          if(camp&&cfg.inErmos260&&!cfg.manualCamp&&retreatState.phase==='idle'&&exit260){cfg.retreatState=retreatState={phase:'rest',area:route260(true),at:Date.now(),arrived:Date.now(),restMs:10000,safer:true};exit260='';save()}
+          if(camp&&cfg.inErmos260&&!cfg.manualCamp&&retreatState.phase==='idle'&&exit260){cfg.retreatState=retreatState={phase:'rest',area:route260(true),at:Date.now(),arrived:Date.now(),restMs:250,safer:true};exit260='';save()}
           if (camp && retreatState.phase === 'idle') restoreAfterStock(hud, hudStock());
           if (!hunt && retreatState.phase === 'idle') return;
           let health = mapLife(bar),
@@ -8888,9 +8912,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                   !b.closest('#panel,#modal'),
               )
             : [];
+          if(camp&&retreatState.phase==='rest'&&retreatState.area>cfg.limit){
+            const bounded=levels.filter(x=>x<=cfg.limit).at(-1);
+            if(bounded){retreatState.area=bounded;retreatState.safer=true}
+          }
           const index = levels.indexOf(retreatState.area);
           const ready = hunt
-            ? buttons.length === 1 && now - lastAttempt > 4000
+            ? buttons.length === 1 && now - lastAttempt > 3500
             : camp &&
               index >= 0 &&
               now >= (retreatState.retryAt || 0) &&
@@ -8922,6 +8950,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             result.reason=critical260?'Ermos · recuo preventivo · vida mínima '+Math.ceil(hp*100/maxHp)+'% · '+(potions||0)+' poções.':'Ermos · '+exit260;
             cooldown260(result.reason,critical260?1800000:600000);save();
           }
+          if(camp&&retreatState.phase==='rest'&&now<retreatState.retryAt&&result.reason==='Aguardando acesso à área anterior.')return;
           if(camp&&retreatState.phase==='retreat'&&result.state.phase==='rest'){
             if(result.state.ermos260){
               result.state.area=result.state.fallback260||route260(true);
@@ -8952,16 +8981,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (result.action === 'return') {
             hold = '';
             if (!advance(index, true)) {
-              if (hold && (retreatState.afterStop||retreatState.safer) && index > 0 && /acima do limite/.test(hold)) {
+              const lower=index>0&&/acima do limite/.test(hold);
+              if (lower) {
+                retreatState.safer=true;
+                cfg.saferUntil=Math.max(cfg.saferUntil||0,now+600000);
                 retreatState.area = levels[index - 1];
                 hold += ' Tentando a área anterior.';
               }
               cfg.retreatState = retreatState = {
                 ...retreatState,
                 phase: 'rest',
-                retryAt: now + (hold ? 120000 : 30000),
+                misses:lower?0:(retreatState.misses||0)+1,
+                retryAt: now + (lower?500:Math.min(15000,1500*2**Math.min(4,retreatState.misses||0))),
               };
-              rescueStatus(hold || 'Área indisponível. Nova tentativa em 30 s.');
+              rescueStatus(hold || 'Área indisponível. Conferindo a rota.');
             } else {
               cfg.lastArea = levels[index];
               cfg.until = now + 600000;
@@ -9389,7 +9422,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(o.hidden)return stay('Teste inicial só com a aba visível.');
             if(!party?.valid||!equipped.some(t=>t.slot==='Arma'&&t.power>0)||!position||ai.trial||build?.role==='Sobrevivência')
               return stay('Estabilizando equipamentos e formação.');
-            if(!(o.area>=150&&o.area<=cfg.limit)||o.risk!==0)return stay('Aguardando caça comum de nível 150 ou superior com risco baixo.');
+            if(!Number.isSafeInteger(o.area)||o.area<=0||o.area>cfg.limit||o.risk!==0)return stay('Aguardando uma caça comum com risco baixo.');
             if(o.hp<90||o.stock<Math.max(o.minimum+4,12))return stay('Teste exige 90% de vida e poções de sobra.');
             if(!econ.ready||!(econ.net>0)||fin.settling||!fresh(home)||home.area!==o.area||!(home.net>0))
               return stay('Medindo o rendimento seguro na caça comum.');
@@ -9445,7 +9478,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function ermosCard260(){
         const card=document.createElement('section');card.className='card';card.id='ermos260';
-        card.innerHTML='<div class="directRow"><strong>Ermos · nível 150</strong><button type="button" class="directSwitch" role="switch" aria-label="Escolher os Ermos automaticamente"></button></div><p id="mine260" style="margin:5px 0;color:#ffdb81"></p><p id="where260" style="margin:5px 0"></p><details><summary>Comparar caças e ver raros</summary><div style="white-space:pre-line"></div></details>';
+        card.innerHTML='<div class="directRow"><strong>Ermos · nível 150</strong><button type="button" class="directSwitch" role="switch" aria-label="Escolher os Ermos automaticamente"></button></div><p id="mine260" style="margin:5px 0;color:#ffdb81"></p><p id="camp261" style="margin:5px 0;color:#c9fa88"></p><p id="oven261" style="margin:5px 0;color:#ffdb81"></p><p id="where260" style="margin:5px 0"></p><details><summary>Comparar caças e ver raros</summary><div style="white-space:pre-line"></div></details>';
         card.querySelector('button').onclick=()=>{
           pref260.enabled=pref260.enabled===false;mods.save();
           status260=pref260.enabled?'Medindo a caça':'Escolha automática desligada';
@@ -9463,6 +9496,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(btn.getAttribute('aria-checked')!==String(on))btn.setAttribute('aria-checked',String(on));
         set(btn,on?'Auto':'Não');
         const pk=state.items.find(t=>t.equipped&&t.slot==='Picareta'),required=targetPick260();
+        const recovery=$('#camp261'),route=state.mapAdvance;
+        recovery.hidden=!route?.rescue||!['retreat','rest','return'].includes(route.retreatState?.phase);
+        if(!recovery.hidden)set(recovery,route.rescueMessage||'Conferindo a volta à caça.');
+        const oven=$('#oven261');
+        oven.hidden=!(required>pickTier260(pk)&&required>=2);
+        if(!oven.hidden)set(oven,'Fornalha · '+(state.workshop.smelt?state.workshop.status?.smelt||'Conferindo a fila':'Desligada'));
         set($('#mine260'),'⛏ '+(pk?.name||(emptyPick260?'Sem picareta':'Lendo picareta'))+
           (required>pickTier260(pk)?' · Para extrair tudo, use '+pickMats260[required]:'')+
           ' · '+(bank.pick?bank.reason||'Avaliando a mina':bank.reason?.includes('sem confirmação')?bank.reason:'Forja de picareta desligada'));
@@ -9512,7 +9551,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(!policy.buy||!nativeCheck('autopot')?.checked){
           status260='Ative compra e uso automático de poções.';return false;
         }
-        if(risk!==0||area<150||hp<90||vital.down||!(stock>minimum)||cfg.ermosCooldown260>now)return false;
+        if(risk!==0||!Number.isSafeInteger(area)||area<=0||hp<90||vital.down||!(stock>minimum)||cfg.ermosCooldown260>now)return false;
         lastDecision260=now;
         const acted=mapa.enterErmos260();
         if(!acted&&cfg.ermosReason260)status260=cfg.ermosReason260;
@@ -11172,7 +11211,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
            !policy.wait&&!policy.pending&&!ownedFormation&&
            (!state.mapAdvance?.retreatState?.phase||state.mapAdvance.retreatState.phase==='idle')&&
            guarded('Ranking público',publicMeta.tick))return;
-        if(idle&&Date.now()-stamp>1600&&Date.now()-stamp<28500&&guarded('Fornalhas',workshop.furnace258))return;
+        if(idle&&Date.now()-stamp>1600&&Date.now()-stamp<90000&&guarded('Fornalhas',workshop.furnace258))return;
         if(idle&&Date.now()-stamp<28500)guarded('Fichas em espera',continueCards256);
         if (
           idle &&
