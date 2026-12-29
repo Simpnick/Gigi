@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.4.9
+// @version      2.5.0
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.4.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.4.9';
+    host.dataset.version = '2.5.0';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2468,7 +2468,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const section = document.createElement('section');
         section.className = 'card';
         section.innerHTML =
-          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Sacrificar sobras e resgatar aos 1.000 pontos</label><p id="altarText" class="good"></p><p class="muted">Só peças mais fracas de nota 3,5+ do material exato do nível do herói. Confere a faixa na tela do Altar antes de sacrificar. Preserva peças especiais, de coleção e armas de outro tipo. Não usa ossos.</p>';
+          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Sacrificar sobras e resgatar aos 1.000 pontos</label><p id="altarText" class="good"></p><p class="muted">Só sobras de nota 3,5+ oferecidas pelo Altar, do material mínimo aceito até o nível do herói. Preserva peças especiais, de coleção e armas de outro tipo. Não usa ossos.</p>';
         $('#potForm').closest('section').before(section);
         $('#autoAltar').checked = altar.enabled;
         $('#autoAltar').onchange = (e) => {
@@ -2500,9 +2500,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return [];
         const tier = altarTier();
         if (tier < 0) return [];
-        const floor=Math.max(0,tier-2),line=p.innerText.match(/Seu nível aceita peças de ([^\n.]+) pra cima\./i);
-        if(line&&line[1]===altarMats[floor])return tier===0?['Madeira','Couro']:[altarMats[tier]];
-        if(floor===0&&/Seu nível aceita peças de (Madeira|Madeira \/ Couro) pra cima\./i.test(p.innerText))return tier===0?['Madeira','Couro']:[altarMats[tier]];
+        const floor=Math.max(0,tier-2);
+        const lines=[...p.innerText.matchAll(/Seu nível aceita peças de ([^\n.]+) pra cima\./gi)];
+        if(lines.length){
+          if(lines.length!==1||/Seu nível só aceita peças de/i.test(p.innerText))return [];
+          const material=lines[0][1].trim();
+          if(material!==altarMats[floor]&&!(floor===0&&material==='Madeira / Couro'))return [];
+          return altarMats.slice(floor,tier+1).concat(floor===0?['Couro']:[]);
+        }
         const labels = [...p.innerText.matchAll(/Seu nível só aceita peças de ([^\n.]+)\./gi)];
         if (labels.length !== 1) return [];
         const text = labels[0][1].trim();
@@ -2636,13 +2641,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return false;
           }
           const offers = altarCandidates(inv.items, readOffers(), altarMats, allowed);
+          if(!offers.length){update(fmt(n)+'/1.000 · sem sobras de nota 3,5+ elegíveis');return false}
+          offers.sort((a,b)=>Math.max(0,n+a.points-1000)-Math.max(0,n+b.points-1000));
           for (const offer of offers) {
             const t = inv.items.find((i) => i.id === offer.id),
               w = inv.items.find((i) => i.equipped && i.slot === t.slot);
             if (
               !w ||
               preserve(t) ||
-              t.comparison?.delta > 0 ||
+              t.comparison?.delta >= 0 ||
               state.items.find((i) => i.id === t.id)?.manualLock ||
               (t.slot === 'Arma' && weaponName(t) !== weaponName(w))
             )
@@ -2831,6 +2838,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if (latest.hero) state.hero = latest.hero;
         if (latest.mine) state.mine = latest.mine;
         position = readPosition();
+        if(position && party?.valid && party.members.every(m=>m.line)){
+          const lineup=[[account,position],...party.members.map(m=>[m.name,m.line])].map(pair=>pair.join(' · ')).join(' / ');
+          if(state.observedFormation&&state.observedFormation!==lineup) logAlert('Formação','Posições atualizadas · '+lineup);
+          state.observedFormation=lineup;
+        }
         const weapon = inv.items.find((t) => t.slot === 'Arma' && t.equipped);
         buildText =
           position && weapon
@@ -2998,10 +3010,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!price(worn[0].power) || !price(t.power)) return invalid('Aguardando Poder');
           const delta = t.power - worn[0].power;
           const keep = (reason) => ({ eligible: false, reason, delta });
-          if (t.slot === 'Arma' && weaponName(t) !== weaponName(worn[0]))
+          if (t.slot === 'Arma' && weaponName(t) !== weaponName(worn[0]) && !spareWeapon(t,items))
             return keep('Alternativa para a formação');
           if (preserve(t)) return keep('Em análise de build');
-          if (t.comparison?.delta > 0) return keep('Melhora ' + t.comparison.metric);
+          if (t.comparison?.delta >= 0) return keep(t.comparison.delta ? 'Melhora ' + t.comparison.metric : 'Empate na ficha');
           if (!validGrade(t.grade)) return keep('Aguardando nota');
           if (!complete(t)) return keep('Aguardando identificação');
           if (t.grade >= limit()) return keep('Nota protegida');
@@ -3154,6 +3166,44 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         mods.save();
       }
       const verifiedAt = new Map();
+      // Uma peça só sai se a equipe inteira perder dano e houver uma reserva melhor do mesmo tipo.
+      function spareWeapon(t,items){
+        if(t.slot!=='Arma'||!party?.valid||!position||!t.verified||t.manualLock||t.locked||
+          t.protected||t.rare||t.enchanted||t.refined||t.rune||holdGear()||ai.trial||
+          policy.skip===t.id||changes.some(x=>x.id===t.id||x.rollback))return false;
+        const worn=items.find(x=>x.slot==='Arma'&&x.equipped);
+        const weaker=(c,w)=>!!w&&c?.metric==='Dano por segundo'&&c.reference===w.id&&
+          c.includesPosition&&Number.isFinite(c.delta)&&c.delta<0&&c.estimate>0&&w.power>t.power;
+        if(!weaker(t.comparison,worn)||party.members.some(m=>!m.line||!weaker(m.dps?.[t.id],m.worn.Arma)))return false;
+        return items.some(b=>b!==t&&b.id&&b.id!==t.id&&b.slot==='Arma'&&b.equipped===false&&
+          b.verified&&weaponName(b)===weaponName(t)&&b.power>t.power&&b.grade>=t.grade&&
+          b.comparison?.reference===worn.id&&b.comparison.includesPosition&&
+          b.comparison.metric==='Dano por segundo'&&b.comparison.delta>t.comparison.delta&&
+          party.members.every(m=>m.dps?.[b.id]?.reference===m.worn.Arma.id&&
+            m.dps[b.id].includesPosition&&m.dps[b.id].delta>m.dps[t.id].delta));
+      }
+      function bagPage(p){
+        return p.querySelector('.mopg [data-a=mpg][aria-pressed=true]')?.dataset.k;
+      }
+      function turnBag(p,k){
+        if(k==null||bagPage(p)===k)return;
+        const target=[...p.querySelectorAll('.mopg button[data-a=mpg]')].find(b=>b.dataset.k===k);
+        if(target?.offsetWidth&&!target.disabled&&player())target.click();
+      }
+      function findBagTile(p,id){
+        const find=()=>[...p.querySelectorAll('.msl[data-a=ficha]')].find(b=>b.dataset.id===id&&b.offsetWidth);
+        const found=find(),page=bagPage(p);
+        if(found||page==null||!/^\d+$/.test(page))return found;
+        // Não muda filtros nem ordenação. Percorre somente as páginas numeradas pelo jogo.
+        const pages=[...p.querySelectorAll('.mopg button[data-a=mpg]')].map(b=>b.dataset.k)
+          .filter(k=>/^\d+$/.test(k)&&k!==page).slice(0,10);
+        for(const k of pages){
+          turnBag(p,k);
+          if(bagPage(p)!==k)break;
+          const tile=find();
+          if(tile)return tile;
+        }
+      }
       function withFicha(t, fn) {
         const p = document.querySelector('#panel'),
           box = document.querySelector('#mbody'),
@@ -3161,6 +3211,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if (!p?.querySelector('.moc') || !box || !modal || modal.offsetWidth || !t.id) return;
         const find = (parent, sel) =>
           [...parent.querySelectorAll(sel)].find((b) => b.dataset.id === t.id && b.offsetWidth);
+        const pageBefore=t.equipped?null:bagPage(p);
         try {
           if (t.equipped) {
             const slot = p.querySelector(
@@ -3171,7 +3222,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           const tile = t.equipped
             ? find(box, '.icard[data-a=ficha]')
-            : find(p, '.msl[data-a=ficha]');
+            : findBagTile(p,t.id);
           if (!tile || tile.disabled) return;
           tile.click();
           if (!box.querySelector('.ficha') || !modal.offsetWidth) return;
@@ -3179,6 +3230,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         } finally {
           if (modal.offsetWidth && box.querySelector('.ficha,.icard'))
             box.querySelector('[data-a=mclose]')?.click();
+          if(pageBefore!=null&&!modal.offsetWidth)turnBag(p,pageBefore);
         }
       }
       function detailsFor(t, box) {
@@ -8556,8 +8608,47 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           route.safer=true;
           return 'Dois recuos por vida baixa em 10 min. Voltando ao nível '+fmt(next)+' por pelo menos 30 min.';
         }
+        let lastVitals, deathCount, lastCheck=0, lastCamp=0, lastLine='';
+        function teamLife(bar,health,area,now,limit){
+          const bars=[...bar.querySelectorAll('.htm > i')];
+          const rates=bars.map(el=>{
+            if(el.classList.contains('dn'))return 0;
+            const raw=el.querySelector('b')?.style.height;
+            return /^\d+(?:\.\d+)?%$/.test(raw)?parseFloat(raw):NaN;
+          });
+          const valid=rates.length>=2&&rates.length<=4&&rates.every(v=>v>=0&&v<=100);
+          const main=health?.maxHp>0?100*health.hp/health.maxHp:NaN;
+          if(!valid&&!Number.isFinite(main))return;
+          const percent=valid?Math.min(...rates,Number.isFinite(main)?main:100):main;
+          const previous=lastVitals;
+          const gap=previous?now-previous.at:0;
+          const same=previous&&previous.area===area&&gap>=0&&gap<2500;
+          // Um golpe grande pode atravessar o limite antes da próxima atualização.
+          const drop=same?previous.percent-percent:0;
+          const burst=drop>=12?Math.min(60,Math.ceil(drop+limit)):0;
+          const danger=Math.max(limit,burst,same&&previous.until>now?previous.burst:0);
+          const down=valid&&rates.some(v=>v===0);
+          lastVitals={area,percent,at:now,burst:danger,until:burst?now+1800:same?previous.until:0,
+            stock:hudStock(),hidden:document.hidden,down};
+          return {hp:Math.max(1,Math.round(percent*100)),maxHp:10000,limit:danger,down};
+        }
+        function checkDeath(now){
+          if(now-lastCheck<900)return;
+          lastCheck=now;
+          const raw=q('#cSess')?.textContent.match(/Mortes\s*([\d.]+)/)?.[1];
+          if(!raw)return;
+          const count=num(raw),prev=deathCount;
+          if(!Number.isSafeInteger(count))return;
+          deathCount=count;
+          if(prev==null||count<=prev)return;
+          const v=lastVitals;
+          const detail=v&&now-v.at<30000?'Última leitura · '+Math.ceil(v.percent)+'% de vida mínima · '+(v.stock??'?')+' poções · '+(v.hidden?'aba oculta':'aba visível'):'Sem leitura recente de vida';
+          const step=lastAttempt&&now-lastAttempt<30000?(lastCamp>=lastAttempt?'último recuo confirmado':'recuo pedido sem confirmação'):'sem pedido recente de recuo';
+          notice('Morte registrada · '+detail+' · '+step+'.');
+        }
         function rescue(freezing=false) {
           if (!cfg.rescue || !player() || !host.isConnected) return;
+          checkDeath(Date.now());
           const hud = q('#hud'),
             bar = q('#hpw'),
             fight = q('#rFight')?.textContent || '';
@@ -8597,12 +8688,19 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           if (camp && retreatState.phase === 'idle') restoreAfterStock(hud, hudStock());
           if (!hunt && retreatState.phase === 'idle') return;
-          const health = mapLife(bar),
+          let health = mapLife(bar),
             potions = num(bar.textContent.match(/Poções:\s*([\d.]+)/)?.[1]);
-          if (!health) return;
-          const { hp, maxHp } = health,
-            now = Date.now();
-          const threshold=document.hidden?Math.max(45,cfg.hpLimit):cfg.hpLimit;
+          const now=Date.now();
+          let threshold=document.hidden?Math.max(45,cfg.hpLimit):cfg.hpLimit;
+          if(hunt){
+            const life=teamLife(bar,health,area,now,threshold);
+            if(life){health=life;threshold=life.limit}
+          }else if(camp){
+            lastVitals=undefined;
+            if(health&&[...bar.querySelectorAll('.htm > i')].some(e=>e.classList.contains('dn')||parseFloat(e.querySelector('b')?.style.height)<100))health={hp:1,maxHp:2};
+          }
+          if(!health)return;
+          const {hp,maxHp}=health;
           const unsafe=freezing===true||backgroundStale();
           if(camp&&unsafe){rescueStatus('Aguardando dados recentes antes de voltar.');return}
           const shortage = unsafe || (Number.isSafeInteger(potions) && potions <= escapeStock());
@@ -8641,9 +8739,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           });
           if(result.action==='retreat'){
             result.state.healthRetreat=hp*100<=threshold*maxHp;
+            if(health.down)result.reason='Aliado caído ou com vida crítica. Recuando.';
+            else if(!shortage)result.reason='Recuo · vida mínima da equipe em '+Math.ceil(hp*100/maxHp)+'%.';
             if(unsafe)result.reason='Recuo preventivo · '+(freezing===true?'aba entrando em suspensão.':'sem atualização recente do jogo.');
           }
           if(camp&&retreatState.phase==='retreat'&&result.state.phase==='rest'){
+            lastCamp=now;
+            notice('Recuo confirmado · equipe no acampamento.');
             const lower=confirmedRest(cfg,result.state,now);
             if(lower){notice(lower);result.reason=lower}
           }
@@ -8657,7 +8759,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             cfg.pending = null;
             cfg.lastArea = area;
             cfg.until = now + 600000;
-            save();
             buttons[0].click();
             notice(result.reason);
             return;
