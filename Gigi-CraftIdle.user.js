@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.1
+// @version      2.5.2
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.1';
+    host.dataset.version = '2.5.2';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2389,10 +2389,64 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return 0;
       }
       // Só a interação com a Formação transfere o controle desse painel ao jogador.
+      // Só gerencia o painel aberto por esta instância. O jogo pode desenhá-lo no quadro seguinte.
+      let ownedFormation=null;
+      function releaseFormation(job){
+        if(!job||ownedFormation!==job)return;
+        ownedFormation=null;
+        clearTimeout(job.timer);
+        job.observer?.disconnect();
+        job.style.remove();
+      }
+      function inspectFormation(button,visit){
+        if(ownedFormation||!button?.isConnected||button.disabled||!button.offsetWidth||
+          !player()||document.querySelector('#fpan:not([hidden])'))return false;
+        const job={owner:formationInput,start:Date.now(),style:document.createElement('style'),closing:0,tries:0};
+        ownedFormation=job;
+        job.style.textContent='#fpan:not([hidden]){visibility:hidden!important;pointer-events:none!important}';
+        document.head.append(job.style);
+        const valid=()=>ownedFormation===job&&formationInput===job.owner&&player()&&host.isConnected;
+        function finish(){
+          clearTimeout(job.timer);
+          if(!valid())return releaseFormation(job);
+          const p=document.querySelector('#fpan:not([hidden])'),now=Date.now();
+          if(!p&&(job.closing||now-job.start>=3500))return releaseFormation(job);
+          if(p){
+            const close=p.querySelector('[data-a=fopen]:not(:disabled)');
+            if(!job.closing&&p.querySelectorAll('select[data-ch=fslot]').length===4&&close){
+              job.closing=now;
+              try{visit(p)}catch(err){diagnose('Leitura da formação',err)}
+            }
+            if(!job.closing&&now-job.start>1200)job.closing=now;
+            if(job.closing&&valid()&&(!job.tries||now-job.last>=600)){
+              if(job.tries>=3||now-job.closing>3000){
+                releaseFormation(job);
+                notice('Não consegui fechar a Formação. Feche no × para retomar.');
+                return;
+              }
+              const exit=p.querySelector('[data-a=fopen]:not(:disabled)')||
+                document.querySelector('.fgbt.on[data-a=fopen]:not(:disabled)');
+              if(exit?.isConnected){
+                job.tries++;job.last=now;
+                exit.click();
+                if(!document.querySelector('#fpan:not([hidden])'))return releaseFormation(job);
+              }
+            }
+          }
+          if(valid())job.timer=setTimeout(finish,90);
+        }
+        const panel=document.querySelector('#fpan');
+        job.observer=new MutationObserver(()=>{if(valid())finish()});
+        if(panel)job.observer.observe(panel,{attributes:true,attributeFilter:['hidden'],childList:true,subtree:true});
+        try{button.click();finish()}catch(err){releaseFormation(job);throw err}
+        return true;
+      }
+      signal.addEventListener('abort',()=>releaseFormation(ownedFormation),{once:true});
       let formationInput = 0, formationSeen = 0, formationKey = "";
       for (const type of ['pointerdown','keydown','click','change']) {
         document.addEventListener(type, event => {
           if (event.isTrusted && event.target?.closest?.('#fpan, [data-a=fopen]')) {
+            releaseFormation(ownedFormation);
             formationInput++;formationSeen=0;stamp=0;
             if((event.type==='change'&&event.target.matches('[data-ch=fslot]'))||
               (event.type==='click'&&event.target.closest('[data-a=fk]'))){
@@ -2408,9 +2462,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const before = q('#fpan:not([hidden])');
         const key=JSON.stringify(party?.members.map(m=>[m.id,m.name]));
         const needsOpen = !before && (key!==formationKey||Date.now()-formationSeen>120000||!q('#fpan select[data-ch=fslot]')) && open?.offsetWidth;
-        const owner = formationInput;
-        if (needsOpen) open.click();
-        try {
+        if(needsOpen){
+          let result='';
+          inspectFormation(open,()=>{result=position=readPosition();stamp=Date.now()-26500});
+          return result;
+        }
+        {
           const visible=q('#fpan:not([hidden])');
           const rows=[...document.querySelectorAll('#fpan .frow select[data-ch=fslot]')];
           const fresh=visible||(!needsOpen&&key===formationKey&&Date.now()-formationSeen<=120000);
@@ -2424,21 +2481,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           solo=found.length===1&&rows.filter(x=>!x.value.endsWith(':-1')).length===1;
           if (found.length !== 1) return '';
           return found[0].closest('.frow').querySelector('.frl b')?.textContent.trim() || '';
-        } finally {
-          if (needsOpen) {
-            const start = Date.now();
-            const finish = () => {
-              if (!player() || formationInput !== owner || !host.isConnected) return;
-              const close = q('#fpan:not([hidden]) [data-a=fopen]');
-              if (close) {
-                try { position = readPosition(); } finally {
-                  if (formationInput === owner && close.isConnected && player()) close.click();
-                }
-                stamp = Date.now() - 26500;
-              } else if (Date.now() - start < 3000) setTimeout(finish, 80);
-            };
-            finish();
-          }
         }
       }
       function comparePower(t, worn) {
@@ -4487,7 +4529,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             info = b.querySelector('small')?.textContent || '',
             time = info.match(/\d\d:\d\d/)?.[0],
             grade = info.match(/N\s*(\d+,\d+)/)?.[1];
-          if (!id || !name || journal.some((r) => r.id === id && r.type === 'drop')) continue;
+          if(!id||!name)continue;
+          const found=journal.find(r=>r.id===id&&r.type==='drop');
+          if(found){
+            if(!found.collected&&found.ground)noteChange(found,{collected:true,name,grade});
+            continue;
+          }
           const e = journal.find(
             (r) =>
               r.type === 'drop' && !r.id && r.time === time && r.name === name && r.grade === grade,
@@ -4551,7 +4598,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             el.querySelector('img')?.alt ||
             el.textContent.trim() ||
             'Item no chão';
-        const name = raw.split('\n')[0].split(' · N')[0].slice(0, 75);
+        const name = raw.replace(/^Pegar:?\s+/i,'').split('\n')[0].split(' · ')[0].slice(0,75);
         let e = journal.find(
           (r) =>
             r.type === 'drop' &&
@@ -9466,8 +9513,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         return {members,measured,resistance};
       }
-      function inspectRows(panel,people){
-        if(!panel||panel.hidden||!panel.offsetWidth)return;
+      function inspectRows(panel,people,cached=false){
+        if(!panel||(!cached&&(panel.hidden||!panel.offsetWidth)))return;
         const k=panel.querySelector('[data-a=fk].on')?.dataset.k;
         const aim=panel.querySelector('select[data-ch=faim]')?.value;
         const fields=[...panel.querySelectorAll('.frow select[data-ch=fslot]')];
@@ -9515,12 +9562,27 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           !(hudStock()>escapeStock())){
           lineupText('Esperando a equipe se recuperar e repor poções.');return false;
         }
-        const button=document.querySelector('.fgbt[data-a=fopen]');
-        if(!button?.offsetWidth||button.disabled)return false;
-        const owner=formationInput;
-        button.click();
-        try{
-          const panel=document.querySelector('#fpan:not([hidden])');
+        const danger=now-cfg.lastWipe<600000||now<map.saferUntil||
+          map.lowLifeTrips?.some(x=>now-x.at<600000)||/risco alto/i.test(f);
+        const careful=danger||!/risco baixo/i.test(f)||finances().economy?.paused||
+          (stats.resistance&&team.some(m=>m.life<12));
+        if(ownedFormation)return true;
+        if(!cfg.pending&&now-formationSeen<=120000){
+          const cached=inspectRows(document.querySelector('#fpan'),team,true);
+          if(cached&&team.every((m,i)=>m.line===(cached.seats.indexOf(i)<+cached.k[0]?'Frente':'Atrás'))&&
+             !planRows(cached,team,careful,danger)){
+            lineupText(team.map(t=>t.name+' · '+t.line).join(' / ') + (careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
+            return false;
+          }
+        }
+        const owner=formationInput,button=document.querySelector('.fgbt[data-a=fopen]');
+        let action;
+        const started=inspectFormation(button,panel=>{action=applyRow(panel)});
+        return !!started&&(action!==false||!!ownedFormation);
+        function applyRow(panel){
+          if(!cfg.enabled||document.hidden||Date.now()-now>1500||Date.now()-lastMove<1800||
+             !/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent||'')||
+             (map.retreatState?.phase&&map.retreatState.phase!=='idle'))return false;
           const layout=inspectRows(panel,team);
           if(!layout||formationInput!==owner||!player()){
             lineupText('Aguardando confirmação das posições pelo jogo.');return false;
@@ -9542,10 +9604,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(team.some((m,i)=>m.line!==(layout.seats.indexOf(i)<+layout.k[0]?'Frente':'Atrás'))){
             formationSeen=0;stamp=now-24500;return true;
           }
-          const danger=now-cfg.lastWipe<600000||now<map.saferUntil||
-            map.lowLifeTrips?.some(x=>now-x.at<600000)||/risco alto/i.test(f);
-          const careful=danger||!/risco baixo/i.test(f)||finances().economy?.paused||
-            (stats.resistance&&team.some(m=>m.life<12));
           const decision=planRows(layout,team,careful,danger);
           const describe=r=>{
             const group=ids=>ids.filter(i=>i>=0).map(i=>team[i].name).join(', ')||'—';
@@ -9573,9 +9631,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(act.shape)control.click();
           else{control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}))}
           return true;
-        }finally{
-          const close=document.querySelector('#fpan:not([hidden]) [data-a=fopen]');
-          if(owner===formationInput&&player()&&close?.offsetWidth)close.click();
         }
       }
 
@@ -10167,9 +10222,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return countLoot('Aguardando desligar a coleta do jogo.');
         if (!player() || !ground) return countLoot('Aguardando a tela de caça');
         if (!ground.children.length) return countLoot('Coleta ligada · aguardando item no chão');
-        if (!clearGame()) return countLoot('Item no chão · aguardando fechar o menu do jogo');
+        // A coleta usa apenas o botão nativo do drop, sem mover o cursor ou abrir menus.
+        if(document.querySelector('dialog[open]')||document.querySelector('#modal')?.offsetWidth)
+          return countLoot('Item no chão · aguardando fechar a confirmação');
         let reason = 'Item detectado · aguardando ficar clicável';
-        for (const el of ground.children) {
+        for (const el of [...ground.children].sort((a,b)=>Number(b.classList.contains('fim'))-Number(a.classList.contains('fim')))) {
+          if(!el.matches('button.lootb[data-a=pick][data-id]')||!el.dataset.id||el.disabled||el.hidden||
+             el.getAttribute('aria-disabled')==='true'||el.form||el.querySelector('a,input,form'))continue;
           const record = groundEntry(el),
             attempt = record.id ? triesById.get(record.id) : seen.get(el);
           if (attempt?.n >= 3) {
@@ -10180,34 +10239,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             reason = 'Aguardando resposta da coleta';
             continue;
           }
-          if (
-            el.matches('a,input,[disabled]') ||
-            el.querySelector('a,input,form') ||
-            !el.getClientRects().length
-          )
-            continue;
-          const r = el.getBoundingClientRect(),
-            style = getComputedStyle(el);
-          if (
-            r.width < 1 ||
-            r.height < 1 ||
-            r.width > 200 ||
-            r.height > 200 ||
-            style.visibility === 'hidden' ||
-            style.opacity === '0'
-          )
-            continue;
-          if (
-            !el.contains(
-              document
-                .elementsFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-                .find((node) => node !== host) ?? null,
-            )
-          ) {
-            reason = 'Item coberto ou fora da área visível';
-            continue;
-          }
+          if(!player()||!el.isConnected||el.parentNode!==ground||record.id!==el.dataset.id||
+             !policy.loot||nativeCheck('autoloot')?.checked)return;
           const next = { at: Date.now(), n: (attempt?.n || 0) + 1 };
+          if(triesById.size>400)for(const [id,x] of triesById)if(next.at-x.at>120000)triesById.delete(id);
           if (record.id) triesById.set(record.id, next);
           else seen.set(el, next);
           noteChange(record, { tries: (record.tries || 0) + 1 });
