@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.7
+// @version      2.5.8
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -416,7 +416,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.7';
+    host.dataset.version = '2.5.8';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -4031,7 +4031,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ['lineup','Formação',lineupCfg.enabled,'#autoLineup'],
           ['sales','Venda NPC',sales.enabled,'#saleOn'],
           ['altar','Altar',altar.enabled,'#autoAltar'],
-          ['iron','Vender ferro',iron.enabled,'#ironSwitch'],
+
           ['mine','Mina',w.mine],['smelt','Fornalha',w.smelt],
           ['pick','Picareta',bank.pick,'#autoPick'],['master','Bancada',w.master],
           ['forge','Forja',w.forge],['refine','Refino',w.refine],['ench','Encantar',w.ench]
@@ -5227,77 +5227,155 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return true;
           });
         }
-        function smelt() {
-          return visit('fornalha', (p) => {
-            const text = p.innerText,
-              btn = p.querySelector('button[data-a=smeltall]');
-            const exact = (s) => /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(s) ? num(s) : NaN;
-            const coal = exact(p.querySelector('.fz-coal b')?.textContent.trim());
-            const queue = p.querySelector('.fz-top .q')?.textContent.trim();
-            const queued = queue == null ? 0 : exact(queue.match(/^Na fila:\s*([\d.]+)\s+minérios\b/)?.[1]);
-            const active = [...p.querySelectorAll('.fz-card.on .fl b,.fz-card.stall .fl b')];
-            if (!Number.isSafeInteger(queued) || queued < 0 ||
-                active.reduce((sum, el) => sum + exact(el.textContent.trim()), 0) !== queued)
-              return msg('smelt', 'Aguardando confirmação da fila atual.');
-            const ores = [...p.querySelectorAll('button[data-a=fzsel][data-s=m]')].filter(
-              (b) => b.offsetWidth,
-            );
-            // O mesmo estoque aparece uma vez por fornalha disponível.
-            const types = new Map();
-            for (const b of ores) {
-              const n = exact(b.querySelector('small')?.textContent.trim());
-              const key = b.dataset.k;
-              if (!/^min_[a-z]+$/.test(key || '') || !Number.isSafeInteger(n) || n <= 0 ||
-                  (types.has(key) && types.get(key) !== n))
-                return msg('smelt', 'Aguardando quantidade exata.');
-              types.set(key, n);
+        // Uma meta por material. Só os lingotes em falta contam como urgência.
+        function needs258(){
+          const costs={Espada:2,Machado:3,Maça:4,Lança:2,Arco:1,Grimório:2,Picareta:3,Capacete:5,Peitoral:8,Calças:7,Botas:4,Amuleto:3};
+          const needs={};
+          const add=(i,n,weight,label)=>{
+            if(i<2||!mats[i])return;
+            const d=needs[mats[i]]??={count:0,weight:0,label:''};
+            d.count+=n;
+            if(weight>d.weight){d.weight=weight;d.label=label}
+          };
+          const hero=pickLevels.findLastIndex(n=>n<=(latest?.hero||state.hero||0));
+          const mine=pickLevels.findLastIndex(n=>n<=(latest?.mine||state.mine||0));
+          const team=[{line:position,worn:Object.fromEntries(gearNames.map(k=>[k,worn(k)]))},...(party?.valid?party.members:[])];
+          for(const person of team)for(const slot of gearNames){
+            const piece=person.worn[slot],pick=slot==='Picareta',max=pick?mine:hero;
+            if(max<2||piece?.manualLock||(!piece&&person.options?.[slot]?.length))continue;
+            if(!piece&&state.items.some(t=>t.slot===slot&&!t.equipped&&!t.manualLock))continue;
+            const tier=piece?mats.findIndex(m=>piece.material===m||piece.name?.includes(' de '+m)):-1;
+            const kind=slot==='Arma'?(weaponName(piece)||(person.line==='Atrás'?'Arco':'Espada')):slot;
+            const priority=(!piece?120:80)+(slot==='Arma'?10:person.line==='Frente'&&!pick?8:0);
+            if(tier<max){
+              add(max,costs[kind]||costs[slot]||4,priority,(!piece?'Falta ':'Melhorar ')+slot.toLowerCase());
+            }else if(tier===max){
+              if(c.refine&&piece.grade>=2&&!piece.rare&&!ai.used?.['refine:'+piece.id]&&!(piece.refineLevel>0)){
+                add(max,c.autoRefine?800:500,55,'Refino de '+slot.toLowerCase());
+              }
+              add(max+1,costs[kind]||costs[slot]||4,30,'Próxima evolução de '+slot.toLowerCase());
             }
-            const total = [...types.values()].reduce((a, b) => a + b, 0);
-            if (c.smeltPending) {
-              if (!ores.length || coal < c.smeltPending.coal) {
-                notice('Fornalha • lote encaminhado de ' + fmt(c.smeltPending.total) + ' minérios');
-                c.smeltPending = null;
-              } else if (Date.now() - c.smeltPending.time > 90000) {
-                c.smeltPending = null;
-                c.smelt = false;
-                notice('Fornalha pausada • lote não confirmado');
-                return msg('smelt', 'Lote não confirmado.');
-              } else return msg('smelt', 'Aguardando a fila de fundição.');
+          }
+          return needs;
+        }
+        function plan258({free,running,ores,coal,minimum,reserve,needs}){
+          const jobs=[],idle=reason=>({jobs,reason});
+          if(!free.length)return idle('Todas as fornalhas estão ocupadas.');
+          if(![coal,minimum,reserve].every(n=>Number.isSafeInteger(n)&&n>=0)||minimum<1)return idle('Confira o lote e a reserva.');
+          const queued=running.reduce((sum,r)=>sum+r.qty,0);
+          let available=2*(coal-reserve)-queued;
+          const list=ores.map(o=>{
+            const d=needs[o.metal],pending=running.filter(r=>r.metal===o.metal).reduce((v,r)=>v+r.qty,0);
+            return {...o,missing:Math.max(0,(d?.count||0)-o.bars-pending),stock:o.bars+pending,d};
+          });
+          const split=running.filter(r=>r.qty>=2&&r.canSplit&&needs[r.metal]?.count>r.bars)
+            .sort((a,b)=>needs[b.metal].weight-needs[a.metal].weight||b.qty*b.seconds-a.qty*a.seconds)[0];
+          for(const i of free){
+            const score=o=>o.missing>0?1000+o.d.weight:(o.d?10:0)+mats.indexOf(o.metal)-Math.log2(1+o.stock);
+            const pool=list.filter(o=>o.qty>=minimum&&available>=minimum).sort((a,b)=>score(b)-score(a)||b.missing-a.missing||b.qty-a.qty);
+            const o=pool[0];
+            if(!jobs.length&&available>=0&&split&&(!o||split.qty*split.seconds>60&&(!o.missing||needs[split.metal].weight>o.d.weight)))
+              return {jobs:[{...split,split:true,label:needs[split.metal].label}]};
+            if(!o)break;
+            const n=free.length-jobs.length;
+            const share=Math.ceil(Math.min(o.qty,available)/n);
+            const qty=Math.min(o.qty,available,Math.max(minimum,Math.min(Math.ceil(600/o.seconds),o.missing||share)));
+            jobs.push({i,qty,metal:o.metal,key:o.key,have:o.qty,label:o.missing?o.d.label:'Repor estoque',fuel:Math.ceil((queued+qty)/2)});
+            o.qty-=qty;o.stock+=qty;o.missing=Math.max(0,o.missing-qty);available-=qty;
+          }
+          if(jobs.length)return {jobs};
+          const extra=running.filter(r=>r.qty>=2&&r.canSplit).sort((a,b)=>b.qty*b.seconds-a.qty*a.seconds)[0];
+          if(extra&&available>=0)return {jobs:[{...extra,split:true,label:'Dividir fila em andamento'}]};
+          return idle(available<minimum?'Carvão reservado para a fila e a reserva.':'Aguardando minério suficiente para o lote.');
+        }
+        let wake258=0;
+        function furnace258(){
+          const now=Date.now();
+          if(!c.smelt||now<wake258||!clearGame()||!player()||
+            policy.wait||policy.pending||state.partnerWait||sales.pending||altar.pending||
+            state.mapAdvance?.pending||ai.upgrading||!party?.valid||!stamp||now-stamp>90000||
+            document.querySelector('#loot')?.children.length||!(hudStock()>escapeStock()))return false;
+          wake258=now+15000;
+          return visit('fornalha',p=>{
+            const status=(text,delay=30000)=>{wake258=Date.now()+delay;msg('smelt',text);return false};
+            const all=(s,el=p)=>[...el.querySelectorAll(s)];
+            const exact=t=>/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(t||'')?num(t):NaN;
+            const val=e=>exact(e?.textContent.trim());
+            const coal=val(p.querySelector('.fz-coal b')),tag=p.querySelector('.fz-top .q');
+            const queued=tag?exact(tag.textContent.trim().match(/^Na fila:\s*([\d.]+)\s+minérios\b/)?.[1]):0;
+            const cards=all('.fz-cards .fz-card'),free=[],running=[],stock=new Map(),ores=[];
+            const invalid=()=>status('Aguardando leitura completa da fornalha.');
+            if(!cards.length||!Number.isSafeInteger(coal)||!Number.isSafeInteger(queued)||p.querySelector('.fz-pick'))return invalid();
+            for(const el of all('.fz-ing .fz-it')){
+              const metal=el.querySelector('b')?.textContent.trim(),desc=el.querySelector('small')?.textContent.trim();
+              const m=desc?.match(/^(\d+)s · NPC [\d.]+(?: · tem ([\d.]+))?$/);
+              if(!m||!mats.includes(metal))continue;
+              const bars=m[2]?exact(m[2]):el.classList.contains('no')?0:NaN;
+              if(Number.isSafeInteger(bars)&&+m[1]>0)stock.set(metal,{metal,bars,seconds:+m[1]});
             }
-            if (!p.querySelector('.fz-card.free .fz-chip.free')?.textContent.trim().match(/^livre$/i)) {
-              c.wake = Date.now() + 120000;
-              return msg('smelt', 'Fornalha ocupada. Aguardando vaga.');
+            for(const [i,card] of cards.entries()){
+              if(card.classList.contains('lock'))continue;
+              if(card.querySelector('.fz-hd b')?.textContent.trim()!=='Fornalha '+(i+1))return invalid();
+              if(card.matches('.free')&&card.querySelector('.fz-chip.free')?.textContent.trim()==='livre'){free.push(i);continue}
+              const metal=card.querySelector('.fl span')?.textContent.trim(),qty=val(card.querySelector('.fl b'));
+              if(!card.matches('.on,.stall')||!stock.has(metal)||!Number.isSafeInteger(qty)||qty<=0)return invalid();
+              running.push({...stock.get(metal),qty,i,canSplit:card.matches('.on')&&ok(card.querySelector('[data-a=fsplit][data-i="'+i+'"]'))});
             }
-            if (!Number.isSafeInteger(c.min) || c.min < 1 || !Number.isSafeInteger(c.coal) || c.coal < 0)
-              return msg('smelt', 'Confira o lote mínimo e a reserva de carvão.');
-            if (!total || total < c.min)
-              return msg('smelt', fmt(total) + ' minérios disponíveis. Aguardando o lote.');
-            const fuel = Math.ceil((queued + total) / 2);
-            if (!Number.isSafeInteger(coal) || !Number.isSafeInteger(fuel) || coal - fuel < c.coal)
-              return msg('smelt', 'Aguardando carvão para a fila, o novo lote e a reserva.');
-            if (
-              !ok(btn) ||
-              btn.innerText.trim() !== 'Fundir todos os minérios' ||
-              p.querySelectorAll('button[data-a=smeltall]').length !== 1
-            )
-              return msg('smelt', 'Aguardando liberação da fornalha.');
-            if (
-              !simGate({
-                action: 'Fornalha',
-                item: fmt(total) + ' minérios',
-                benefit: 'Até ' + fmt(total) + ' minérios · já na fila ' + fmt(queued) + ' · carvão para ambos',
-                materials: [
-                  { name: 'Carvão', have: coal, qty: fuel, keep: c.coal },
-                  ...[...types].map(([k, v]) => ({ name: k.replace('min_', ''), have: v, qty: v })),
-                ],
-              })
-            )
-              return false;
-            c.smeltPending = { time: Date.now(), coal, total };
-            msg('smelt', 'Enviando ' + fmt(total) + ' minérios.');
-            save();
+            if(running.reduce((s,r)=>s+r.qty,0)!==queued)return invalid();
+            for(const btn of free.length?all('[data-a=fzsel][data-s=m]',cards[free[0]]):[]){
+              const metal=btn.querySelector('span')?.textContent.trim(),key=btn.dataset.k,qty=val(btn.querySelector('small'));
+              if(!ok(btn)||!stock.has(metal)||!/^min_[a-z]+$/.test(key)||btn.dataset.i!==String(free[0])||
+                !Number.isSafeInteger(qty)||qty<=0||ores.some(o=>o.key===key||o.metal===metal))return invalid();
+              ores.push({...stock.get(metal),key,qty});
+            }
+            const prev=c.smeltPending;
+            if(prev){
+              const elapsed=now-prev.time;
+              const accepted=prev.mode?
+                running.some(r=>r.i===(prev.mode==='split'?prev.target:prev.i)&&r.metal===prev.metal)||
+                ((coal<prev.coal||elapsed>=5000)&&(prev.mode==='split'?running.some(r=>r.i===prev.i&&r.qty<prev.qty/2+1):
+                 free.length&&((ores.find(o=>o.key===prev.key)?.qty??0)<=prev.have-prev.qty))):
+                (!free.length||coal<prev.coal);
+              if(!accepted&&elapsed<90000)return status('Confirmando a fila antes de continuar.',5000);
+              c.smeltPending=null;save();
+              if(!accepted)return status('Lote sem confirmação. Vou reler a fila.',30000);
+              if(prev.mode)notice('Fornalha '+((prev.target??prev.i)+1)+' · '+prev.metal+' · '+(prev.mode==='split'?'fila dividida':fmt(prev.qty)+' minérios')+' · '+prev.label);
+              if(free.length)return status('Fila atualizada. Próxima vaga em análise.',2500);
+            }
+            const result=plan258({free,running,ores,coal,minimum:c.min,reserve:c.coal,needs:needs258()});
+            const job=result.jobs[0];
+            if(!job){
+              const seconds=Math.min(90,...running.map(r=>r.qty*r.seconds));
+              return status(result.reason,free.length?30000:Math.max(5000,seconds*800));
+            }
+            const {i,metal,qty,key,label,have}=job;
+            const title='Fornalha '+(i+1)+' · '+metal+' · '+label;
+            const send=(btn,mode)=>{
+              if(!ok(btn)||!player()||!c.smelt||!p.contains(btn)||c.smeltPending)return invalid();
+              c.smeltPending={mode,i,metal,qty,key,label,have,time:Date.now(),coal,target:job.split?free[0]:undefined};
+              msg('smelt',title+' · '+(job.split?'Dividindo fila':fmt(qty)+' minérios'));
+              save();wake258=Date.now()+5000;btn.click();return true;
+            };
+            if(job.split){
+              const btn=cards[i].querySelector('[data-a=fsplit][data-i="'+i+'"]');
+              if(!ok(btn)||btn.textContent.trim()!=='Dividir'||!simGate({action:'Fornalha',item:metal,benefit:title+' · dividir sem retirar minério'}))return false;
+              return send(btn,'split');
+            }
+            const selector='[data-a=fzsel][data-s=m][data-i="'+i+'"][data-k="'+key+'"]';
+            const btn=cards[i].querySelector(selector);
+            if(!ok(btn)||val(btn.querySelector('small'))!==have||!simGate({action:'Fornalha',item:fmt(qty)+' × '+metal,benefit:title,
+              materials:[{name:'Carvão',have:coal,qty:job.fuel,keep:c.coal},{name:'Minério de '+metal,have,qty}]}))return false;
             btn.click();
-            return true;
+            const selected=p.querySelector(selector+'.sel')?.closest('.fz-card.free.pick');
+            try{
+              const input=selected?.querySelector('#fzn'),put=selected?.querySelector('[data-a=fzput]');
+              if(!ok(input)||Number(input.max)!==have||!ok(put)||put.querySelector('span')?.textContent.trim()!=='Colocar'||
+                selected.querySelector('.fz-ph b')?.textContent.trim()!==metal||val(selected.querySelector('.fz-ph small b'))!==have)return invalid();
+              input.value=String(qty);input.dispatchEvent(new Event('input',{bubbles:true}));
+              if(Number(input.value)!==qty||val(put.querySelector('#fzc'))!==qty||val(p.querySelector('.fz-coal b'))!==coal||
+                !selected.querySelector(selector+'.sel')||!p.contains(selected))return invalid();
+              return send(put,'put');
+            }finally{if(!c.smeltPending)selected?.querySelector('[data-a=fzx]')?.click()}
           });
         }
         const gearNames = [
@@ -6884,7 +6962,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const tasks256=[
             ['mine', mine],
             ['pick', () => forge(true)],
-            ['smelt', smelt],
+
             ['master', master],
             ['forge', smartForge],
             ['refine', refine],
@@ -6899,7 +6977,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               c.mineKey = key;
               c.mineCheck = Date.now();
             }
-            if (k === 'smelt' && !c.smeltPending && Date.now() < (c.wake || 0)) continue;
+
             let acted = false;
             try {
               acted = fn();
@@ -6971,7 +7049,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             smelt:
               field('min', 'Lote mínimo de minérios', 1) +
               field('coal', 'Carvão a preservar') +
-              '<p>Usa a fila livre. Nunca compra fornalhas ou combustível.</p>',
+              '<p>Prioriza a equipe e divide filas entre vagas livres. Lotes de cerca de 10 min ou o mínimo configurado. Sem compras.</p>',
             forge:
               opts('focus', 'Prioridade', [
                 'Automático',
@@ -7073,7 +7151,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if (k === 'master') c.masterNext = 0;
               c.last = 0;
               c.mineCheck = 0;
-              c.wake = 0;
+              wake258 = 0;
               msg(
                 k,
                 c[k] ? 'Regra salva. Aguardando a próxima leitura.' : 'Regra salva e desligada.',
@@ -7085,7 +7163,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           container.append(pane);
         }
-        return { render, tick, checkCraft, finishUpgrade };
+        return { render, tick, checkCraft, finishUpgrade, furnace258 };
       }
 
       // Guardar somente preços, quantidades e horários. Uma foto substitui a anterior na mesma janela.
@@ -7118,35 +7196,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           rows.push({ name, cur, qty, price: price / (cur === 'brl' ? 100 : 1) });
         }
         return { at: now, rows, partial };
-      }
-      function scanMaterials(p, icon) {
-        const q = s => p.querySelector(s);
-        const current = attr => q('[data-a=' + attr + '].on')?.dataset.k;
-        const choose = (a,k) => {
-          if (current(a) !== k)
-            [...p.querySelectorAll('[data-a=' + a + ']')].find(b => b.dataset.k === k)?.click();
-        };
-        const previous = q('[data-g=rm].on')?.dataset.k;
-        if (!previous) return;
-        const sub = k => [...p.querySelectorAll('[data-g=rm]')].find(b => b.dataset.k === k)?.click();
-        if (previous !== 'vit') sub('vit');
-        const cat = current('rmcat'), cur = current('rmcur'), order = q('[data-ch=mso]')?.value;
-        try {
-          if (cat == null || cur == null || q('#mq')?.value?.trim()) return;
-          choose('rmcat','s');
-          choose('rmcur','');
-          const snapshot = readOffers(p, icon, account, state.blockedSellers);
-          if (snapshot) state.marketOffers = snapshot;
-        } finally {
-          if (cur != null) choose('rmcur',cur);
-          if (cat != null) choose('rmcat',cat);
-          const el = q('[data-ch=mso]');
-          if (order && el && el.value !== order) {
-            el.value = order;
-            el.dispatchEvent(new Event('change',{bubbles:true}));
-          }
-          if (previous !== 'vit') sub(previous);
-        }
       }
       function archiveMarket(book) {
         if (!book || book.rows.length !== book.total || !book.total) return;
@@ -7887,7 +7936,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
           }
           const tabs = one(p, '[data-a="sub"][data-g="rm"]')?.closest('.ptabs');
-          if (!tabs || !one(p, '.mc-top')) {
+          if (!tabs || !p.offsetWidth || !one(p, '.mc-top')) {
             p?.style.removeProperty('--gigi-list-space');
             bar?.remove();
             owned.clear();
@@ -7909,7 +7958,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
             if (n > 0 && name === 'Vitrine de equipamento') opts.daily = n;
           }
+          visibleHistory258(p,account);
           const sample = readOffers(p,icon,account,state.blockedSellers);
+          if(sample&&!sample.partial&&(!state.marketOffers||sample.at-state.marketOffers.at>15000))state.marketOffers=sample;
           if(sample && (!sample.partial || !seenOffers || seenOffers.partial || Date.now()-seenOffers.at>900000)) seenOffers=sample;
           live = collect(icon);
           mount(tabs);
@@ -7922,7 +7973,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         function refreshPanel(){
           if(signal.aborted)return;
           const tabs=panel.querySelector('[data-a=sub][data-g=rm]')?.closest('.ptabs');
-          if(!tabs||!panel.querySelector('.mc-top'))return;
+          if(!tabs||!panel.offsetWidth||!panel.querySelector('.mc-top'))return;
           if(bar){
             mount(tabs);
             marketDisplay();
@@ -7965,27 +8016,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return { tick };
       }
       
-      async function marketScan(p, own, pause) {
-        const q = (s) => p.querySelector(s),
-          all = (s) => [...p.querySelectorAll(s)],
-          txt = (e) => e?.textContent.trim() || '',
-          num = (e) => Number(txt(e).replace(/\D/g, '')),
-          click = (s) => q(s)?.click();
-        const pick = (f, k) => {
-          const b = q('[data-a=hsf][data-f="' + f + '"][data-k="' + k + '"]');
-          if (!b) throw Error('Filtro indisponível');
-          if (!b.classList.contains('on')) b.click();
-        };
-        const input = (f, k) => {
-          const e = q('[data-ch=hf' + f + ']');
-          if (e && e.value !== k) {
-            e.value = k;
-            e.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        };
-        if (!q('[data-g=rm]')) return;
-        click('[data-g=rm][data-k=prec]'); await pause();
-        if (!q('.hs-top')) return;
+      function visibleHistory258(p,own){
+        const q=s=>p.querySelector(s),all=s=>[...p.querySelectorAll(s)],txt=e=>e?.textContent.trim()||'',num=e=>Number(txt(e).replace(/\D/g,''));
+        if(!q('[data-g=rm][data-k=prec].on')||!q('[data-a=hsf][data-f=v][data-k=g].on')||
+          all('[data-a=hsf].on').some(b=>['k','c','s'].includes(b.dataset.f)&&b.dataset.k)||
+          all('[data-ch^=hf]').some(el=>['hft','hfn','hfd','hfq'].includes(el.dataset.ch)&&el.value))return;
         const buyers = new Map();
         const buyerId = (e) => {
           const b = txt(e.querySelectorAll('.hs-who .nt')[1]);
@@ -7993,8 +8028,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!buyers.has(b)) buyers.set(b, buyers.size + 1);
           return buyers.get(b);
         };
-        const old = Object.fromEntries(all('[data-a=hsf].on').map((e) => [e.dataset.f, e.dataset.k])),
-          prev = all('[data-ch^=hf]').map((e) => [e.dataset.ch.slice(2), e.value]);
         const icon = q('.mc-wal .nw img')?.src,
           count = () => num(q('.hs-cnt b'));
         function read(material) {
@@ -8042,68 +8075,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             })
             .filter((r) => r.name && r.qty > 0 && r.value > 0 && r.cur);
         }
-        let rows = [],
-          total;
-        try {
-          pick('v', 'g'); await pause();
-          if(['c','k'].some(f=>old[f])||prev.some(([f,v])=>['t','n','d','q'].includes(f)&&v))click('[data-a=hsclr]'); await pause();
-          input('o', 'rec'); await pause();
-          total = count();
-          if (!total) return q('.hs-cnt b') && txt(q('.hs-cnt b'))==='0' ? {rows:[],total:0,at:Date.now()} : undefined;
-          const cats = all('.hs-cats button')
-            .map((b) => b.dataset.k)
-            .filter(Boolean);
-          if(total<=100)return {rows:read(false),total,at:Date.now()};
-          for (const k of cats) {
-            pick('k', k); await pause();
-            if (count() <= 100) {
-              rows.push(...read(k === 's'));
-              continue;
-            }
-            for (const c of ['ouro', 'brl', 'usdc']) {
-              if (!q('[data-a=hsf][data-f=c][data-k=' + c + ']')) continue;
-              pick('c', c); await pause();
-              if (count() <= 100) {
-                rows.push(...read(k === 's'));
-                continue;
-              }
-              const expected = count(),
-                part = [];
-              if (expected <= 200) {
-                input('o', 'pb'); await pause();
-                const lo = read(k === 's');
-                input('o', 'pa'); await pause();
-                const hi = read(k === 's');
-                input('o', 'rec'); await pause();
-                const merged = lo.concat(hi.filter((x) => x.value > lo.at(-1)?.value));
-                const other = hi.concat(lo.filter((x) => x.value < hi.at(-1)?.value));
-                if (merged.length === expected || other.length === expected) {
-                  rows.push(...(merged.length === expected ? merged : other));
-                  continue;
-                }
-              }
-              for (const o of [...q('[data-ch=hft]').options].slice(1)) {
-                input('t', o.value); await pause();
-                part.push(...read(k === 's'));
-              }
-              input('t', ''); await pause();
-              rows.push(...(part.length >= 100 && part.length <= expected ? part : read(k === 's')));
-            }
-            pick('c', ''); await pause();
-          }
-          if (rows.length > total || rows.length < Math.min(total, 100)) {
-            pick('k', ''); await pause();
-            rows = read(false);
-          }
-          return { rows, total, at: Date.now() };
-        } finally {
-          if (pause.owned() && q('.hs-top')){
-          if(all('[data-a=hsf].on').some(b=>['c','k'].includes(b.dataset.f)&&b.dataset.k)||q('[data-ch=hft]')?.value)click('[data-a=hsclr]');
-          for (const f of ['v', 's', 'c', 'k'])
-            if (old[f] != null && q('[data-a=hsf][data-f=' + f + ']')) pick(f, old[f]);
-          for (const [f, v] of prev) input(f, v);
-          }
-        }
+        const total=count(),rows=read(false);
+        if(!total||!rows.length||rows.length>total)return;
+        const now=Date.now();
+        if(globalBook&&now-globalBook.at<15000&&globalBook.total===total&&globalBook.rows.length>=rows.length)return;
+        if(rows.length<total&&globalBook?.rows.length===globalBook?.total&&globalBook&&now-globalBook.at<900000)return;
+        globalBook=state.globalBook={rows,total,at:now};
+        archiveMarket(globalBook);mods.save();
       }
       function groupedMarket(data, seconds = Infinity) {
         const groups = new Map();
@@ -8154,7 +8132,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       const realView = createRealView({ state, save: mods.save, signal });
       let globalBook = state.globalBook,
-        marketNext = 0,
+
         bookOpen = false,
         dayOnly = true,
         bookTop = 0;
@@ -8162,6 +8140,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         enabled: false,
         phase: 'idle', price: 0, cost: 0, started: 0, reason: 'Desligado',
       });
+      iron.enabled=false;
       let savedVolume=null,volumeBook=null;
       function marketDisplay() {
         const line = root.querySelector('#ironWhy');
@@ -8174,7 +8153,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const wait = document.createElement('small');
           savedVolume=wait;volumeBook=null;
           wait.dataset.volumeGigi = '';
-          wait.textContent = 'Gigi · Aguardando a primeira leitura do histórico global.';
+          wait.textContent = 'Gigi · Abra o histórico global sem filtros para atualizar as vendas.';
           bar.after(wait);
         }
         if (!bar || !globalBook || bar.nextElementSibling?.hasAttribute('data-volume-gigi')) return;
@@ -8250,309 +8229,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         },
         { once: true },
       );
-      function tradeControls() {
-        const card = document.createElement('section');
-        card.className = 'card';
-        card.innerHTML =
-          '<h2>Ferro no mercado</h2><label><input type="checkbox"> Fundir e vender por ouro</label><p id="ironWhy"></p><p>Uma unidade por vez. Só repete após a venda. Prioridade para poções e reserva.</p>';
-        const cb = card.querySelector('input');
-        cb.id='ironSwitch';
-        cb.checked = iron.enabled;
-        cb.onchange = () => {
-          iron.enabled = cb.checked;
-          if (iron.phase === 'idle') iron.reason = iron.enabled ? 'Aguardando avaliação.' : 'Desligado';
-          mods.save();
-        };
-        root.append(card);
-        marketDisplay();
-      }
-      
-      function ironPlan(rows, offers) {
-        const sales = rows.filter(
-          (x) => !x.me && !x.ownBuy && x.name === 'Lingote de Ferro' && x.cur === 'ouro' && x.age < 86400 && x.buyer > 0,
-        );
-        const price = (name) => Math.min(...offers.filter((x) => x.name === name).map((x) => x.price));
-        const ore = price('Minério de Ferro'),
-          coal = price('Carvão'),
-          bar = price('Lingote de Ferro');
-        if (![ore, coal, bar].every((n) => Number.isSafeInteger(n) && n > 0))
-          return 'Sem preço em ouro para minério, carvão ou lingote.';
-        const fair = Math.min(bar, ...sales.map((x) => Math.floor(x.value / x.qty)));
-        const near = sales.filter((x) => x.value / x.qty >= fair && x.value / x.qty <= fair * 2);
-        if (new Set(near.map((x) => x.buyer)).size < 2)
-          return 'Poucos compradores perto do preço atual nas últimas 24 h.';
-        const cost = ore + coal,
-          net = fair - Math.ceil((fair * 15) / 100);
-        if (net - cost < Math.max(1, Math.ceil(fair * 0.2)))
-          return 'Margem menor que 20% depois de carvão e comissão.';
-        return { price: fair, net, cost, ore, coal };
-      }
-      async function marketCycle() {
-        const moved=lastMove,stop=Symbol(),started=performance.now();
-        let reading=false;
-        const pause=async()=>{
-          if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
-          else await new Promise(done=>setTimeout(done,0));
-          if(!pause.owned()||performance.now()-started>2500||document.hidden||
-            !(hudStock()>escapeStock())||[...document.querySelectorAll('#hpw .htm > i')].some(el=>
-              el.classList.contains('dn')||parseFloat(el.querySelector('b')?.style.height)<38))throw stop;
-        };
-        pause.owned=()=>!signal.aborted&&player()&&lastMove===moved&&
-          !!document.querySelector('.tab[aria-pressed=true][data-k=rmt]')&&!document.querySelector('#modal')?.offsetWidth;
-        const now = Date.now(),
-          t = iron,
-          w = state.workshop;
-        if (!clearGame() || !player() || now < marketNext)
-          return;
-        const active = ['buy', 'melt'].includes(t.phase);
-        marketNext = now + (active ? 8500 : 180000);
-        const q = (s) => document.querySelector(s),
-          p = q('#panel'),
-          get = (s) => p.querySelector(s),
-          txt = (e) => e?.textContent.trim() || '',
-          num = (s) => Number(String(s || '').replace(/\./g, '')),
-          click = (e) => {
-            if (!player() || !e || e.disabled || !e.offsetWidth) return false;
-            e.click();
-            return true;
-          };
-        function save(reason, phase = t.phase) {
-          t.reason = reason;
-          t.phase = phase;
-          mods.save();
-          marketDisplay();
-        }
-        const close = () => {
-          if (
-            !q('#modal')?.offsetWidth &&
-            p.offsetWidth &&
-            q('.tab[aria-pressed=true][data-k=rmt],.tab[aria-pressed=true][data-k=fornalha]')
-          )
-            q('.side [data-a=pclose]')?.click();
-        };
-        const open = (k) => {
-          close();
-          return clearGame() && click(q('.tab[data-k=' + k + ']')) && !!p.offsetWidth;
-        };
-        const sub = (k) => click(get('[data-g=rm][data-k=' + k + ']'));
-        const set = (k, v) => {
-          const el = get('[data-ch=' + k + ']');
-          if (!el) return;
-          el.value = String(v);
-          for (const ev of ['input', 'change']) el.dispatchEvent(new Event(ev, { bubbles: true }));
-        };
-        const free = (k) => {
-          const s = txt(get('select[data-ch=akey] option[value=' + k + ']'));
-          return !s ? 0 : num(s.match(/\(([\d.]+) livres?\)/)?.[1]);
-        };
-        const stock = () => {
-          if (
-            !open('fornalha') ||
-            !get('.fz-card') ||
-            get('.fz-card.on .fl[title="Minério de Ferro"]') ||
-            !/Fornalha \d+\nlivre/.test(p.innerText)
-          )
-            return;
-          const ore = num(txt(get('[data-a=fzsel][data-k=min_ferro] small'))),
-            line = [...p.querySelectorAll('.fz-it')].find(e=>txt(e.querySelector('b'))==='Ferro'),
-            tag = txt(line?.querySelector('small')),
-            bar = line?.classList.contains('no') && /^4s · NPC [\d.]+$/.test(tag) ? 0 :
-              num(tag.match(/^4s · NPC [\d.]+ · tem ([\d.]+)$/)?.[1]),
-            coal = num(p.innerText.match(/([\d.]+)\s+Carvão\s+dá para/)?.[1]);
-          return { ore, bar, coal };
-        };
-        const cancel = () => q('#mbody [data-a=mclose]')?.click();
-        try {
-          if (active && now - t.started > 120000)
-            return save('Lote sem confirmação. Nenhuma nova compra.', 'stop');
-          const s = t.enabled && ['idle', 'buy', 'melt'].includes(t.phase) ? stock() : null;
-          if (!s && t.phase === 'idle' && globalBook && now - globalBook.at <= 150000) {
-            marketNext = now + 30000;
-            return;
-          }
-          if (!open('rmt') || !get('.mc-top')) return;
-          const icon = get('.mc-wal .nw img')?.src;
-          if (!icon) return;
-          if (!active && (!globalBook || now - globalBook.at > 150000 || t.phase === 'listed')) {
-            if(document.hidden){marketNext=now+30000;return}
-            reading=true;
-            await pause();
-            guarded('Preços de materiais',()=>scanMaterials(p,icon));
-            await pause();
-            const data = await marketScan(p, account,pause);
-            await pause();
-            if (data) {
-              globalBook = state.globalBook = data;
-              archiveMarket(data);
-              mods.save();
-            }
-            if (!data || !data.total || data.total !== data.rows.length)
-              return save('Histórico parcial. Aguardando nova leitura.');
-          }
-          if (!t.enabled || t.phase === 'stop' || !globalBook || globalBook.total !== globalBook.rows.length)
-            return;
-          if (!sub('meus') || !get('.my-sum')) return;
-          const own = [...p.querySelectorAll('.my-card')].find(
-            (x) => txt(x.querySelector('.my-info b')) === 'Lingote de Ferro',
-          );
-          if (t.phase === 'listed') {
-            if (own) return save('À venda por ' + t.price + ' ouro · aguardando comprador.');
-            const sold = globalBook.rows.find(
-              (x) =>
-                x.me &&
-                x.name === 'Lingote de Ferro' &&
-                x.cur === 'ouro' &&
-                x.qty === 1 &&
-                x.value === t.price &&
-                x.age * 1000 <= now - t.started + 1500,
-            );
-            if (!sold) return save('Sem venda confirmada no histórico. Compra em espera.');
-            const gain = t.price - Math.ceil(t.price * 0.15) - t.cost;
-            notice('Ferro vendido · ganho estimado de ' + gain + ' ouro');
-            t.lastGain = gain;
-            return save('Vendido · ganho estimado de ' + gain + ' ouro.', 'idle');
-          }
-          if (own || p.querySelectorAll('.my-card').length >= 20) return save('Aguardando vaga no mercado.');
-          if (t.phase === 'idle' && !s) marketNext = now + 30000;
-          if (!w.smelt || w.smeltPending || !s || !Number.isSafeInteger(s.bar) || s.bar<0 || !(s.coal>w.coal))
-            return save('Aguardando vaga, carvão e estoque confirmado.');
-          if (!sub('anu') || !click(get('[data-a=ak][data-k=s]')) || !get('select[data-ch=akey]')) return;
-          const bars = free('lin_ferro'),
-            ores = free('min_ferro');
-          if (t.phase === 'buy') {
-            if (s.ore - ores !== 1 || s.bar !== t.bar || bars !== t.bars)
-              return save('Conferindo o minério comprado.');
-            if (!open('fornalha') || !click(get('[data-a=fzsel][data-k=min_ferro][data-s=m]'))) return;
-            const x = get('#fzn');
-            if (!x) return;
-            x.value = '1';
-            x.dispatchEvent(new Event('input', { bubbles: true }));
-            if (
-              x.value !== '1' ||
-              txt(get('#fzc')) !== '1' ||
-              !simGate({
-                action: 'Fornalha',
-                item: '1 ferro',
-                materials: [{ name: 'Carvão', qty: 1, have: s.coal, keep: w.coal }],
-              })
-            )
-              return;
-            save('Fundindo uma unidade.', 'melt');
-            click(get('[data-a=fzput]'));
-            return;
-          }
-          if (t.phase === 'melt') {
-            if (bars !== t.bars + 1 || s.bar !== t.bar + 1 || s.ore !== ores)
-              return save('Conferindo se o lingote ficou livre.');
-            set('akey', 'lin_ferro');
-            set('acur', 'ouro');
-            set('aq', 1);
-            set('apr', t.price);
-            if (
-              ['akey', 'acur', 'aq', 'apr'].map((k) => get('[data-ch=' + k + ']')?.value).join('/') !==
-                'lin_ferro/ouro/1/' + t.price ||
-              !click(get('[data-a=publish][data-sel=lin_ferro]'))
-            )
-              return;
-            const a = q('#mbody .ask'),
-              tags = [...(a?.querySelectorAll('.nw') || [])];
-            if (
-              txt(a?.querySelector('b')) !== '1× Lingote de Ferro' ||
-              tags.length !== 2 ||
-              !tags.every((x) => x.querySelector('img')?.src === icon) ||
-              num(txt(tags[0])) !== t.price ||
-              num(txt(tags[1])) !== t.net ||
-              txt(q('#mbody [data-a=myes]')) !== 'Publicar'
-            ) {
-              cancel();
-              return save('Confirmação divergente. Venda pausada.', 'stop');
-            }
-            save('Aguardando anúncio por ' + t.price + ' ouro.', 'listed');
-            click(q('#mbody [data-a=myes]'));
-            marketNext = now + 180000;
-            return;
-          }
-          if (
-            t.phase !== 'idle' ||
-            s.ore !== ores ||
-            !bank.enabled ||
-            finances().economy?.paused ||
-            (hudStock() ?? 0) < safeReturnStock()
-          )
-            return save('Aguardando banca, poções e minério livre.');
-          if (!sub('vit')) return;
-          click(get('[data-a=rmcat][data-k=""]'));
-          click(get('[data-a=rmcur][data-k=ouro]'));
-          if (!get('[data-a=rmcur][data-k=ouro].on')) return save('Aguardando filtro em ouro.');
-          const offers = [...p.querySelectorAll('.mc-card')]
-            .map((e) => ({
-              name: txt(e.querySelector('.mc-nm')),
-              seller: txt(e.querySelector('.mc-sel')),
-              tag: e.querySelector('.mc-pr .nw'),
-              btn: e.querySelector('[data-a=mkbuy]'),
-            }))
-            .filter(
-              (x) =>
-                x.btn &&
-                !x.btn.disabled &&
-                x.seller &&
-                x.seller !== account && !(state.blockedSellers || []).includes(x.seller) &&
-                !x.tag?.matches('.brl,.usd') && x.tag?.querySelector('img')?.src === icon,
-            )
-            .map((x) => ({ ...x, price: num(txt(x.tag)) }));
-          const seen = state.marketOffers;
-          if (!seen || seen.partial || now-seen.at>900000 || now<globalBook.at-5000 || now-globalBook.at>900000 || get('#mq')?.value?.trim())
-            return save('Aguardando vitrine completa e vendas recentes.');
-          const plan = ironPlan(globalBook.rows.map(x=>({...x,age:x.age+Math.max(0,now-globalBook.at)/1000})), offers);
-          if (typeof plan === 'string') return save(plan);
-          const proof=marketInsights(globalBook,seen.rows,{available:profitBudget(),lot:1}).rows.find(x=>x.cur==='ouro'&&x.name==='Lingote de Ferro');
-          if(!proof?.eligible || plan.price>proof.price || proof.margin<20) return save(proof?.reason || 'Aguardando margem e procura confirmadas.');
-          const b = finances(),
-            limit = Math.min(b.available, b.gold - b.reserve - healingBuffer());
-          if (
-            !(plan.cost <= limit && plan.cost <= Math.floor(b.income / 100)) ||
-            !simGate({
-              action: 'Mercado',
-              item: 'Minério de Ferro',
-              gold: plan.ore,
-              benefit: 'Se vender, sobram ' + (plan.net - plan.cost) + ' ouro',
-              materials: [{ name: 'Carvão', have: s.coal, qty: 1, keep: w.coal }],
-            })
-          )
-            return save('Reserva ou renda insuficiente.');
-          const offer = offers.find((x) => x.name === 'Minério de Ferro' && x.price === plan.ore);
-          if (!click(offer?.btn)) return;
-          const x = q('#bq'),
-            btn = q('#mbody [data-a=mkbuy2]'),
-            tag = q('#mbody .nw');
-          if (
-            !x ||
-            !btn ||
-            btn.dataset.id !== offer.btn.dataset.id ||
-            +btn.dataset.p !== plan.ore ||
-            txt(q('#mbody .li b')) !== 'Minério de Ferro' ||
-            tag?.matches('.brl,.usd') || tag?.querySelector('img')?.src !== icon ||
-            num(txt(tag)) !== plan.ore
-          ) {
-            cancel();
-            return;
-          }
-          x.value = '1';
-          if (x.value !== '1' || !debit('Ferro', plan.ore)) {
-            cancel();
-            return;
-          }
-          Object.assign(t, plan, { started: now, bar: s.bar, bars });
-          save('Conferindo a compra de 1 minério.', 'buy');
-          marketNext = now + 8500;
-          click(btn);
-        } catch(err){
-          if(err!==stop)throw err;
-          marketNext=Date.now()+30000;
-        } finally {
-          if(!reading||lastMove===moved&&player()&&!signal.aborted)close();
-        }
-      }
       const workshop = createWorkshop({
         state,
         save: mods.save,
@@ -9539,7 +9215,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         bankUI();
         altarUI();
         workshop.render(root);
-        tradeControls();
+
         presetControls();
         easyMenu();
       }
@@ -10229,7 +9905,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(!cfg.enabled||!player()||!clearGame()||document.hidden||holdGear()||state.partnerWait||
           state.armorSwap||ai.trial||policy.wait||policy.pending||sales.pending||altar.pending||
           map.pending||map.manualCamp||map.retreatState?.phase&&map.retreatState.phase!=='idle'||
-          ['buy','melt'].includes(iron.phase)||now-actionAt<4000||now-lastMove<1800)return false;
+          now-actionAt<4000||now-lastMove<1800)return false;
         if(now<cfg.manualUntil||now<cfg.next)return false;
         if(syncClock.last&&(performance.now()-syncClock.last>45000||syncClock.status>=400))return false;
         if(!party?.valid||!party.members.length){lineupText('Aguardando uma equipe com dois ou mais heróis.');return false}
@@ -10989,9 +10665,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const idle = Date.now() - lastMove > 1800;
         guarded('Bônus de guilda',observeGuild255);
         if(idle&&lineupCfg.enabled&&lineupCfg.study!==false&&!holdGear()&&!sales.pending&&!altar.pending&&
-           !policy.wait&&!policy.pending&&!ownedFormation&&!['buy','melt'].includes(iron.phase)&&
+           !policy.wait&&!policy.pending&&!ownedFormation&&
            (!state.mapAdvance?.retreatState?.phase||state.mapAdvance.retreatState.phase==='idle')&&
            guarded('Ranking público',publicMeta.tick))return;
+        if(idle&&Date.now()-stamp>1600&&Date.now()-stamp<28500&&guarded('Fornalhas',workshop.furnace258))return;
         if(idle&&Date.now()-stamp<28500)guarded('Fichas em espera',continueCards256);
         if (
           idle &&
@@ -11043,11 +10720,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const last = bank.lastPick;
               const wasPending = !!sales.pending;
               if (wasPending) saleCycle();
-              stage256(async()=>{
+              stage256(()=>{
               if (!state.mapAdvance.pending) {
-                try{await guarded('Mercado de ferro',marketCycle)}catch(err){guarded('Mercado de ferro',()=>{throw err})}
-                if(signal.aborted||token!==bagJob256||!clearGame()||Date.now()-lastMove<1400||policy.pending||policy.wait)return;
-                if (!['buy','melt'].includes(iron.phase)||!iron.enabled||Date.now()-iron.started>120000) guarded('Oficina', workshop.tick);
+                guarded('Oficina', workshop.tick);
               }
               stage256(()=>{
               if (
@@ -11356,8 +11031,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         altar.enabled = true;
         Object.assign(w, {mine:true, smelt:true, master:true, forge:true, focus:'Automático',
           refine:true, ench:true, autoRefine:true, autoEnchant:true, bars:Math.max(300,w.bars||0)});
-        iron.enabled = true;
-        if (iron.phase === 'idle') iron.reason = 'Aguardando avaliação do mercado em ouro.';
+        iron.enabled = false;
+
       }
       function presetControls(){
         const card = document.createElement('section');
