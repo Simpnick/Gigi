@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.6
+// @version      2.5.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -416,7 +416,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.6';
+    host.dataset.version = '2.5.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7965,7 +7965,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return { tick };
       }
       
-      function marketScan(p, own) {
+      async function marketScan(p, own, pause) {
         const q = (s) => p.querySelector(s),
           all = (s) => [...p.querySelectorAll(s)],
           txt = (e) => e?.textContent.trim() || '',
@@ -7984,7 +7984,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
         };
         if (!q('[data-g=rm]')) return;
-        click('[data-g=rm][data-k=prec]');
+        click('[data-g=rm][data-k=prec]'); await pause();
         if (!q('.hs-top')) return;
         const buyers = new Map();
         const buyerId = (e) => {
@@ -8045,9 +8045,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         let rows = [],
           total;
         try {
-          pick('v', 'g');
-          click('[data-a=hsclr]');
-          input('o', 'rec');
+          pick('v', 'g'); await pause();
+          if(['c','k'].some(f=>old[f])||prev.some(([f,v])=>['t','n','d','q'].includes(f)&&v))click('[data-a=hsclr]'); await pause();
+          input('o', 'rec'); await pause();
           total = count();
           if (!total) return q('.hs-cnt b') && txt(q('.hs-cnt b'))==='0' ? {rows:[],total:0,at:Date.now()} : undefined;
           const cats = all('.hs-cats button')
@@ -8055,14 +8055,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             .filter(Boolean);
           if(total<=100)return {rows:read(false),total,at:Date.now()};
           for (const k of cats) {
-            pick('k', k);
+            pick('k', k); await pause();
             if (count() <= 100) {
               rows.push(...read(k === 's'));
               continue;
             }
             for (const c of ['ouro', 'brl', 'usdc']) {
               if (!q('[data-a=hsf][data-f=c][data-k=' + c + ']')) continue;
-              pick('c', c);
+              pick('c', c); await pause();
               if (count() <= 100) {
                 rows.push(...read(k === 's'));
                 continue;
@@ -8070,11 +8070,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const expected = count(),
                 part = [];
               if (expected <= 200) {
-                input('o', 'pb');
+                input('o', 'pb'); await pause();
                 const lo = read(k === 's');
-                input('o', 'pa');
+                input('o', 'pa'); await pause();
                 const hi = read(k === 's');
-                input('o', 'rec');
+                input('o', 'rec'); await pause();
                 const merged = lo.concat(hi.filter((x) => x.value > lo.at(-1)?.value));
                 const other = hi.concat(lo.filter((x) => x.value < hi.at(-1)?.value));
                 if (merged.length === expected || other.length === expected) {
@@ -8083,24 +8083,26 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 }
               }
               for (const o of [...q('[data-ch=hft]').options].slice(1)) {
-                input('t', o.value);
+                input('t', o.value); await pause();
                 part.push(...read(k === 's'));
               }
-              input('t', '');
+              input('t', ''); await pause();
               rows.push(...(part.length >= 100 && part.length <= expected ? part : read(k === 's')));
             }
-            pick('c', '');
+            pick('c', ''); await pause();
           }
           if (rows.length > total || rows.length < Math.min(total, 100)) {
-            pick('k', '');
+            pick('k', ''); await pause();
             rows = read(false);
           }
           return { rows, total, at: Date.now() };
         } finally {
-          click('[data-a=hsclr]');
+          if (pause.owned() && q('.hs-top')){
+          if(all('[data-a=hsf].on').some(b=>['c','k'].includes(b.dataset.f)&&b.dataset.k)||q('[data-ch=hft]')?.value)click('[data-a=hsclr]');
           for (const f of ['v', 's', 'c', 'k'])
             if (old[f] != null && q('[data-a=hsf][data-f=' + f + ']')) pick(f, old[f]);
           for (const [f, v] of prev) input(f, v);
+          }
         }
       }
       function groupedMarket(data, seconds = Infinity) {
@@ -8285,7 +8287,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return 'Margem menor que 20% depois de carvão e comissão.';
         return { price: fair, net, cost, ore, coal };
       }
-      function marketCycle() {
+      async function marketCycle() {
+        const moved=lastMove,stop=Symbol(),started=performance.now();
+        let reading=false;
+        const pause=async()=>{
+          if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+          else await new Promise(done=>setTimeout(done,0));
+          if(!pause.owned()||performance.now()-started>2500||document.hidden||
+            !(hudStock()>escapeStock())||[...document.querySelectorAll('#hpw .htm > i')].some(el=>
+              el.classList.contains('dn')||parseFloat(el.querySelector('b')?.style.height)<38))throw stop;
+        };
+        pause.owned=()=>!signal.aborted&&player()&&lastMove===moved&&
+          !!document.querySelector('.tab[aria-pressed=true][data-k=rmt]')&&!document.querySelector('#modal')?.offsetWidth;
         const now = Date.now(),
           t = iron,
           w = state.workshop;
@@ -8361,8 +8374,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const icon = get('.mc-wal .nw img')?.src;
           if (!icon) return;
           if (!active && (!globalBook || now - globalBook.at > 150000 || t.phase === 'listed')) {
+            if(document.hidden){marketNext=now+30000;return}
+            reading=true;
+            await pause();
             guarded('Preços de materiais',()=>scanMaterials(p,icon));
-            const data = marketScan(p, account);
+            await pause();
+            const data = await marketScan(p, account,pause);
+            await pause();
             if (data) {
               globalBook = state.globalBook = data;
               archiveMarket(data);
@@ -8528,8 +8546,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           save('Conferindo a compra de 1 minério.', 'buy');
           marketNext = now + 8500;
           click(btn);
+        } catch(err){
+          if(err!==stop)throw err;
+          marketNext=Date.now()+30000;
         } finally {
-          close();
+          if(!reading||lastMove===moved&&player()&&!signal.aborted)close();
         }
       }
       const workshop = createWorkshop({
@@ -10937,10 +10958,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 
       let bagJob256=0;
       function stage256(task,token){
-        if(document.hidden)return task();
+        if(document.hidden)return task()?.catch?.(err=>diagnose('Ciclo da mochila',err));
         setTimeout(()=>{
           if(signal.aborted||!host.isConnected||token!==bagJob256||!player()||Date.now()-lastMove<1400||!clearGame())return;
-          guarded('Ciclo da mochila',task);
+          guarded('Ciclo da mochila',task)?.catch?.(err=>diagnose('Ciclo da mochila',err));
         },65);
       }
       function tick() {
@@ -11022,9 +11043,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const last = bank.lastPick;
               const wasPending = !!sales.pending;
               if (wasPending) saleCycle();
-              stage256(()=>{
+              stage256(async()=>{
               if (!state.mapAdvance.pending) {
-                guarded('Mercado de ferro',marketCycle);
+                try{await guarded('Mercado de ferro',marketCycle)}catch(err){guarded('Mercado de ferro',()=>{throw err})}
+                if(signal.aborted||token!==bagJob256||!clearGame()||Date.now()-lastMove<1400||policy.pending||policy.wait)return;
                 if (!['buy','melt'].includes(iron.phase)||!iron.enabled||Date.now()-iron.started>120000) guarded('Oficina', workshop.tick);
               }
               stage256(()=>{
