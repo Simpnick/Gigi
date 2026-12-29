@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.3
+// @version      2.5.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.3';
+    host.dataset.version = '2.5.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7138,15 +7138,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ui,
           observer,
           scheduled,
-          opened = false,
-          formKey = '',
-          draft = {};
-        const field = (k) => one(ui, '#' + k) || one(bar, '[data-gigi-field="' + k + '"]');
-        function number(k, max = 1e12) {
-          const el = field(k),
-            n = el.valueAsNumber;
-          return el.value !== '' && Number.isFinite(n) && n >= 0 && n <= max ? n : null;
-        }
+          opened = false;
+        const field = k => one(ui,'#'+k);
         function currency(el, icon) {
           if (!el || el.matches('.usd')) return null;
           if (el.matches('.brl') && /R\$/.test(txt(el))) return 'brl';
@@ -7217,21 +7210,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             #net{font-size:17px;color:#b9ec90;font-weight:700}#calc{margin-top:6px}#note{color:#ffdb84}div[hidden]{display:none}
             </style>
             <details><summary id="headline"></summary><p id="evidence"></p>
-            <div class="grid">
-              <label>R$ por 1 milhão de ouro<input id="manual" type="number" min="0" step="any" placeholder="Automático"></label>
-              <label>Pix sobre o total (%)<input id="pix" type="number" min="0" max="89" step="any" placeholder="Desconhecido"></label>
-              <label>Margem desejada (%)<input id="margin" type="number" min="0" max="99" step="any" placeholder="0"></label>
-            </div><p id="fees"></p>
-            <div id="sim" class="grid">
-              <label>Venda em<select id="currency"><option value="ouro">Ouro</option><option value="brl">Reais</option></select></label>
-              <label>Preço por unidade<input id="amount" type="number" min="0" step="any"></label>
-              <label>Quantidade<input id="qty" type="number" min="1" step="1"></label>
-              <label>Dias de vitrine<input id="days" type="number" min="0" max="30" placeholder="0 para material"></label>
-            </div>
-            <p id="source"></p><div class="grid">
-              <label>Custo por unidade<input id="cost" type="number" min="0" step="any" placeholder="Sem custo informado"></label>
-              <label>Custo em<select id="unit"><option value="ouro">Ouro</option><option value="brl">Reais</option></select></label>
-            </div><small>Inclua matéria-prima e produção. A vitrine é somada à parte. Margem = lucro ÷ venda bruta.</small>
+            <p id="fees"></p>
             </details><div id="calc"><div id="net"></div><div id="profit"></div><div id="goal"></div><div id="note"></div></div><style>
           #foundry{font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
           #foundry [data-tone=green]{--tone:#99eb83}
@@ -7256,37 +7235,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           .fundMore>div:first-of-type{font-size:15px;color:white}
           @container(max-width:420px){.fundLabels{display:none}.fundLine:not(.fundLabels){grid-template-columns:1fr auto;gap:2px}.fundProfit{grid-row:2;grid-column:1;text-align:left!important}.fundBadge{grid-column:2;grid-row:1/3}}
           </style><details id="foundry" style="border-top:1px solid #615447;margin-top:6px;padding-top:6px"><summary id="foundryHead">Fundição</summary><div id="foundryRows"></div></details>`;
-          // O jogo redesenha o mercado a cada segundo, exceto enquanto há um input ativo no painel.
-          // Os controles em slots mantêm o foco real no painel sem alterar o jogo.
-          for (const input of ui.querySelectorAll('input,select')) {
-            const slot = document.createElement('slot');
-            const k = input.id;
-            slot.name = input.slot = input.dataset.gigiField = k;
-            input.removeAttribute('id');
-            input.setAttribute('aria-label', input.parentElement.firstChild.textContent.trim());
-            input.style.cssText =
-              'width:100%;box-sizing:border-box;background:#171410;border:2px solid #655948;color:white;font:17px/1.4 CIDig,system-ui,sans-serif;padding:5px';
-            input.replaceWith(slot);
-            bar.append(input);
-          }
-          for (const k of ['manual', 'pix', 'margin']) field(k).value = pref[k] ?? '';
-          for (const k of ['currency', 'amount', 'qty', 'days', 'cost', 'unit'])
-            field(k).value = draft[k] ?? { qty: 1, currency: 'ouro', unit: 'ouro' }[k] ?? '';
-          const fold = one(ui, 'details');
+          const fold = one(ui,'details');
           fold.open = opened;
-          fold.ontoggle = () => {
-            if (fold.isConnected) opened = fold.open;
+          fold.ontoggle = () => { opened = fold.open; };
+          const foundry = field('foundry');
+          foundry.open = !!pref.foundryOpen;
+          foundry.ontoggle = () => {
+            if (!!pref.foundryOpen === foundry.open) return;
+            pref.foundryOpen = foundry.open;
+            save();
           };
-          bar.addEventListener('input', (ev) => {
-            const k = ev.target.dataset.gigiField;
-            if (!k) return;
-            if (['manual', 'pix', 'margin'].includes(k)) pref[k] = ev.target.value;
-            else draft[k] = ev.target.value;
-            paint();
-          });
-          bar.addEventListener('change', (ev) => {
-            if (['manual', 'pix', 'margin'].includes(ev.target.dataset.gigiField)) save();
-          });
           tabs.after(bar);
         }
       
@@ -7350,7 +7308,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const queue=new Map(),finished=new Map();
         let frame=0,lastPaint=0;
         function writePrice(chip,line,title,value){
-          const label=line+'\n'+value[0],info=title+'\n'+value[1];
+          const label=[line,value[0]].filter(Boolean).join('\n'),info=title+'\n'+value[1];
           if(chip.textContent!==label)chip.textContent=label;
           if(chip.title!==info)chip.title=info;
         }
@@ -7424,7 +7382,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const sample = fresh(seenOffers) && !seenOffers.partial ? seenOffers :
             fresh(saved) && !saved.partial ? saved : fresh(seenOffers) ? seenOffers : fresh(saved) ? saved : null;
           const available = profitBudget();
-          const key = [book?.at, sample?.at, available, opts.ouro, opts.brl, pix, Math.floor(now / 60000)].join('/');
+          const key = [book?.at, sample?.at,!!sample, available, opts.ouro, opts.brl, pix, Math.floor(now / 60000)].join('/');
           if (key === lastRadar) return;
           const box = field('foundry');
           if (!box) return;
@@ -7477,10 +7435,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return el;
           }
           add(frag,'div','Disponível para fabricar · '+gold(available),'fundLimit');
-          if (sample && rows.length) {
+          if (!sample) add(frag,'div','Preços pendentes · sem recomendação de compra.','fundLimit');
+          {
             const title=add(frag,'div','','fundLine fundLabels');
             for(const v of ['Metal','Lucro estimado','Decisão'])add(title,'span',v);
-            for (const x of rows) {
+            const visible = [...(sample?rows:[]),...tiers.slice(2).filter(m=>!sample||!rows.some(x=>x.name==='Lingote de '+m)).map(m=>({name:'Lingote de '+m,cur:'ouro',reason:'Aguardando preços atuais'}))];
+            for (const x of visible) {
               const row=add(frag,'details','','fundRow');
               row.dataset.key=x.cur+'|'+x.name;
               row.open=expanded.has(row.dataset.key);
@@ -7503,9 +7463,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         function paint() {
           if (!live || signal?.aborted) return;
           const { rows, ref } = live,
-            manual = number('manual'),
-            rate = manual ? manual / 1e4 : ref.rate,
-            pix = number('pix', 89);
+            rate = ref.rate,
+            pix = null;
           guarded('Fundição no RMT',()=>showRadar(pix));
           const val = (c, n) => (c === 'ouro' ? gold(n) : money(n));
           const as = (c, n) =>
@@ -7515,41 +7474,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const out = (id, s) => {
             if (field(id).textContent !== s) field(id).textContent = s;
           };
-          const label = manual
-            ? 'manual'
-            : (ref.kind === 'ofertas' ? 'ofertas, sem venda confirmada' : ref.kind) +
-              (ref.pairs.length === 1 ? ' · amostra única' : ' · ' + ref.pairs.length + ' materiais');
-          out(
-            'headline',
-            'Gigi · ' +
-              (rate
-                ? '1 milhão de ouro ≈ ' + money(1e6 * rate) + ' (' + label + ')'
-                : 'Sem cotação confiável') +
-              ' · Calcular venda',
-          );
-          out(
-            'evidence',
-            (manual ? 'Referência manual ativa. ' : '') +
-              (ref.rate ? 'Estimativa bruta de vendas em 24 h. Sem câmbio oficial. ' :
-                ref.kind === 'vendas' ? 'Poucos materiais ou valores divergentes. Conversão automática pausada. ' :
-                'Anúncios sem confirmação de venda. Não entram na conversão. ') +
-              (ref.pairs.length ? ref.pairs.slice(0,5).map(x=>x.name+' ≈ '+money(x.rate*1e6)+'/milhão').join(' · ') :
-                'Faltam vendas comparáveis nas duas moedas. Você pode informar uma referência abaixo.')
-          );
-          out(
-            'fees',
-            'Comissão de ' +
-              opts.ouro +
-              '% em ouro ou ' +
-              opts.brl +
-              '% em reais. Equipamentos custam ' +
-              gold(opts.daily) +
-              '/dia. ' +
-              (pix == null
-                ? 'Pix desconhecido. Os cálculos em reais ficam antes do Pix.'
-                : 'Pix estimado em ' + fmt(pix) + '% do preço bruto.') +
-              ' Lote vendido de uma vez. Vendas parciais podem mudar o arredondamento.',
-          );
+          out('headline',rate ? 'Gigi · 1 milhão de ouro ≈ '+money(1e6*rate) : 'Gigi · Aguardando vendas para converter ouro em reais');
+          out('evidence',rate ? 'Estimativa pelas vendas de '+ref.pairs.length+' materiais nas últimas 24 h.' : 'A conversão aparece quando houver vendas comparáveis em ouro e reais.');
+          out('fees','Na venda, o jogo desconta '+opts.ouro+'% em ouro ou '+opts.brl+'% em reais. A tarifa do Pix varia e não está incluída. Vitrine de equipamento · '+gold(opts.daily)+'/dia.');
           for (const row of rows) {
             const { place, cur, total, qty, hist }=row;
             let chip = one(place, '[data-gigi-price]');
@@ -7570,19 +7497,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 (qty > 1 ? '/un.' : '') +
                 ' · '
               : '';
-            const line =
-              hint +
-              (hist ? 'Após taxa' : 'Recebe') +
-              ' ' +
-              val(cur, s.net) +
-              (qty > 1 ? ' no lote' : '') +
-              (cur === 'brl' && pix == null ? ' antes do Pix' : '');
             const card=place.closest('.mc-card');
-            const title='Venda integral de '+as(cur,total)+' · Comissão de '+val(cur,s.fee)+
-              (cur==='brl'&&pix!=null?' · Pix estimado em '+money(s.tariff):'')+' · Sem descontar vitrine nem produção';
+            const line = row.mine
+              ? 'Sua venda após comissão · '+val(cur,s.net)+(cur==='brl'?' (sem descontar Pix)':'')
+              : hist ? 'Venda registrada · '+as(cur,total)
+              : qty>1 ? 'Lote de '+fmt(qty)+' · '+as(cur,total)
+              : hint.replace(/ · $/,'');
+            const title = row.mine ? 'Comissão de '+val(cur,s.fee)+' · Sem descontar vitrine nem produção'
+              : (hist?'Total da venda · ':'Preço de compra · ')+as(cur,total);
             if(card&&one(card,'.mc-ped[data-a=lficha]')){
-              if(!chip.textContent){chip.style.whiteSpace='pre-line';chip.style.minHeight='5em';chip.textContent=line;chip.title=title}
-              const key=[txt(one(card,'.mc-nm')),txt(one(card,'.mc-n')),txt(one(card,'.mc-bd')),cur,each,state.globalBook?.at,Math.floor(Date.now()/60000)].join('|');
+              if(!chip.style.minHeight){chip.style.whiteSpace='pre-line';chip.style.minHeight='4em';chip.textContent=line;chip.title=title}
+              const key=[txt(one(card,'.mc-nm')),txt(one(card,'.mc-n')),txt(one(card,'.mc-bd')),line,cur,each,state.globalBook?.at,Math.floor(Date.now()/60000)].join('|');
               chip.dataset.gigiKey=key;
               if(finished.has(key))writePrice(chip,line,title,finished.get(key));
               else{
@@ -7599,35 +7524,34 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           for (const c of owned) if (!c.isConnected) owned.delete(c);
           const form = one(panel, '.lform [data-ch="acur"]')?.closest('.lform');
-          const key = form
-            ? one(panel, '[data-ch="akey"]')?.value ||
-              one(panel, '[data-a="apick"] .sel')?.closest('[data-a]')?.dataset.id ||
-              one(form, '[data-a="publish"]')?.dataset.sel ||
-              'item'
-            : 'livre';
-          if (formKey !== key) {
-            formKey = key;
-            draft.cost = field('cost').value = '';
-          }
-          field('sim').hidden = !!form;
-          out(
-            'source',
-            form ? 'Usando os valores de Anunciar.' : 'Simulação local. Nenhum anúncio será criado.',
-          );
-          const cur = form ? one(form, '[data-ch="acur"]').value : field('currency').value;
-          const qty = form ? Number(one(form, '[data-ch="aq"]')?.value ?? 1) : number('qty');
-          const days = form ? Number(one(form, '[data-ch="ad"]')?.value ?? 0) : (number('days') ?? 0);
-          const raw = form ? Number(one(form, '[data-ch="apr"],[data-ch="aprb"]')?.value) : number('amount');
-          const price = cur === 'brl' ? Math.round(raw * 100) : raw,
-            total = qty * price;
-          const cost = number('cost'),
-            unit = field('unit').value,
-            margin = number('margin', 99) ?? 0;
+          for(const k of ['net','profit','goal','note'])out(k,'');
+          if(!form)return;
+          const cur=one(form,'[data-ch=acur]').value;
+          if(!['ouro','brl'].includes(cur))return out('note','Simulação disponível em ouro e reais.');
+          const qty=Number(one(form,'[data-ch=aq]')?.value??1);
+          const days=Number(one(form,'[data-ch=ad]')?.value??0);
+          const material=one(panel,'[data-ch=akey] option:checked');
+          const selected=one(panel,'[data-a=apick] .sel')?.closest('[data-a=apick]');
+          const name=selected?txt(one(selected,'.in b')):txt(material).replace(/\s*\([\d., ]+ livres\)$/i,'');
+          const raw=Number(one(form,'[data-ch=apr],[data-ch=aprb]')?.value);
+          const h=state.globalBook;
+          const group=name && h?.rows && Date.now()-h.at<900000 && h.total===h.rows.length
+            ? groupedMarket({at:h.at,rows:h.rows.filter(x=>!x.me&&!x.ownBuy&&x.name===name&&!!x.material===!selected)},86400).find(g=>g.name===name&&g.cur===cur&&g.people>=2) : null;
+          const scale=cur==='brl'?100:1;
+          const offer=!selected&&cache.get(JSON.stringify(['ofertas',name,cur]));
+          const benchmark=group?.unitMedian ? Math.round(group.unitMedian*scale) :
+            offer?.prices.length ? Math.min(...offer.prices) : 0;
+          if(selected&&group&&!raw)out('note','Referência pelo nome. As peças vendidas podem ter outras notas e bônus.');
+          const price=raw>0?Math.round(raw*scale):benchmark,total=qty*price;
+          if(!price)return out('note','Ainda sem preço para simular esta venda.');
+          const ore=name.startsWith('Lingote de ')?materialPrice(name.replace('Lingote','Minério')):null;
+          const cost=ore&&qty>0?(ore.price*qty+Math.min(8,materialPrice('Carvão')?.price??8)*Math.ceil(qty/2))/qty:null;
+          const unit='ouro',margin=0;
           const convert = (v, from) =>
             !v || from === cur ? v : rate ? (from === 'ouro' ? v * rate : v / rate) : NaN;
           const paid =
             convert(days * opts.daily, 'ouro') + convert((cost ?? 0) * qty * (unit === 'brl' ? 100 : 1), unit);
-          const before = cur === 'brl' && pix == null ? ' antes do Pix' : '';
+          const before = cur === 'brl' ? ' (sem descontar Pix)' : '';
           for (const k of ['net', 'profit', 'goal', 'note']) out(k, '');
           if (!['ouro', 'brl'].includes(cur)) return out('note', 'Selecione ouro ou reais para calcular.');
           if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isInteger(days) || days < 0 || days > 30)
@@ -7639,13 +7563,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             out(
               'goal',
               target
-                ? 'Para ' + fmt(margin) + '% de margem' + before + ' · ' + val(cur, target) + ' por unidade'
+                ? 'Para cobrir a fundição'+before+' · '+val(cur,target)+' por unidade'
                 : 'Margem inviável com essas taxas.',
             );
           }
           if (!Number.isSafeInteger(price) || price < 1 || !Number.isSafeInteger(total)) return;
           const s = sale(cur, total, pix);
-          out('net', 'Comprador paga ' + as(cur, total) + ' · Vendedor recebe ' + as(cur, s.net) + before);
+          out('net',(raw>0?'Preço do anúncio':group?'Simulação pela mediana de vendas':'Simulação pela menor oferta')+' · '+as(cur,total)+' · Após comissão '+as(cur,s.net)+before);
           const desc =
             'Comissão ' +
             val(cur, s.fee) +
@@ -7656,8 +7580,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             'profit',
             desc +
               (cost != null && Number.isFinite(paid)
-                ? ' · Lucro' + before + ' ' + as(cur, profit) + ' (' + fmt((100 * profit) / total) + '%)'
-                : ' · Informe o custo para ver a margem.'),
+                ? ' · Margem estimada da fundição'+before+' '+as(cur,profit)+' ('+fmt(100*profit/total)+'%)'
+                : ' · Custo de produção desconhecido.'),
           );
           if (form && cur === 'brl') {
             const limits = [...txt(one(form, 'p.muted')).matchAll(/R\$\s*([\d.,]+)/g)].map((x) => int(x[1]));
