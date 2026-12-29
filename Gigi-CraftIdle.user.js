@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.2
+// @version      2.5.3
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.2';
+    host.dataset.version = '2.5.3';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -1133,7 +1133,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
  #gigiLatest span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
  #gigiLatest[hidden],:host([data-expanded]) #gigiLatest{display:none}
  .sheet header nav{margin-bottom:5px;padding-bottom:0}
- .sheet header #gigiAlerts{margin-top:var(--liveSpace,0px);margin-bottom:8px}
+ .sheet header #gigiAlerts{margin-top:0;margin-bottom:8px}
  .sheet header #alertsList{max-height:min(32dvh,285px)}
  @media(max-height:680px){.sheet header:has(#gigiAlerts[open]){position:static}}
  `;
@@ -1149,9 +1149,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const width = Math.round(anchor.width),
             x = Math.round(anchor.left);
           const y = Math.max(4, Math.round(anchor.bottom) + 5);
-          const limit = Math.max(40, Math.min(open ? 110 : 240, innerHeight - y - 10));
+          const limit = Math.max(40, Math.min(open ? 72 : 240, innerHeight - y - 10));
           const css =
-            '#toasts{position:fixed!important;left:' +
+            '#panel:has(.mc-top){overflow-anchor:none;scroll-behavior:auto;overscroll-behavior:contain}#toasts{position:fixed!important;left:' +
             x +
             'px!important;right:auto!important;top:' +
             y +
@@ -1167,9 +1167,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             height = group?.offsetHeight || 0;
           if (height) group.scrollTop = group.scrollHeight;
           banner.hidden = open || height > 0 || !alerts.length;
-          const space = open && height ? height + 6 + 'px' : '0px';
-          if (alertsPanel.style.getPropertyValue('--liveSpace') !== space)
-            alertsPanel.style.setProperty('--liveSpace', space);
+
         };
         banner.onclick = () => {
           if (sheet.hidden) toggle.click();
@@ -7408,14 +7406,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const f=['','I','II','III','IV','V'].indexOf(tags.match(/Forja\s*([IV]+)/)?.[1]);
           const compact=v=>v.toLocaleString('pt-BR',{notation:'compact',maximumFractionDigits:2});
           if(!part[2]||!(n>=0&&n<=6.37&&q>=.8&&q<=1.8&&f>0)||/Brilhante|Relíquia/.test(tags)||card.matches('.shine'))
-            return ['Tentativa '+(missing.length?'≥ ':'≈ ')+compact(cost)+' ouro · chance indisponível',detail.join('\n')];
+            return ['Tentativa '+(missing.length?'≥ ':'≈ ')+compact(cost)+' ouro\nChance desconhecida',detail.join('\n')];
           const tries=yield* replacementOdds(i,part[2],part[3],n,q,f),avg=cost*tries;
           if(!Number.isFinite(avg))return ['Sem estimativa confiável',detail.join('\n')];
           detail.push('Mesmo tipo e material. Nota, Q exibida e Forja iguais ou maiores.',
             'Média de '+fmt(Math.round(tries))+' tentativas, com quebras. Sem bônus ou catalisador.',
             'Sem exigir IVs idênticos. Sem refino, encantamento ou revenda das sobras.',
             (missing.length?'Falta preço de '+missing.join(', '):'Custo médio bruto · '+gold(Math.round(avg))));
-          const cmp=missing.length?'Falta preço de '+missing.join(', '):ask>0?(ask<avg?'Anúncio abaixo da média':ask>avg?'Anúncio acima da média':'Na média'):'';
+          const cmp=missing.length?'Falta preço de '+missing.join(', '):ask>0?(ask<avg?'Preço menor que o custo de forjar':ask>avg?'Preço maior que o custo de forjar':'Preço igual ao custo de forjar'):'';
           return ['Forjar similar '+(missing.length?'≥ ':'≈ ')+compact(avg)+' ouro\n'+(cmp||'~'+compact(tries)+' tentativas'),detail.join('\n')];
         }
 
@@ -7583,7 +7581,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const title='Venda integral de '+as(cur,total)+' · Comissão de '+val(cur,s.fee)+
               (cur==='brl'&&pix!=null?' · Pix estimado em '+money(s.tariff):'')+' · Sem descontar vitrine nem produção';
             if(card&&one(card,'.mc-ped[data-a=lficha]')){
-              if(!chip.textContent){chip.style.whiteSpace='pre-line';chip.textContent=line;chip.title=title}
+              if(!chip.textContent){chip.style.whiteSpace='pre-line';chip.style.minHeight='5em';chip.textContent=line;chip.title=title}
               const key=[txt(one(card,'.mc-nm')),txt(one(card,'.mc-n')),txt(one(card,'.mc-bd')),cur,each,state.globalBook?.at,Math.floor(Date.now()/60000)].join('|');
               chip.dataset.gigiKey=key;
               if(finished.has(key))writePrice(chip,line,title,finished.get(key));
@@ -7672,6 +7670,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const p = document.querySelector('#panel');
           if (p !== panel) {
             observer?.disconnect();
+            panel?.style.removeProperty('--gigi-list-space');
             panel = p;
             if (p && signal) {
               observer = new MutationObserver((changes) => {
@@ -7689,6 +7688,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                   guarded('Vitrine',refreshPanel);
               });
               observer.observe(p, { childList: true, subtree: true });
+              // Entre o redesenho do jogo e a reposição dos preços, preserve a área rolável.
+              const spacer = document.createElement('style');
+              spacer.textContent = '#panel:has(.mc-top):has([data-g=rm][data-k=vit].on):not(:has([data-gigi-real]))::after{content:"";display:block;height:var(--gigi-list-space,0px);flex-shrink:0;pointer-events:none}';
+              document.head.append(spacer);
+              signal.addEventListener('abort',()=>{spacer.remove();p.style.removeProperty('--gigi-list-space')},{once:true});
               p.addEventListener(
                 'input',
                 (e) => {
@@ -7700,6 +7704,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           const tabs = one(p, '[data-a="sub"][data-g="rm"]')?.closest('.ptabs');
           if (!tabs || !one(p, '.mc-top')) {
+            p?.style.removeProperty('--gigi-list-space');
             bar?.remove();
             owned.clear();
             live = null;
@@ -7725,6 +7730,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           live = collect(icon);
           mount(tabs);
           paint();
+          if(p.querySelector('[data-g=rm][data-k=vit].on'))
+            p.style.setProperty('--gigi-list-space',p.scrollHeight+'px');
+          else p.style.removeProperty('--gigi-list-space');
         }
         // O jogo troca o conteúdo de #panel. Recolocar os mesmos nós antes do próximo quadro.
         function refreshPanel(){
@@ -10508,6 +10516,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       ui.textContent +=
         '.sheet #gigiAlerts{padding:0 10px;margin:0 0 12px;overflow-wrap:anywhere;background:#25221e}\n.sheet #gigiAlerts summary{padding:8px 2px;color:#ffda71}\n#alertsCount{color:#b8ee88}\n#alertsPreview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#fff;font-weight:400;line-height:1.36;margin-top:4px}\n#gigiAlerts[open] #alertsPreview{display:none}\n#alertsList{list-style:none;padding:0;margin:4px 0 10px;overflow:auto;max-height:min(38dvh,340px);overscroll-behavior:contain;overflow-anchor:none;scrollbar-color:#94806b #191714}\n#alertsList li{border-top:1px solid #625442;padding:8px 4px;color:#fff;line-height:1.4}\n#alertsList li b{color:#b8ee88;font-size:.94em}\n#alertsList li[data-kind=Jogo] b{color:#9fd7ff}\n#alertsList li[data-kind=Erro] b{color:#ff9d86}\n#gigiAlerts .alertsHint{color:#e0d5c6;font-size:.94em}\r\n';
       ui.textContent += "\n.sheet main [hidden]{display:none!important}\n.sheet #dash238{padding:1px 0}\n.sheet #status{font-size:1em;color:#ffe0a1;white-space:normal;overflow-wrap:anywhere;margin:2px 0 8px}\n.directStats,.directLinks,.directTools,#quick{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}\n.directStats{grid-template-columns:1fr .82fr 1.3fr}\n.directLinks{grid-template-columns:1.3fr 1fr .9fr;margin-top:5px}\n.sheet .directStats button{background:#28241f;text-align:left;padding:8px;border:2px solid #0b0907;color:#eadcc9;font-size:15px;line-height:1.35;overflow-wrap:anywhere}\n.sheet .directStats strong{display:block;font-size:1.34em;color:#ffdb7c;line-height:1.32}\n.sheet .directStats #potsNow{color:#bcf08d}\n.sheet .directLinks button,.sheet .directTools button{font-size:15px;padding:6px 3px;min-height:37px;line-height:1.25}\n.directIntro,.directBar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:14px 0 0}\n.directIntro b,.directBar strong{font-size:1.12em;color:#ffdb7c}\n.directBar{justify-content:start;gap:12px;margin:3px 0 8px}\n#easySummary{color:#b6e785}\n.sheet #dash238 small{font-size:14px;color:#d3c8b9;display:block;margin:3px 0 4px}\n#quick h3{grid-column:1/-1;margin:6px 0 0;color:#dacbb5;font-size:15px}\n.directRow{display:flex;align-items:stretch;min-height:44px}\n.sheet .directEdit{flex:1;text-align:left;padding:6px 8px;border-right:0;color:#f5eee4;background:#3b352f;display:flex;align-items:center;justify-content:space-between;gap:3px;font-size:16px;line-height:1.2;overflow-wrap:anywhere}\n.sheet .directEdit:after{content:'›';color:#dfc7a7;font-size:20px}\n.sheet .directSwitch{flex:none;width:61px;padding:4px;font-weight:bold;font-size:16px;background:#56453e;color:#ffe0d4}\n.sheet .directSwitch[aria-checked=true]{background:#446825;color:#f1ffde}\n.sheet .directSwitch:hover,.sheet .directEdit:hover,.sheet .directStats button:hover{filter:brightness(1.22)}\n.sheet .directAll{font-size:16px}\n.directTools{margin-top:16px;padding-top:12px;border-top:2px solid #534b40}\n.sheet .directBar+section{margin-top:0}\n:host([data-grande]) .sheet #dash238 button{font-size:19px}\n:host([data-grande]) .sheet #quick{grid-template-columns:1fr}\n@container(max-width:405px){#quick,.directTools{grid-template-columns:1fr}.directStats{grid-template-columns:1fr 1fr}.directStats button:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}.directLinks{grid-template-columns:1fr 1fr}.directLinks button:last-child{grid-column:1/-1}.sheet .directEdit{font-size:17px}}\n";
+      ui.textContent += '.sheet{overflow-anchor:none;scroll-behavior:auto;scrollbar-gutter:stable}.sheet #alertsPreview{height:2.72em}.sheet #status{min-height:2.7em}';
       shadow.append(ui);
       const head = shadow.querySelector('header .row');
       head.innerHTML =
@@ -10527,6 +10536,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       if (state.errors?.length) $('#help').textContent = 'Erros (' + state.errors.length + ')';
       $('#help').onclick = () => show(5);
       function show(i) {
+        const previousTop = current === i ? sheet.scrollTop : 0;
         current = i;
         root.replaceChildren();
         shadow.querySelectorAll('nav button').forEach((b) => {
@@ -10573,7 +10583,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           root.prepend(auto);
           root.prepend(row);
         }
-        sheet.scrollTop = 0;
+        sheet.scrollTop = previousTop;
       }
       for (const [i, title] of [
         [0, 'Início'],
