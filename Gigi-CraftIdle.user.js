@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.5.0
+// @version      2.5.1
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.5.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -418,7 +418,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.5.0';
+    host.dataset.version = '2.5.1';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2394,6 +2394,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         document.addEventListener(type, event => {
           if (event.isTrusted && event.target?.closest?.('#fpan, [data-a=fopen]')) {
             formationInput++;formationSeen=0;stamp=0;
+            if((event.type==='change'&&event.target.matches('[data-ch=fslot]'))||
+              (event.type==='click'&&event.target.closest('[data-a=fk]'))){
+              lineupCfg.pending=null;lineupCfg.manualUntil=Date.now()+600000;
+              lineupText('Posições manuais por 10 minutos.');mods.save();
+            }
           }
         }, {capture:true,signal});
       }
@@ -2470,6 +2475,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         section.innerHTML =
           '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Sacrificar sobras e resgatar aos 1.000 pontos</label><p id="altarText" class="good"></p><p class="muted">Só sobras de nota 3,5+ oferecidas pelo Altar, do material mínimo aceito até o nível do herói. Preserva peças especiais, de coleção e armas de outro tipo. Não usa ossos.</p>';
         $('#potForm').closest('section').before(section);
+        const panel=document.createElement('section');panel.className='card';
+        panel.innerHTML='<h2>Formação</h2><label><input id="autoLineup" type="checkbox"> Ajustar frente e retaguarda</label><p class="good" id="lineupState"></p><p>Prioriza a sobrevivência após morte ou recuo. Mudar as posições à mão pausa o ajuste por 10 minutos.</p>';
+        section.before(panel);
+        const control=$('#autoLineup');control.checked=lineupCfg.enabled;
+        lineupText(lineupCfg.enabled?(lineupCfg.status||'Aguardando a próxima caçada.'):'Posições manuais.');
+        control.onchange=()=>{
+          lineupCfg.enabled=control.checked;lineupCfg.manualUntil=0;lineupCfg.next=0;lineupCfg.pending=null;
+          lineupText(control.checked?'Aguardando a próxima leitura.':'Posições manuais.');mods.save();
+        };
         $('#autoAltar').checked = altar.enabled;
         $('#autoAltar').onchange = (e) => {
           altar.enabled = e.target.checked;
@@ -3855,6 +3869,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ['autoMap','Mapa',m.enabled,'[name=autoMap]'],
           ['loot','Coleta',policy.loot,'[name=loot]'],
           ['equip','Equipar',policy.equip,'[name=equip]'],
+          ['lineup','Formação',lineupCfg.enabled,'#autoLineup'],
           ['sales','Venda NPC',sales.enabled,'#saleOn'],
           ['altar','Altar',altar.enabled,'#autoAltar'],
           ['iron','Vender ferro',iron.enabled,'#ironSwitch'],
@@ -3943,7 +3958,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const list=quickSettings();
         if(!box.childElementCount){
           list.forEach(([k,title],i)=>{
-            if(i===0||i===8){
+            if(i===0||k==="mine"){
               const h=document.createElement('h3');h.textContent=i?'Produção':'Caça e itens';box.append(h);
             }
             const row=document.createElement('div');row.className='directRow';
@@ -8640,7 +8655,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const count=num(raw),prev=deathCount;
           if(!Number.isSafeInteger(count))return;
           deathCount=count;
+          if(prev==null&&count>0&&lineupCfg.seenDeaths!==count)lineupCfg.lastWipe=now;
+          lineupCfg.seenDeaths=count;
           if(prev==null||count<=prev)return;
+          lineupCfg.lastWipe=now;lineupCfg.next=0;
           const v=lastVitals;
           const detail=v&&now-v.at<30000?'Última leitura · '+Math.ceil(v.percent)+'% de vida mínima · '+(v.stock??'?')+' poções · '+(v.hidden?'aba oculta':'aba visível'):'Sem leitura recente de vida';
           const step=lastAttempt&&now-lastAttempt<30000?(lastCamp>=lastAttempt?'último recuo confirmado':'recuo pedido sem confirmação'):'sem pedido recente de recuo';
@@ -8745,6 +8763,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           if(camp&&retreatState.phase==='retreat'&&result.state.phase==='rest'){
             lastCamp=now;
+            if(result.state.healthRetreat){lineupCfg.lastWipe=now;lineupCfg.next=0}
             notice('Recuo confirmado · equipe no acampamento.');
             const lower=confirmedRest(cfg,result.state,now);
             if(lower){notice(lower);result.reason=lower}
@@ -9363,6 +9382,203 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return needs;
       }
       let party = null;
+      // Até quatro personagens. Uma mudança nativa por vez e sempre com alguém na frente.
+      function planRows(layout,team,careful,emergency=false){
+        const count=team.length;
+        if(count<2||count>4||!team.every(t=>[t.front,t.back,t.life].every(n=>Number.isFinite(n)&&n>0)))return;
+        const key=f=>f.k+'|'+f.seats.join(',');
+        const score=f=>{
+          const front=f.seats.slice(0,+f.k[0]).filter(i=>i>=0);
+          const n=front.length, back=count-n;
+          if(!n)return;
+          let damage=0,safety=Infinity;
+          for(const [i,t] of team.entries()){
+            const tank=front.includes(i);
+            const share=tank?(back ? .85 : 1)/n:.15/back;
+            damage+=tank?t.front:t.back;
+            // A distribuição média não garante que o monstro troque de alvo.
+            safety=Math.min(safety,t.life/share);
+          }
+          return {damage,safety};
+        };
+        const origin=score(layout);
+        if(!origin)return;
+        const base={...layout,...origin,steps:[]};
+        const queue=[base], seen=new Set([key(base)]);
+        for(const f of queue){
+          if(f.steps.length>=3)continue;
+          function add(k,seats,action){
+            const next={k,seats},s=score(next);
+            if(!s||seen.has(key(next))||s.safety<origin.safety*(careful ? .98 : .75)||
+               s.damage<origin.damage*(emergency ? .90 : .995))return;
+            seen.add(key(next));
+            queue.push({...next,...s,steps:f.steps.concat({...next,action})});
+          }
+          for(let j=0;j<4;j++)for(let h=0;h<count;h++){
+            const seats=f.seats.slice(),from=seats.indexOf(h);
+            if(from===j||from<0)continue;
+            [seats[j],seats[from]]=[h,seats[j]];
+            add(f.k,seats,{slot:j,hero:h});
+          }
+          for(const k of ['13','22','31'])if(k!==f.k)add(k,f.seats,{shape:k});
+        }
+        const safest=Math.max(...queue.map(f=>f.safety));
+        const pool=queue.filter(f=>f.safety>=safest*(emergency ? .97 : careful ? .93 : .75));
+        const best=pool.sort((a,b)=>b.damage-a.damage||b.safety-a.safety||a.steps.length-b.steps.length)[0];
+        if(!best?.steps.length)return;
+        const gain=best.damage/origin.damage-1, guard=best.safety/origin.safety-1;
+        if(gain<.005&&guard<.08)return;
+        if(best.steps.length>1){
+          // A primeira ação precisa melhorar o resultado por si ou preparar uma troca sem piorá-lo.
+          const step=score(best.steps[0]);
+          if(step.damage<origin.damage*.995||step.safety<origin.safety*.98)return;
+        }
+        return {step:best.steps[0],gain,guard,more:best.steps.length>1};
+      }
+      function rowStats(){
+        if(!party?.valid||!party.members.length||!position||solo)return;
+        const mine=Object.fromEntries(state.items.filter(t=>t.equipped).map(t=>[t.slot,t]));
+        const people=[{id:'-1',name:account,worn:mine,line:position},...party.members];
+        const members=[];
+        for(const m of people){
+          const id=Number(m.id)+1,w=m.worn.Arma;
+          if(!Number.isInteger(id)||id<0||id>=people.length||members[id]||!w?.power||
+             !['Frente','Atrás'].includes(m.line)||!weaponRate(w,m.line))return;
+          const cmp=id===0?state.items.map(x=>x.comparison):[...Object.values(m.dps||{}),...Object.values(m.defense||{})];
+          const baseline=(metric,ids)=>{
+            const values=cmp.filter(c=>c?.metric===metric&&ids.includes(c.reference)&&
+              (metric!=='Dano por segundo'||c.includesPosition)).map(c=>c.estimate-c.delta)
+              .filter(n=>Number.isFinite(n)&&n>0).sort((a,b)=>a-b);
+            return values[Math.floor(values.length/2)];
+          };
+          const defense=Object.entries(m.worn).filter(([slot,t])=>armorSlot(slot)&&t?.id&&t.power>0);
+          const life=baseline('Tempo até cair',defense.map(([,t])=>t.id));
+          const dps=baseline('Dano por segundo',[w.id]);
+          const armor=defense.reduce((sum,[,t])=>sum+t.power,0);
+          members[id]={name:m.name,line:m.line,weapon:w,armor,life,dps};
+        }
+        const measured=members.every(m=>m.dps>0),resistance=members.every(m=>m.life>0);
+        for(const t of members){
+          const base=measured?t.dps*100/weaponRate(t.weapon,t.line):t.weapon.power;
+          t.front=base*weaponRate(t.weapon,'Frente')/100;
+          t.back=base*weaponRate(t.weapon,'Atrás')/100;
+          if(!resistance)t.life=t.armor;
+        }
+        return {members,measured,resistance};
+      }
+      function inspectRows(panel,people){
+        if(!panel||panel.hidden||!panel.offsetWidth)return;
+        const k=panel.querySelector('[data-a=fk].on')?.dataset.k;
+        const aim=panel.querySelector('select[data-ch=faim]')?.value;
+        const fields=[...panel.querySelectorAll('.frow select[data-ch=fslot]')];
+        if(!['13','22','31'].includes(k)||!aim||fields.length!==4)return;
+        const seats=[];
+        for(const [j,el] of fields.entries()){
+          const [seat,who]=el.value.split(':').map(Number);
+          if(el.disabled||seat!==j||!Number.isInteger(who)||who< -1||who>=people.length||
+             el.closest('.frow')?.querySelector('.frl b')?.textContent.trim()!==(j<+k[0]?'Frente':'Atrás'))return;
+          if(who>=0){
+            if(seats.includes(who)||el.selectedOptions[0]?.textContent.trim()!==people[who].name)return;
+            const kind=el.closest('.fslot')?.querySelector('small i')?.textContent.trim();
+            if(kind!==weaponName(people[who].weapon))return;
+          }
+          seats.push(who);
+        }
+        if(!people.every((t,i)=>seats.includes(i))||!seats.slice(0,+k[0]).some(i=>i>=0))return;
+        return {k,seats,fields,aim};
+      }
+      const lineupCfg=(state.lineup??={enabled:policy.equip===true});
+      function lineupText(message){
+        lineupCfg.status=message;
+        const label=$('#lineupState');
+        if(label&&label.textContent!==message)label.textContent=message;
+      }
+      function lineupTick(){
+        const now=Date.now(),cfg=lineupCfg,map=state.mapAdvance;
+        if(!cfg.enabled||!player()||!clearGame()||document.hidden||holdGear()||state.partnerWait||
+          state.armorSwap||ai.trial||policy.wait||policy.pending||sales.pending||altar.pending||
+          map.pending||map.manualCamp||map.retreatState?.phase&&map.retreatState.phase!=='idle'||
+          ['buy','melt'].includes(iron.phase)||now-actionAt<4000||now-lastMove<1800)return false;
+        if(now<cfg.manualUntil||now<cfg.next)return false;
+        if(syncClock.last&&(performance.now()-syncClock.last>45000||syncClock.status>=400))return false;
+        if(!party?.valid||!party.members.length){lineupText('Aguardando uma equipe com dois ou mais heróis.');return false}
+        const f=document.querySelector('#rFight')?.textContent||'';
+        const hud=document.querySelector('#hud')?.textContent||'';
+        if(!/Combate\s*lutando/i.test(f)||!/Nv\s*[\d.]+\s*·/.test(hud)||
+          /Ermos|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(hud))return false;
+        const stats=rowStats();
+        if(!stats){lineupText('Aguardando leitura das armas e posições.');return false}
+        const team=stats.members;
+        const lives=[...document.querySelectorAll('#hpw .htm > i')];
+        if(lives.length!==team.length||lives.some(i=>i.classList.contains('dn')||
+          !(parseFloat(i.querySelector('b')?.style.height)>=Math.max(52,(map.hpLimit||22)+10)))||
+          !(hudStock()>escapeStock())){
+          lineupText('Esperando a equipe se recuperar e repor poções.');return false;
+        }
+        const button=document.querySelector('.fgbt[data-a=fopen]');
+        if(!button?.offsetWidth||button.disabled)return false;
+        const owner=formationInput;
+        button.click();
+        try{
+          const panel=document.querySelector('#fpan:not([hidden])');
+          const layout=inspectRows(panel,team);
+          if(!layout||formationInput!==owner||!player()){
+            lineupText('Aguardando confirmação das posições pelo jogo.');return false;
+          }
+          const names=team.map(m=>m.name);
+          const current=JSON.stringify([layout.k,layout.seats,layout.aim,names]);
+          if(cfg.pending){
+            const sent=cfg.pending;
+            if(current!==sent.expected&&now-sent.at<18000){stamp=now-25500;return true}
+            cfg.pending=null;
+            const ok=sent.expected===current;
+            cfg.next=now+(ok?(sent.more?15000:180000):300000);
+            const text=ok?'Formação confirmada · '+sent.detail:'Troca de posição não confirmada. Nova análise em 5 min.';
+            lineupText(text);notice(text);
+            formationSeen=0;
+            if(ok&&sent.more)stamp=now-14000;
+            return true;
+          }
+          if(team.some((m,i)=>m.line!==(layout.seats.indexOf(i)<+layout.k[0]?'Frente':'Atrás'))){
+            formationSeen=0;stamp=now-24500;return true;
+          }
+          const danger=now-cfg.lastWipe<600000||now<map.saferUntil||
+            map.lowLifeTrips?.some(x=>now-x.at<600000)||/risco alto/i.test(f);
+          const careful=danger||!/risco baixo/i.test(f)||finances().economy?.paused||
+            (stats.resistance&&team.some(m=>m.life<12));
+          const decision=planRows(layout,team,careful,danger);
+          const describe=r=>{
+            const group=ids=>ids.filter(i=>i>=0).map(i=>team[i].name).join(', ')||'—';
+            return 'Frente · '+group(r.seats.slice(0,+r.k[0]))+' | Atrás · '+group(r.seats.slice(+r.k[0]));
+          };
+          if(!decision){
+            const base=stats.resistance&&stats.measured?'Fichas da equipe':'Estimativa pelo equipamento';
+            lineupText(describe(layout)+' · '+base+(careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
+            return false;
+          }
+          const {step,gain,more}=decision,act=step.action;
+          const control=act.shape?panel.querySelector('[data-a=fk][data-k="'+act.shape+'"]'):layout.fields[act.slot];
+          const value=act.slot+':'+act.hero;
+          if(!control?.isConnected||!control.offsetWidth||control.disabled||(!act.shape&&
+             ![...control.options].some(o=>o.value===value&&!o.disabled&&o.textContent.trim()===team[act.hero].name)))return false;
+          const detail=describe(step);
+          const benefit=more?'Ajustando as filas por etapas':gain>=.005&&stats.measured?
+            'Dano estimado +'+(gain*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':
+            gain>=.005?'Melhor aproveitamento das armas':'Menor risco estimado';
+          if(!simGate({action:'Formação',item:detail,benefit})||owner!==formationInput||!player()||!cfg.enabled)return false;
+          cfg.pending={expected:JSON.stringify([step.k,step.seats,layout.aim,names]),at:now,detail,more};
+          actionAt=now;stamp=now-23000;formationSeen=0;
+          lineupText('Conferindo posições · '+benefit);
+          mods.save();
+          if(act.shape)control.click();
+          else{control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}))}
+          return true;
+        }finally{
+          const close=document.querySelector('#fpan:not([hidden]) [data-a=fopen]');
+          if(owner===formationInput&&player()&&close?.offsetWidth)close.click();
+        }
+      }
+
       function effectiveGear(t,line){
         if(!t)return 0;
         if(t.slot!=='Arma')return t.power;
@@ -10068,6 +10284,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             mods.save();
             if(state.armorSwap&&swapEquipment())return;
             if(state.partnerWait&&partnerTick())return;
+            if(guarded('Formação automática',lineupTick))return;
             runActions(inv);
             if(!policy.pending&&!policy.wait&&partnerTick())return;
             if(swapEquipment())return;
@@ -10368,6 +10585,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function applyAutomationDefaults(initial) {
         const w = state.workshop;
+        lineupCfg.enabled=true;
         Object.assign(policy, {equip:true, loot:true, buy:true, adaptive:true});
         Object.assign(bank, {enabled:true, pick:true});
         if (initial) {
