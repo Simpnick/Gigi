@@ -8,6 +8,14 @@
 
 O Tampermonkey verifica atualizações pelo link da branch main, conforme o intervalo configurado na extensão. Para conferir na hora, use a verificação de atualizações do painel do Tampermonkey. Instale apenas uma cópia por navegador.
 
+## Retorno do acampamento
+
+Com Mapa e Recuo ativos, a Gigi pode retomar uma caça comum ao iniciar no acampamento. Se não houver rota anterior, começa a procurar uma área até dois terços do nível do herói. Exige vida cheia, poções suficientes e indicação de risco baixo. Respeita a pausa manual e o limite de área.
+
+## Atualizações no Idle Multi-Viewer
+
+O arquivo Atualizar-Viewer.cjs usa Node.js 22 ou superior no Windows e requer a extensão Gigi já instalada na pasta gigi do Viewer. Cada execução consulta o arquivo Gigi.user.js na main, confere o repositório, a integridade e a sintaxe, e substitui apenas versões anteriores. Quem puder publicar na main poderá alterar o script executado no jogo. O adaptador mantém o armazenamento por perfil. A versão anterior fica em viewer.js.bak. A nova versão é carregada na próxima inicialização do Viewer. A tarefa local Gigi-Viewer-Atualizar pode ser desativada no Agendador de Tarefas do Windows.
+
 ## Defesa e recuo
 
 Ao comparar armaduras livres, a Gigi prioriza a linha de frente pelo ganho de tempo até cair. Com Equipar ligado, a Gigi também compara as armaduras vestidas nas duas filas. Usa Trocar quando a frente ganha tempo de sobrevivência, o ganho ponderado é positivo e a retaguarda perde no máximo 10% do tempo até cair. Preserva empates, peças especiais e bloqueios manuais. Confere os dois donos depois da troca. As armas continuam sendo comparadas pelo dano.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.6.4
+// @version      2.6.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.4';
+    host.dataset.version = '2.6.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -8592,7 +8592,26 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           },
           { capture: true, signal },
         );
-        let nextReasonCheck = 0;
+        let nextReasonCheck = 0, campSince265 = 0;
+        function startCamp265(hud, stock, now){
+          // Primeira rota comum. Não confundir parada manual ou derrota com primeira entrada.
+          if(!cfg.enabled || !cfg.rescue || cfg.pending || cfg.manualCamp || now<cfg.until ||
+             policy.pending || policy.wait || backgroundStale() || now-lastMove<1800 ||
+             !clearGame() || !player() || now-(lineupCfg.lastWipe||0)<600000 ||
+             !q('.tab[data-k=mapa]')?.offsetWidth)return;
+          if(!campSince265)campSince265=now;
+          if(now-campSince265<4000)return;
+          if(stock<safeReturnStock())return rescueStatus('Aguardando estoque seguro para voltar.');
+          const profile=q('.prof'), level=profile&&heroLevel(profile);
+          if(!Number.isSafeInteger(level)||level<1)return;
+          const prior=[cfg.lastHunt,cfg.lastArea].find(x=>levels.includes(x));
+          const cap=Math.min(cfg.limit,level,prior||Math.max(1,Math.floor(level*2/3)),
+            now<cfg.saferUntil?125:Infinity);
+          const area=levels.filter(x=>x<=cap).at(-1);
+          if(!area)return;
+          cfg.retreatState=retreatState={phase:'rest',area,at:now,arrived:now,restMs:250,start265:true};
+          notice('Acampamento · conferindo vida, poções e risco para caçar na área '+fmt(area)+'.');
+        }
         function defeatRoute(text) {
           if (!/Seu herói desmaiou e parou/i.test(text) ||
               !/Por que ele não voltou:\s*acabaram as poções/i.test(text)) return null;
@@ -8612,7 +8631,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (cfg.manualCamp || (cfg.manualAt && cfg.manualCamp == null &&
               !(cfg.lastHuntAt > cfg.manualAt))) return rescueStatus('Pausa manual preservada.');
           const why = hud.querySelector('button[data-a=why]');
-          if (!why?.offsetWidth || why.disabled || why.innerText.trim() !== 'Por que parei?') return;
+          if(!why)return startCamp265(hud,stock,now);
+          if (!why.offsetWidth || why.disabled || why.innerText.trim() !== 'Por que parei?') return;
           if (stock < safeReturnStock()) return rescueStatus('Aguardando estoque seguro para voltar.');
           if (now < nextReasonCheck || !clearGame() || now - lastMove < 1800 || !player()) return;
           nextReasonCheck = now + 30000;
@@ -8677,6 +8697,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         function rescueStatus(message) {
           cfg.rescueMessage = message;
+          host.dataset.rescue=message;
           const line = card?.querySelector('[data-rescue]');
           if (line) line.textContent = message;
         }
@@ -8904,6 +8925,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               );
             }
           }
+          if(!camp)campSince265=0;
+          if(retreatState.start265&&(!cfg.enabled||cfg.manualCamp)){
+            cfg.retreatState=retreatState={phase:'idle'};save();return;
+          }
           if(camp&&cfg.inErmos260&&!cfg.manualCamp&&retreatState.phase==='idle'&&exit260){cfg.retreatState=retreatState={phase:'rest',area:route260(true),at:Date.now(),arrived:Date.now(),restMs:250,safer:true};exit260='';save()}
           if (camp && retreatState.phase === 'idle') restoreAfterStock(hud, hudStock());
           if (!hunt && retreatState.phase === 'idle') return;
@@ -9006,7 +9031,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (result.action === 'return') {
             hold = '';
             if (!advance(index, true)) {
-              const lower=index>0&&/acima do limite/.test(hold);
+              const lower=index>0&&(/acima do limite/.test(hold)||retreatState.start265&&!hold&&retreatState.misses>=1);
               if (lower) {
                 retreatState.safer=true;
                 cfg.saferUntil=Math.max(cfg.saferUntil||0,now+600000);
@@ -9304,7 +9329,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               )
                 return false;
               if (!/risco/i.test(txt)) continue;
-              const labels = [...txt.matchAll(/\brisco\s+([a-záéíóúãêç-]+)/gi)];
+              const labels = [...txt.matchAll(/\brisco\s*:?\s+([a-záéíóúãêç-]+)/gi)];
               const rank = ['baixo', 'medio', 'alto'].indexOf(
                 labels[0]?.[1]
                   ?.normalize('NFD')
@@ -9315,14 +9340,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 hold = 'Área ' + fmt(levels[index]) + ' sem risco reconhecido. Aguardando.';
                 return false;
               }
-              if (rank > cfg.risk) {
+              if (rank > (retreatState.start265 ? 0 : cfg.risk)) {
                 hold =
                   'Área ' +
                   fmt(levels[index]) +
                   ' · risco ' +
                   riskNames[rank].toLowerCase() +
                   ' acima do limite ' +
-                  riskNames[cfg.risk].toLowerCase() +
+                  riskNames[retreatState.start265?0:cfg.risk].toLowerCase() +
                   '.';
                 return false;
               }
