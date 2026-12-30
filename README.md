@@ -1,5 +1,17 @@
 # Gigi
 
+## Idle Multi-Viewer para Windows 64 bits
+
+**[Baixar a Gigi com atualizador automático](https://github.com/Simpnick/Gigi/releases/latest/download/Gigi-Viewer-Windows.zip)**
+
+1. Abra o Idle Multi-Viewer uma vez. No ícone ao lado do relógio, escolha **Sair completamente**.
+2. Extraia o ZIP inteiro, execute **Instalar.cmd** e confirme com **S**. A instalação inclui a extensão e o atualizador. Dispensa a importação manual do ZIP.
+3. Abra o Viewer, selecione o jogo e deixe o perfil visível até aparecerem vida e poções. Abra a Gigi com **Alt + G**.
+
+A automação pode iniciar caçadas, comprar poções com ouro e vender itens. Confira os ajustes por personagem. O pacote inclui o Node.js portátil e sua licença. Não exige Tampermonkey, Codex nem MCP. Para parar as atualizações, desative **Gigi-Viewer-Atualizar** no Agendador de Tarefas.
+
+## Navegador com Tampermonkey
+
 [Instalar ou atualizar a Gigi no Tampermonkey](https://raw.githubusercontent.com/Simpnick/Gigi/main/Gigi.user.js)
 
 1. Instale o Tampermonkey e habilite a execução de scripts de usuário no navegador.
@@ -14,7 +26,7 @@ Com Mapa e Recuo ativos, a Gigi pode retomar uma caça comum ao iniciar no acamp
 
 ## Atualizações no Idle Multi-Viewer
 
-O arquivo Atualizar-Viewer.cjs usa Node.js 22 ou superior no Windows e requer a extensão Gigi já instalada na pasta gigi do Viewer. Cada execução consulta o arquivo Gigi.user.js na main, confere o repositório, a integridade e a sintaxe, e substitui apenas versões anteriores. Quem puder publicar na main poderá alterar o script executado no jogo. O adaptador mantém o armazenamento por perfil. A versão anterior fica em viewer.js.bak. A nova versão é carregada na próxima inicialização do Viewer. A tarefa local Gigi-Viewer-Atualizar pode ser desativada no Agendador de Tarefas do Windows.
+O atualizador consulta o GitHub a cada 30 minutos enquanto o usuário está conectado ao Windows. Cada execução consulta o arquivo Gigi.user.js na main, confere o repositório, a integridade e a sintaxe, e substitui apenas versões anteriores. Quem puder publicar na main poderá alterar o script executado no jogo. O adaptador mantém o armazenamento por perfil. A versão anterior fica em viewer.js.bak. A nova versão é carregada na próxima inicialização do Viewer. A tarefa local Gigi-Viewer-Atualizar pode ser desativada no Agendador de Tarefas do Windows.
 
 ## Defesa e recuo
 

@@ -2,7 +2,10 @@
 // Atualiza apenas a cópia da extensão já instalada no perfil local.
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {spawnSync}=require('node:child_process');
-const dir=path.join(process.env.APPDATA,'idle-multi-viewer','extensions','gigi');
+const base=path.join(process.env.APPDATA,'idle-multi-viewer','extensions');
+const slug=fs.existsSync(path.join(__dirname,'pasta.json'))?JSON.parse(fs.readFileSync(path.join(__dirname,'pasta.json'),'utf8')).slug:'gigi';
+if(!/^[a-z0-9_-]{1,64}$/.test(slug))throw Error('Pasta inválida');
+const dir=path.join(base,slug);
 const read=file=>fs.readFileSync(path.join(dir,file),'utf8');
 const parse=v=>/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(v)?v.split('.').reduce((a,n)=>a*100000+Number(n),0):NaN;
 function version(src){
@@ -22,6 +25,8 @@ function write(name,data){
  fs.writeFileSync(tmp,data,{flag:'wx'});fs.renameSync(tmp,dest);
 }
 async function update(){
+ const registryText=fs.readFileSync(path.join(base,'registry.json'),'utf8');
+ if(!JSON.parse(registryText).some(x=>x.slug===slug&&x.name==='Gigi'&&x.enabled===true))throw Error('Extensão removida ou desativada');
  const src=read('viewer.js'),manifest=JSON.parse(read('manifest.json'));
  if(manifest.name!=='Gigi'||manifest.content_scripts?.[0]?.js?.[0]!=='viewer.js')throw Error('Extensão inesperada');
  const start=src.indexOf('// ==UserScript=='),end=src.lastIndexOf('});');
@@ -38,6 +43,7 @@ async function update(){
  if(!code.startsWith('// ==UserScript==')||!/^\/\/ @name\s+Gigi\s*$/m.test(header)||
  !/^\/\/ @match\s+https:\/\/craftidle\.io\/\*\s*$/m.test(header)||
  [...header.matchAll(/^\/\/ @grant\s+(\S+)/gm)].some(m=>!['GM_getValue','GM_setValue'].includes(m[1])))throw Error('Cabeçalho incompatível');
+ if(next===current&&src.slice(start,end).trim().replaceAll('\r','')!==code.trim().replaceAll('\r',''))throw Error('Conteúdo diferente para a mesma versão');
  if(parse(next)<parse(current))throw Error('Versão anterior ignorada');
  if(next!==current){
   const suffix=src.slice(end).replace(/\s/g,'');
@@ -49,7 +55,7 @@ async function update(){
  }
  if(manifest.version!==next)write('manifest.json',JSON.stringify({...manifest,version:next})+'\n');
  const registry=path.join(dir,'..','registry.json'),text=fs.readFileSync(registry,'utf8'),list=JSON.parse(text);
- const item=list.find(x=>x.slug==='gigi');
+ const item=list.find(x=>x.slug===slug);
  if(item&&item.version!==next&&fs.readFileSync(registry,'utf8')===text){
   item.version=next;write('../registry.json',JSON.stringify(list,null,2));
  }

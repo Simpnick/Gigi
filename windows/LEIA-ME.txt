@@ -1,0 +1,13 @@
+﻿Gigi para Idle Multi-Viewer | Windows 64 bits
+
+1. Instale o Idle Multi-Viewer, abra uma vez e escolha Sair completamente no ícone ao lado do relógio. O X pode apenas minimizar.
+2. Extraia todo o ZIP. Execute Instalar.cmd e confirme com S. Não importe este ZIP pela aba Extensões.
+3. Abra o Viewer e selecione o jogo. Deixe a tela visível até aparecerem vida e poções. Alt+G abre o painel da Gigi.
+
+A Gigi pode iniciar caçadas, comprar poções com ouro e vender itens no jogo. Confira as automações antes de deixar a conta jogando. Cada perfil tem configurações próprias. A instalação reconhece uma extensão Gigi já importada pelo Viewer e a ativa. Evite outra cópia simultânea.
+
+O pacote contém o Node.js portátil 26.13.1 e sua licença. Não requer Codex, MCP, Tampermonkey nem instalação separada do Node.js. Depois da instalação, a pasta extraída pode ser removida.
+
+A tarefa Gigi-Viewer-Atualizar consulta https://github.com/Simpnick/Gigi a cada 30 minutos com o usuário conectado. O script da branch main será atualizado automaticamente. Só instale se confiar em quem publica nessa conta. A nova versão entra ao sair completamente e reabrir o Viewer. A tarefa não fecha o jogo.
+
+Para interromper as atualizações, desative Gigi-Viewer-Atualizar no Agendador de Tarefas. Para desinstalar, exclua a tarefa, remova a Gigi em Configurar > Extensões e remova a pasta %LOCALAPPDATA%\Gigi\Atualizador.
