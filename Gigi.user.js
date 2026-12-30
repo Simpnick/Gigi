@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Gigi • Assistente de CraftIdle
-// @namespace    local.gigi.craftidle
-// @version      2.6.3
+// @name         Gigi
+// @namespace    local.gigi
+// @version      2.6.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -9,8 +9,8 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @run-at       document-idle
-// @updateURL    https://raw.githubusercontent.com/Simpnick/Gigi-CraftIdle/main/Gigi-CraftIdle.user.js
-// @downloadURL  https://raw.githubusercontent.com/Simpnick/Gigi-CraftIdle/main/Gigi-CraftIdle.user.js
+// @updateURL    https://raw.githubusercontent.com/Simpnick/Gigi/main/Gigi.user.js
+// @downloadURL  https://raw.githubusercontent.com/Simpnick/Gigi/main/Gigi.user.js
 // ==/UserScript==
 (() => {
   'use strict';
@@ -77,8 +77,8 @@
       '<header><div class="row"><svg width="42" height="42" viewBox="0 0 40 40" aria-hidden="true">' +
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
-      '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.3';
+    host.dataset.version = '2.6.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -970,7 +970,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         <div style="overflow-x:auto"><table style="width:100%;text-align:left">
         <thead><tr><th>Nível</th><th>Acerto inicial</th><th>Por falha</th><th>Quebra se falhar</th></tr></thead>
         <tbody>${chosen.steps.map((s) => `<tr><td data-title="Nível">${roman[s.lv]}</td><td data-title="Acerto inicial">${num(s.start, 2)}%</td><td data-title="Por falha">+${s.bonus} p.p.</td><td data-title="Quebra se falhar">${s.risk}%</td></tr>`).join('')}</tbody></table></div>
-        <p class="muted">Cada falha aumenta a chance em pontos percentuais até 100%. Um acerto zera a sequência. O Menor dá metade do bônus do Maior. Estimativas pela Wiki do CraftIdle.</p>
+        <p class="muted">Cada falha aumenta a chance em pontos percentuais até 100%. Um acerto zera a sequência. O Menor dá metade do bônus do Maior. Estimativas pela Wiki do jogo.</p>
       </details>`;
         }
         root.querySelectorAll('[data-sim]').forEach((el) => {
@@ -5075,7 +5075,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function ownError(e) {
         const src =
           String(e.filename || '') + ' ' + String(e.error?.stack || e.reason?.stack || '');
-        if (!/Gigi-CraftIdle\.user\.js|userscript\.html\?name=Gigi[^\s]*CraftIdle/i.test(src))
+        if (!/Gigi\.user\.js|userscript\.html\?name=Gigi(?:[.&]|$)/i.test(src))
           return;
         diagnose('Interface da Gigi', e.error || e.reason || e.message);
       }
@@ -11436,7 +11436,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ],
           [
             'Limites do assistente',
-            'Fonte principal: as 24 seções da Wiki e os painéis observados no CraftIdle. A mochila é lida na ' +
+            'Fonte principal: as 24 seções da Wiki e os painéis observados no jogo. A mochila é lida na ' +
               'tela de caça. A venda usa a identificação, o preço do NPC, a nota e o Poder de cada ficha. ' +
               'Dados incompletos mantêm a peça guardada. A automação altera a partida. O jogo proíbe trapaça e ' +
               'comércio externo.',

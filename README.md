@@ -1,9 +1,9 @@
-# Gigi • Assistente de CraftIdle
+# Gigi
 
-[Instalar ou atualizar a Gigi no Tampermonkey](https://raw.githubusercontent.com/Simpnick/Gigi-CraftIdle/main/Gigi-CraftIdle.user.js)
+[Instalar ou atualizar a Gigi no Tampermonkey](https://raw.githubusercontent.com/Simpnick/Gigi/main/Gigi.user.js)
 
 1. Instale o Tampermonkey e habilite a execução de scripts de usuário no navegador.
-2. Abra o link acima e confirme a instalação. Recarregue o CraftIdle.
+2. Abra o link acima e confirme a instalação. Recarregue o jogo.
 3. Abra Gigi com Alt+G. A versão aparece no rodapé.
 
 O Tampermonkey verifica atualizações pelo link da branch main, conforme o intervalo configurado na extensão. Para conferir na hora, use a verificação de atualizações do painel do Tampermonkey. Instale apenas uma cópia por navegador.
