@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.6.6
+// @version      2.6.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.6';
+    host.dataset.version = '2.6.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -8743,26 +8743,34 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const why = hud.querySelector('button[data-a=why]');
           if(!why)return startCamp265(hud,stock,now);
           if (!why.offsetWidth || why.disabled || why.innerText.trim() !== 'Por que parei?') return;
-          if (stock < safeReturnStock()) return rescueStatus('Aguardando estoque seguro para voltar.');
-          if (now < nextReasonCheck || !clearGame() || now - lastMove < 1800 || !player()) return;
-          nextReasonCheck = now + 30000;
-          let route;
-          why.click();
-          const body = q('#mbody'), close = body?.querySelector('[data-a=mclose]');
-          if (!body || !close || !q('#modal')?.offsetWidth) return;
-          try {
-            route = defeatRoute(body.innerText || '');
-          } finally {
-            if (q('#mbody [data-a=mclose]') === close && player()) close.click();
+          if (now - lastMove < 1800 || !player() || backgroundStale()) return;
+          // O aviso do estoque bloqueia o Mercado. Só fechar o motivo confirmado pelo jogo.
+          const opened = !q('#modal')?.offsetWidth;
+          if (opened) {
+            if (now < nextReasonCheck || !clearGame()) return;
+            nextReasonCheck = now + 30000;
+            why.click();
           }
-          if (!route || !player()) return rescueStatus('Sem desmaio por falta de poções confirmado.');
+          const body = q('#mbody'), close = body?.querySelector('button[data-a=mclose]');
+          if (!close?.offsetWidth || !q('#modal')?.offsetWidth) return;
+          const shortage = body.querySelector('h2')?.textContent.trim() === 'Seu herói desmaiou e parou' &&
+            /acabaram as poções/i.test(body.querySelector('.callout.bad')?.textContent || '') &&
+            body.querySelector('button[data-a=whygo][data-k=npc]');
+          if (!opened && !shortage) return;
+          const route = shortage && defeatRoute(body.innerText || '');
+          if (!player()) return;
+          close.click();
+          if (!route || !player()) return rescueStatus('Aguardando uma rota comum confirmada.');
+          cfg.saferUntil = Math.max(cfg.saferUntil || 0, now + 1800000);
+          cfg.inErmos260 = false;
+          exit260 = '';
           cfg.autoStop = true;
           cfg.retreatState = retreatState = {
             phase:'rest', area:route, at:now, arrived:now, restMs:250, afterStop:true
           };
           cfg.pending = null;
           save();
-          notice('Desmaio sem poções · estoque recuperado. Avaliando área ' + fmt(route) + '.');
+          notice('Conferindo estoque e rota de risco baixo até o nível ' + fmt(route) + '.');
         }
 
         function renderRescue() {
@@ -9007,8 +9015,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             text.includes('· ' + regionAt(idx)) &&
             !/Ermos|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(text)) &&
             /Combate\s*lutando/i.test(fight);
+          const title = hud.querySelector('.tl b')?.textContent.trim();
+          const empty = title === 'Sem poções';
           const camp =
-            hud.querySelector('.tl b')?.textContent.trim() === 'Acampamento' &&
+            (empty || title === 'Acampamento') &&
             /Combate\s*parado/i.test(fight);
           if (hunt) {
             if(wild&&(!cfg.inErmos260||cfg.ermosSent260)){
@@ -9037,11 +9047,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
           }
           if(!camp)campSince265=0;
-          if(retreatState.start265&&(!cfg.enabled||cfg.manualCamp)){
+          if((retreatState.start265&&!cfg.enabled)||((retreatState.start265||retreatState.afterStop)&&cfg.manualCamp)){
             cfg.retreatState=retreatState={phase:'idle'};save();return;
           }
           if(camp&&cfg.inErmos260&&!cfg.manualCamp&&retreatState.phase==='idle'&&exit260){cfg.retreatState=retreatState={phase:'rest',area:route260(true),at:Date.now(),arrived:Date.now(),restMs:250,safer:true};exit260='';save()}
-          if (camp && retreatState.phase === 'idle') restoreAfterStock(hud, hudStock());
+          if (camp && (retreatState.phase === 'idle' || (empty && !retreatState.afterStop)))
+            restoreAfterStock(hud, hudStock());
+          if (camp && (empty || policy.pending || cfg.manualCamp)) return;
           if (!hunt && retreatState.phase === 'idle') return;
           let health = mapLife(bar),
             potions = num(bar.textContent.match(/Poções:\s*([\d.]+)/)?.[1]);
@@ -9142,7 +9154,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (result.action === 'return') {
             hold = '';
             if (!advance(index, true)) {
-              const lower=index>0&&(/acima do limite/.test(hold)||retreatState.start265&&!hold&&retreatState.misses>=1);
+              const lower=index>0&&(/acima do limite/.test(hold)||(retreatState.start265||retreatState.afterStop)&&!hold&&retreatState.misses>=1);
               if (lower) {
                 retreatState.safer=true;
                 cfg.saferUntil=Math.max(cfg.saferUntil||0,now+600000);
@@ -9451,14 +9463,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 hold = 'Área ' + fmt(levels[index]) + ' sem risco reconhecido. Aguardando.';
                 return false;
               }
-              if (rank > (retreatState.start265 ? 0 : cfg.risk)) {
+              const maxRisk = retreatState.start265 || retreatState.afterStop ? 0 : cfg.risk;
+              if (rank > maxRisk) {
                 hold =
                   'Área ' +
                   fmt(levels[index]) +
                   ' · risco ' +
                   riskNames[rank].toLowerCase() +
                   ' acima do limite ' +
-                  riskNames[retreatState.start265?0:cfg.risk].toLowerCase() +
+                  riskNames[maxRisk].toLowerCase() +
                   '.';
                 return false;
               }
