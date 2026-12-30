@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.6.1
+// @version      2.6.2
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.1';
+    host.dataset.version = '2.6.2';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -8814,8 +8814,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(!can(pin)||pin.querySelector('b')?.textContent.trim()!=='Ermos')return stop('Ermos bloqueados ou mapa não reconhecido.');
             pin.click();
             const body=q('#mbody');
-            if(!body||!q('#modal')?.offsetWidth||!/^Ermos\b.*\b150\b/.test(body.querySelector('h3')?.textContent.trim()||''))return stop('Confirme o mapa dos Ermos.');
+            if(!body||!q('#modal')?.offsetWidth)return stop('Mapa dos Ermos indisponível.');
+            const label=(body.innerText||body.textContent||'').replace(/\s+/g,' ').trim();
+            const legacy=/^Ermos\b.*\b150\b/.test(body.querySelector('h3')?.textContent.trim()||'');
+            const current=/\bErmos\s+Monstros de nível 150\b/i.test(label);
+            if(!legacy&&!current&&!/\bErmos\b/.test(label))return stop('Janela diferente dos Ermos. Entrada pausada.');
             close=body.querySelector('[data-a=mclose]');
+            if(!close){
+              const cancel=[...body.querySelectorAll('button')].filter(el=>el.textContent.trim()==='Fechar');
+              if(cancel.length===1)close=cancel[0];
+            }
+            if(!legacy&&!(current&&/\bErmos 1\s+Selo\b/i.test(label))){
+              retry260=now+600000;
+              return stop('Ermos sem dificuldade inicial confirmada. Mantendo a caça comum.');
+            }
             const buttons=body.querySelectorAll('button[data-a=whunt][data-e="0"]'),b=buttons[0];
             if(!can(close)||buttons.length!==1||!can(b)||b.textContent.trim()!=='Caçar aqui'||!player()||
               document.hidden||!simGate({action:'Mapa',item:'Ermos',benefit:'Caça comum com risco baixo · recuo protegido'}))
@@ -8823,7 +8835,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             cfg.ermosOrigin260=area;cfg.ermosSent260=now;exit260='';samples=[];
             cfg.ermosReason260='Entrada nos Ermos solicitada.';save();b.click();return true;
           }finally{
-            if(close&&q('#modal')?.offsetWidth&&q('#mbody [data-a=mclose]')===close)close.click();
+            if(close&&q('#modal')?.offsetWidth&&q('#mbody')?.contains(close))close.click();
             if(panel.offsetWidth&&panel.querySelector('[data-a=wreg]'))q('.side [data-a=pclose]')?.click();
           }
         }
