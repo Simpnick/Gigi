@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.6.5
+// @version      2.6.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.5';
+    host.dataset.version = '2.6.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -4206,7 +4206,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         tools.append(makeButton('Últimas ações',()=>openRule('log')));
         const study=makeButton('Ranking',()=>more('Equipamento',buildCard));study.id='study255';
         study.style.cssText='display:block;max-width:100%;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c5ed98;font-size:15px;margin:5px 0';
-        dashboard.append(stats,links,ermosCard260(),study,summary,hint,$('#quick'),tools);
+        dashboard.append(stats,links,ecoCard266(),ermosCard260(),study,summary,hint,$('#quick'),tools);
         for(const d of [level,tips]){d.querySelector('summary').hidden=true;d.open=true}
         first.remove();auto.remove();
         for(const el of [level,tips,buildCard,simulator,income,lab]){el.hidden=true;root.append(el)}
@@ -8373,6 +8373,116 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         withFicha,
         fmt,
       });
+      // O HUD gráfico congela no modo econômico. Leia somente os números do jogo.
+      const eco266={since:0,next:Date.now()+20000,review:Date.now()+600000,refresh:0,status:'Normal · observando a equipe',hold:0};
+      function economic266(){return document.body?.classList.contains('eco')||!!document.querySelector('#eco:not([hidden]) .ecog')}
+      function ultra266(){return document.body?.classList.contains('eco2')||!!document.querySelector('#ultra:not([hidden]) .ulin')}
+      function paused266(){return economic266()||ultra266()||Date.now()<eco266.hold}
+      function ecoInfo266(text){
+        eco266.status=text;
+        const el=$('#ecoInfo266');
+        if(el&&el.textContent!==text)el.textContent=text;
+        const btn=$('#ecoToggle266'),on=state.ecoAuto266!==false;
+        if(btn&&btn.getAttribute('aria-checked')!==String(on)){btn.textContent=on?'Auto':'Não';btn.setAttribute('aria-checked',String(on))}
+      }
+      function ecoCard266(){
+        const el=document.createElement('section');el.className='card';
+        el.innerHTML='<div class="directRow"><strong>Modo econômico</strong><button type="button" id="ecoToggle266" class="directSwitch" role="switch" aria-label="Alternar modo econômico automaticamente"></button></div><p id="ecoInfo266" style="margin:5px 0;color:#c9fa88"></p>';
+        const b=el.querySelector('button');
+        b.textContent=state.ecoAuto266===false?'Não':'Auto';
+        b.setAttribute('aria-checked',String(state.ecoAuto266!==false));
+        el.querySelector('p').textContent=eco266.status;
+        b.onclick=()=>{
+          state.ecoAuto266=state.ecoAuto266===false;mods.save();
+          if(!state.ecoAuto266&&economic266())return normal266('automação de economia desligada');
+          eco266.next=Date.now()+5000;
+          ecoInfo266(state.ecoAuto266?'Auto · aguardando caça estável':'Alternância desligada');
+        };
+        return el;
+      }
+      function readEco266(){
+        const rows={};
+        for(const row of document.querySelectorAll('#ecoBody .ecog .ecos > div')){
+          const label=row.querySelector('span')?.textContent.trim();
+          if(label)rows[label]=row.querySelector('b')?.textContent.trim()||'';
+        }
+        const number=s=>s?Number(s.replace(/\./g,'')):NaN;
+        const lv=s=>number(s?.match(/^[\d.]+/)?.[0]);
+        const hp=rows.Vida?.match(/([\d.,]+)\s*(mil|mi|bi)?\s*\/\s*([\d.,]+)\s*(mil|mi|bi)?/i);
+        const value=(a,b)=>mapa.goldRange(a+(b||''))?.low;
+        const life=hp?100*value(hp[1],hp[2])/value(hp[3],hp[4]):NaN;
+        const up=rows['De pé']?.match(/(\d+)\s+de\s+(\d+)/);
+        return {life,pots:number(rows['Poções']),up:!rows['De pé']||!!up&&up[1]===up[2],
+          hero:lv(rows['Nível']),mine:lv(rows['Mineração']),area:rows['Área'],fight:rows['Situação'],
+          loot:!!document.querySelector('#ecoBody [data-a=pick]'),alert:!!document.querySelector('#ecoBody .ecoa .bad,#ecoBody .ecoa .rr')};
+      }
+      function normal266(reason){
+        if(ultra266())return;
+        const b=document.querySelector('#eco [data-a=eco]');
+        if(!b||b.disabled||!player())return;
+        const now=Date.now();
+        eco266.hold=now+750;
+        b.click();
+        if(economic266())return;
+        eco266.since=0;eco266.next=now+18000;eco266.ready=0;
+        if(now>=eco266.review){eco266.next=now+165000;eco266.review=now+600000}
+        lastRead259=-Infinity;lastTick259=-Infinity;lastSample=null;huntPrev=null;
+        if(reason!=='pausa manual')stamp=0;
+        ecoInfo266('Normal · '+reason);
+        notice('Modo normal · '+reason);
+        setTimeout(pulse259,850);
+      }
+      function pollEco266(){
+        if(!player()||ultra266()||!economic266()||state.ecoAuto266===false)return;
+        const now=Date.now();
+        if(now<eco266.refresh)return;
+        eco266.refresh=now+1000;
+        const v=readEco266();
+        if(!eco266.since){eco266.since=now;eco266.base=v}
+        if(!v.fight&&now-eco266.since<4000)return;
+        let why='';
+        if(!v.fight||!Number.isFinite(v.life)||!Number.isSafeInteger(v.pots))why='conferir vida e estoque';
+        else if(!/^lutando$/i.test(v.fight))why='retomar a caça';
+        else if(!v.up||v.life<58||v.alert)why='verificar a equipe';
+        else if(v.pots<=Math.max(healPlan().low,escapeStock()+3))why='repor poções';
+        else if(v.loot&&policy.loot)why='coletar item';
+        else if(v.hero>eco266.base.hero||v.mine>eco266.base.mine)why='nível novo · revisar equipamento e produção';
+        else if(v.area!==eco266.base.area||/Ermos|Chefe|Arena|Guardião/i.test(v.area||''))why='reavaliar a área';
+        else if(now-eco266.since>=120000||now>=eco266.review)why='revisar estratégia, mapa e oficina';
+        if(why)return normal266(why);
+        ecoInfo266('Econômico · vida '+Math.floor(v.life)+'% · '+v.pots+' poções · revisão em '+Math.ceil((120000-now+eco266.since)/1000)+' s');
+        const stock=$('#potsNow');if(stock)stock.textContent=fmt(v.pots);
+      }
+      function enterEco266(){
+        const now=Date.now(),cfg=state.mapAdvance;
+        if(state.ecoAuto266===false||paused266()||now<eco266.next||now-lastMove<5000||(!sheet.hidden&&shadow.activeElement?.matches("input,textarea,select"))||
+           !cfg?.enabled||!cfg.rescue||cfg.manualCamp||cfg.pending||cfg.ermosSent260||
+           cfg.retreatState?.phase&&cfg.retreatState.phase!=='idle'||!clearGame()||
+           policy.pending||policy.wait||state.partnerWait||state.armorSwap||sales.pending||altar.pending||
+           ai.trial||ai.upgrading||bank.trial||state.workshop.craftPending||ownedFormation||
+           (stamp&&now-stamp<1400)||document.querySelector('#loot')?.children.length||mapa.inErmos260())return;
+        const hp=mapa.vitals260(),stock=hudStock(),area=document.querySelector('#hud .tl')?.textContent||'';
+        if(!hp||now-hp.at>3500||hp.down||!(hp.percent>=75)||hp.risk||
+           !Number.isSafeInteger(stock)||stock<Math.max(healPlan().low+3,escapeStock()+6)||
+           !/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent||'')||
+           !/Nv\.?\s*[\d.]+\s*·/.test(area)||/Ermos|Chefe|Raid|Lenda|Arena|Guardião|Dark/i.test(area)||
+           backgroundStale()||!nativeCheck('autopot')?.checked)return;
+        if(now>=eco266.review){eco266.review=now+600000;eco266.next=now+165000;return}
+        const b=[...document.querySelectorAll('[data-a=eco]')].find(x=>!x.closest('#eco,#ultra')&&x.offsetWidth&&!x.disabled);
+        if(!b)return;
+        eco266.next=now+15000;
+        b.click();
+        if(!economic266())return;
+        eco266.since=now;eco266.base=readEco266();eco266.refresh=now+1200;
+        bagJob256++;huntPrev=null;lastSample=null;
+        ecoInfo266('Econômico · monitorando a caça');
+      }
+      document.addEventListener('click',e=>{
+        if(!e.isTrusted||!e.target.closest?.('[data-a=eco],[data-a=eco1],[data-a=eco2]'))return;
+        eco266.since=0;eco266.next=Date.now()+120000;
+        if(economic266())ecoInfo266('Normal · controle manual por 2 min');
+      },{capture:true,signal});
+
       function createMapHelper({ state, save, notice, clearGame }) {
         const cfg = (state.mapAdvance ??= { enabled: false, limit: 159000 });
         const riskNames = ['Baixo', 'Médio', 'Alto'];
@@ -8881,6 +8991,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return retreatState.phase!=='idle'||!!exit260;
         }
         function rescue(freezing=false) {
+          if(paused266())return;
           if (!cfg.rescue || !player() || !host.isConnected) return;
           checkDeath(Date.now());
           const hud = q('#hud'),
@@ -9809,6 +9920,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function clearGame() {
         return (
+          !paused266() &&
           player() &&
           !document.querySelector('.tab[aria-pressed=true],dialog[open],#fpan:not([hidden])') &&
           !document.querySelector('#modal')?.offsetWidth &&
@@ -11167,6 +11279,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       const seen = new WeakMap(),
         triesById = new Map();
       function collect() {
+        if(!signal.aborted&&paused266())return;
         if (!host.isConnected) {
           clearInterval(pickTimer);
           return;
@@ -11260,15 +11373,19 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const now=performance.now();
         if(now-lastTick259<2450)return;
         lastTick259=now;
+        if(paused266())return;
         guarded('Leitura e automação',tick);
+        guarded('Modo econômico',enterEco266);
       }
       function synced259(){
         lastGood259=syncClock.last;
+        if(paused266())return;
         if(queued259)return;
         queued259=true;
         // Esperar o jogo aplicar a resposta. Leituras atrasadas se juntam numa só.
         setTimeout(()=>{
           queued259=false;
+          if(paused266())return;
           if(signal.aborted||!host.isConnected||!player())return;
           guarded('Dados do jogo',measure259);
           if(document.hidden)backgroundPulse();
@@ -11278,9 +11395,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       let bagJob256=0;
       function stage256(task,token){
+        if(paused266())return;
         if(document.hidden)return task()?.catch?.(err=>diagnose('Ciclo da mochila',err));
         setTimeout(()=>{
-          if(signal.aborted||!host.isConnected||token!==bagJob256||!player()||Date.now()-lastMove<1400||!clearGame())return;
+          if(paused266()||signal.aborted||!host.isConnected||token!==bagJob256||!player()||Date.now()-lastMove<1400||!clearGame())return;
           guarded('Ciclo da mochila',task)?.catch?.(err=>diagnose('Ciclo da mochila',err));
         },65);
       }
@@ -11399,6 +11517,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 
       function guide() {
         const sections = [
+          ['Modo econômico','Auto alterna entre caça econômica e modo normal. A Gigi volta ao normal para cuidar da vida e das poções, coletar itens, rever a equipe e evoluir. Nos Ermos e em lutas especiais fica no normal. O modo Ultra é manual.'],
           ['Build automática', 'Em Formação, ligue o estudo do ranking para comparar armas e encantamentos de equipes parecidas. A Gigi só usa o ranking com quatro fichas ou mais. O alvo só muda após medir a caça e pode voltar ao anterior. Em Equipamento, veja como a decisão foi tomada.'],
           ['Como usar', 'Alt + G abre e fecha o painel. No Início, toque em Ouro para mudar a reserva, em Poções para ajustar a compra ou no tempo para mudar a meta de nível. Histórico mostra o que caiu, o que foi coletado e o que foi vendido.'],
           [
@@ -11728,6 +11847,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           (syncClock.last>=hiddenAt&&syncClock.status>0&&(syncClock.status<200||syncClock.status>=300));
       }
       function backgroundPulse(force=false){
+        if(paused266())return;
         if(signal.aborted||!host.isConnected||!player())return;
         guarded('Recuo',mapa.rescue);
         const now=Date.now();
@@ -11762,6 +11882,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       signal.addEventListener('abort', () => hpObserver.disconnect(), { once: true });
       const rescueTimer = setInterval(() => {
         if (signal.aborted || !host.isConnected) return clearInterval(rescueTimer);
+        if(paused266()){guarded('Leitura econômica',pollEco266);return}
         trackHealth();
         if(document.hidden)backgroundPulse();else guarded('Recuo', mapa.rescue);
       }, 250);

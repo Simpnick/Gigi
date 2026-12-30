@@ -20,6 +20,12 @@ A automação pode iniciar caçadas, comprar poções com ouro e vender itens. C
 
 O Tampermonkey verifica atualizações pelo link da branch main, conforme o intervalo configurado na extensão. Para conferir na hora, use a verificação de atualizações do painel do Tampermonkey. Instale apenas uma cópia por navegador.
 
+## Modo econômico automático
+
+Em **Início → Modo econômico**, mantenha **Auto** para economizar recursos durante a caça comum. A Gigi usa o modo econômico do próprio jogo quando a equipe está estável, com cura nativa ligada e estoque suficiente. O Ultra fica fora da alternância.
+
+A Gigi volta ao normal ao detectar perigo, estoque baixo, mudança de área, item para coletar ou novo nível. A cada dois minutos, revisa a estratégia e a oficina. A cada dez minutos, reserva um período maior para medir o rendimento. Caçadas especiais e Ermos permanecem no modo normal. Se você voltar ao normal manualmente, a Gigi aguarda dois minutos antes de reativar a economia.
+
 ## Retorno do acampamento
 
 Com Mapa e Recuo ativos, a Gigi pode retomar uma caça comum ao iniciar no acampamento. Se não houver rota anterior, começa a procurar uma área até dois terços do nível do herói. Exige vida cheia, poções suficientes e indicação de risco baixo. Respeita a pausa manual e o limite de área.
