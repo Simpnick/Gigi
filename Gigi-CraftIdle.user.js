@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi • Assistente de CraftIdle
 // @namespace    local.gigi.craftidle
-// @version      2.6.2
+// @version      2.6.3
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>CRAFTIDLE  /  ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -398,7 +398,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.2';
+    host.dataset.version = '2.6.3';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -8764,11 +8764,24 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           notice('Morte registrada · '+detail+' · '+step+'.');
         }
         // O nível 150 comum e os Ermos têm o mesmo número. Identificar pelo nome.
-        function inErmos260(){
+        function ermosName263(){
+          // Só a identificação da luta, nunca o seletor de dificuldade ou o chat.
           const node=q('#hud .tl');
-          return node?.querySelector('b')?.textContent.trim()==='Ermos' &&
-            /^Nv\.?\s*150\s*·\s*Drops raros$/i.test(node.querySelector('span')?.textContent.trim()||'');
+          if(!node)return '';
+          const clean=x=>(x||'').replace(/\s+/g,' ').trim();
+          const title=clean(node.querySelector('b')?.textContent);
+          const sub=clean(node.querySelector('span')?.textContent);
+          if(/Acampamento|Arena|Chefe|Guardião|Raid|Lenda/i.test(title+' '+sub))return '';
+          const region=sub.replace(/^Nv\.?\s*[\d.]+\s*[·•–-]\s*/i,'');
+          let legacy='';
+          for(const name of [title,region]){
+            const m=name.match(/^Ermos(?:\s*(?:[·•#–-]\s*)?(?:Nv\.?|Nível|Dificuldade)?\s*(\d+|I+))?(?:\s*[·•–-]\s*Drops raros)?$/i);
+            if(m?.[1])return 'Ermos '+m[1].toUpperCase();
+            if(m)legacy='Ermos';
+          }
+          return legacy;
         }
+        function inErmos260(){return !!ermosName263()}
         function route260(danger){
           const n=[cfg.ermosOrigin260,cfg.lastHunt,cfg.lastArea].find(x=>levels.includes(x))||125;
           return levels.filter(x=>x<=Math.min(cfg.limit,n,danger?125:Infinity)).at(-1);
@@ -9330,12 +9343,65 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               q('.side [data-a=pclose]')?.click();
           }
         }
-        return { tick, render, rescue, observe, inErmos260, enterErmos260, leaveErmos260, vitals260:()=>lastVitals };
+        return { tick, render, rescue, observe, ermosName263, goldRange, inErmos260, enterErmos260, leaveErmos260, vitals260:()=>lastVitals };
       }
 
       const mapa = createMapHelper({ state, save: mods.save, notice, clearGame });
       // Só compara o que foi observado no personagem atual. A estimativa de raros
       // não paga poções e nunca entra no saldo nem na margem de segurança.
+      // Registro independente da janela mínima usada pelo piloto para decidir a rota.
+      let visit263=null,lastSave263=0;
+      function point263(){
+        const clock=huntClock255(document.querySelector('#cSess h4 small')?.textContent||'');
+        const cells=[...document.querySelectorAll('#cSess .kv > *')].map(x=>x.textContent.trim());
+        function total(label){
+          const i=cells.indexOf(label),v=i>=0&&mapa.goldRange(cells[i+1]);
+          if(!clock||!v)return null;
+          return [v.low*Math.max(60,clock.sec-1)/3600,v.high*Math.max(60,clock.sec+clock.span)/3600];
+        }
+        const profile=document.querySelector('.prof');
+        const xp=(document.querySelector('#rBars')||profile)?.textContent.match(/%\s*([\d.]+)\s*\/\s*([\d.]+)\s*XP/i);
+        const val=t=>Number(t?.replace(/\./g,''));
+        return {at:Date.now(),level:val(profile?.querySelector('.lvn')?.textContent),
+          xp:val(xp?.[1]),cap:val(xp?.[2]),sec:clock?.sec,span:clock?.span,
+          gold:total('Ouro/h'),kills:total('Abates/h'),spent:watch255.spent,
+          elapsed:watch255.elapsed,breaks:watch255.breaks};
+      }
+      function visitText263(v){
+        const range=x=>!x?'sem precisão':x[0]===x[1]?'≈ '+fmt(x[0]):'≈ '+fmt(x[0])+' a '+fmt(x[1]);
+        return v.name+' · '+new Date(v.start).toLocaleTimeString('pt-BR')+' · '+v.seconds+' s observados · '+
+          (v.xp==null?'XP indisponível':fmt(v.xp)+' XP')+' · ouro bruto '+range(v.gold)+
+          ' · abates '+range(v.kills)+(v.cost==null?'':' · custo estimado de poções '+fmt(v.cost)+' ouro');
+      }
+      function capture263(){
+        const name=mapa.ermosName263();
+        const fighting=/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent||'');
+        if(visit263&&(!fighting||visit263.name!==name||Date.now()-visit263.last.at>15000)){
+          visit263=null;
+          notice('Fim da leitura · '+visitText263(state.lastErmos263));
+        }
+        if(!name||!fighting)return;
+        const p=point263(),first=!visit263;
+        if(first)visit263={name,base:p,last:p,xp:0};
+        const a=visit263.base,l=visit263.last,seconds=(p.at-a.at)/1000;
+        const dx=p.level===l.level&&p.cap===l.cap?p.xp-l.xp:
+          p.level===l.level+1?l.cap-l.xp+p.xp:NaN;
+        if(!Number.isSafeInteger(dx)||!(p.cap>0)||!(p.level>0))visit263.xp=null;
+        else if(visit263.xp!=null)visit263.xp+=dx;
+        if(p.sec<l.sec||p.sec==null||p.sec-a.sec>seconds+a.span+3||
+           seconds>p.sec-a.sec+p.span+3)visit263.reset=true;
+        function diff(k){
+          if(visit263.reset||!a[k]||!p[k])return null;
+          const lo=p[k][0]-a[k][1],hi=p[k][1]-a[k][0];
+          if(lo<=0||hi<lo)return null;
+          return [Math.floor(lo),Math.ceil(hi)];
+        }
+        visit263.last=p;
+        const v=state.lastErmos263={name,start:a.at,seconds:Math.floor(seconds),
+          xp:seconds>=1?visit263.xp:null,gold:diff('gold'),kills:diff('kills'),
+          cost:seconds>=1&&p.breaks===a.breaks&&p.elapsed-a.elapsed>=seconds*900?p.spent-a.spent:null};
+        if(first||p.at-lastSave263>=10000){lastSave263=p.at;mods.save()}
+      }
       function createRadar260(){
         const memo=state.ermos260??={};
         let anchor,prev,entered=0,choice={action:'stay',reason:'Medindo a caça atual.'};
@@ -9388,7 +9454,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             xp:latest?.xp,kills:latest?.kills,gold:latest?.gold,deaths:latest?.deaths,hp:o.hp};
           const last=prev;
           prev=p;
-          if(er&&!last?.er)entered=now;
+          if(er&&(!last?.er||last.area!==o.area))entered=now;
           if(!er&&last?.er&&cooldown()<=now)pause('Aguardando nova comparação.',15*minute);
           const changed=!anchor||anchor.er!==er||anchor.signature!==signature||anchor.area!==o.area||
             anchor.start!==p.start||anchor.sec>p.sec||now<anchor.at||now-anchor.at>600000||
@@ -9417,7 +9483,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const delta=huntDelta255(anchor,p);
             // Sem relógio ou com taxas truncadas, aceitar somente referência provisória;
             // nunca usar uma média misturada das áreas para decretar vitória nos Ermos.
-            if(delta?.stable&&delta.confidence||seconds>=360){
+            if(delta?.stable&&delta.confidence||!er&&seconds>=360){
               const accurate=!!(delta?.stable&&delta.confidence);
               const r=accurate?delta:{xp:p.xp,gold:p.gold,kills:p.kills,potionCost:econ.cost,net:p.gold-econ.cost};
               if([r.xp,r.gold,r.kills,r.potionCost,r.net].every(finite)&&r.kills>0&&r.xp>0){
@@ -9445,7 +9511,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(now-entered>6*minute)return leave('Voltar para medir a caça comum com esta equipe.');
             return stay('Medindo os Ermos com a nova equipe.');
           }
-          if(!fresh(test)||test.at<entered){
+          if(!fresh(test)||test.area!==o.area||test.at<entered){
             if(now-entered>=8*minute)return leave('Amostra dos Ermos insuficiente.');
             return stay('Medindo XP, ouro e poções nos Ermos.');
           }
@@ -9520,11 +9586,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const er=mapa.inErmos260(),line=$('#where260');
         line.style.color=!on||lv<150?'#ffd773':er?'#a8eb77':'#ffbc71';
         set(line,!on?'Escolha automática desligada':lv<150?'Libera no nível 150. Atual · '+fmt(lv): (er?'Ermos':document.querySelector('#hud .tl b')?.textContent==='Acampamento'?'Acampamento':'Caça comum')+' · '+status260);
+        if(er&&visit263&&state.lastErmos263) set(line,visitText263(state.lastErmos263)+' · '+(on?status260:'Escolha automática desligada'));
         if(!card.querySelector('details').open)return;
         const {normal,ermos}=radar260.stats(),p=radar260.expected(Math.max(150,lv)),log=state.ermosDrops260;
         const row=(label,r)=>label+' · '+(r?fmt(Math.round(r.xp))+' XP/h · '+fmt(Math.round(r.net))+' ouro/h após poções · '+fmt(Math.round(r.kills))+' abates/h':'sem amostra');
-        const lines=[row('Comum',normal),row('Ermos',ermos),'Raros por hora em ouro · '+(ermos?.rare>0?'≈ '+fmt(Math.round(ermos.rare))+' (estimativa, fora do saldo)':'sem preço confiável'),
+        const lines=[row('Comum',normal),row('Ermos por hora',ermos),'Raros por hora em ouro · '+(ermos?.rare>0?'≈ '+fmt(Math.round(ermos.rare))+' (estimativa, fora do saldo)':'sem preço confiável'),
           'Média base · 1 raro a cada '+fmt(Math.round(1/p.any))+' abates. Sem garantia.'];
+        if(state.lastErmos263)lines.unshift((visit263?'Agora · ':'Última passagem · ')+visitText263(state.lastErmos263));
         for(const [name,n] of Object.entries(log?.counts||{}))lines.push(name+' · '+fmt(n));
         if(log?.last?.[0])lines.push('Último aviso · '+new Date(log.last[0].at).toLocaleTimeString('pt-BR')+' · '+log.last[0].name);
         else lines.push('Nenhum aviso de raro registrado nos Ermos.');
@@ -9537,9 +9605,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(!cfg.enabled||!cfg.rescue){status260='Ative Mapa e Recuo.';return false}
         const hud=document.querySelector('#hud .tl'),place=hud?.querySelector('span')?.textContent?.trim()||'';
         const reg=place.match(/^Nv\.?\s*([\d.]+)\s*·\s*(.+)$/);
-        const area=er?150:Number(reg?.[1]?.replace(/\./g,''));
+        const area=er?mapa.ermosName263():Number(reg?.[1]?.replace(/\./g,''));
         const fight=document.querySelector('#rFight')?.textContent||'';
-        const active=!!(reg&&/Combate\s*lutando/i.test(fight)&&!hud.querySelector('.warn')&&
+        const active=!!((er||reg)&&/Combate\s*lutando/i.test(fight)&&!hud.querySelector('.warn')&&
           (er||!/Ermos|Chefe|Guardião|Arena|Lenda|Raid|Dark/i.test(hud.textContent)));
         const risk=['baixo','médio','alto'].findIndex(k=>new RegExp('risco\\s*:?\\s*'+k,'i').test(document.querySelector('#rFight .ar')?.textContent||''));
         const vital=mapa.vitals260(),fresh=vital&&now-vital.at<3500&&Number.isFinite(vital.percent);
@@ -11211,6 +11279,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(document.hidden&&backgroundStale()){backgroundPulse();return}
         guarded('Automação nativa', syncNative);
         guarded('Rentabilidade', sampleEconomy);
+        guarded('Registro dos Ermos',capture263);
         guarded('Rendimento da área', mapa.observe);
         guarded('Painel',paint259);
         if(document.hidden){
