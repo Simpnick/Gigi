@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.5
+// @version      2.8.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.5';
+    host.dataset.version = '2.8.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3414,6 +3414,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(k==null||bagPage(p)===k)return;
         const target=[...p.querySelectorAll('.mopg button[data-a=mpg]')].find(b=>b.dataset.k===k);
         if(target?.offsetWidth&&!target.disabled&&player())target.click();
+        else if(/^\d+$/.test(k)){
+          for(let step=0;step<20&&bagPage(p)!==k;step++){
+            const current=bagPage(p);
+            if(!/^\d+$/.test(current)||!player())break;
+            const dir=Number(current)<Number(k)?'+1':'-1';
+            const arrow=p.querySelector('.mopg button[data-a=mpg][data-k="'+dir+'"]');
+            if(!arrow?.offsetWidth||arrow.disabled)break;
+            arrow.click();if(bagPage(p)===current)break;
+          }
+        }
         if(bagPage(p)===k)for(const tile of p.querySelectorAll('.msl[data-a=ficha][data-id]'))pageHint256.set(tile.dataset.id,k);
       }
       function findBagTile(p,id){
@@ -3699,7 +3709,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           'step="0.01" required></label><p class="muted">O máximo é 3,50. Só vende abaixo do limite e com ' +
           'menos Poder que a peça equipada no mesmo espaço. Empates, itens especiais e bloqueados ficam ' +
           'guardados.</p><p id="salePreview" class="good"></p><p id="saleState" class="warn"></p><p ' +
-          'class="muted">Uma peça por leitura. Venda definitiva. Ao ativar, a Gigi desliga a venda automática do jogo. A coleta segue a mesma regra.</p>';
+          'class="muted">Até cinco peças por lote. A Gigi confere equipe, altar, Pix e preço do NPC antes de confirmar. Venda definitiva. Ao ativar, a Gigi desliga a venda automática do jogo. A coleta segue a mesma regra.</p>';
         root.querySelector('#potForm').closest('section').before(sec);
         const on = $('#saleOn'),
           limit = $('#saleLimit');
@@ -3770,6 +3780,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
       }
       function saleCycle() {
+        if(sales.pending?.rows)return settle286(sales.pending);
         if (sales.pending) {
           const p = sales.pending;
           sales.pending = null;
@@ -3794,133 +3805,140 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           return;
         }
-        if (
-          sales.enabled !== true ||
-          nativeCheck('autosell')?.checked ||
-          policy.wait ||
-          policy.pending ||
-          !clearGame() ||
-          !stamp ||
-          Date.now() - stamp > 3000
-        )
-          return;
-        const t = saleCandidates()[0];
-        if (
-          !t ||
-          t.grade >= 3.5 ||
-          !Number.isFinite(t.grade) ||
-          t.grade >= sales.threshold ||
-          t.equipped !== false ||
-          t.locked ||
-          t.rare ||
-          t.protected ||
-          !t.verified
-        )
-          return;
-        const p = document.querySelector('#panel'),
-          tab = document.querySelector('.tab[data-a=tab][data-k=mochila]');
-        if (!tab?.offsetWidth) return;
+        return batch286();
+      }
+      function pixKeep286(t,slices,now){
+        const key=({Arma:'arma',Picareta:'picareta',Amuleto:'amuleto'})[t.slot]||'arm';
+        const s=slices?.[key+'brl'];
+        if(!s||!(now>=s.at&&now-s.at<1800000))return true;
+        return [s.asks,s.sales].some(v=>!v||v.partial!==false||!Array.isArray(v.rows)||
+          v.rows.some(r=>r.name===t.name&&(!r.grade||r.grade<=t.grade+.25)));
+      }
+      function weak286(t,w,limit){
+        return !!(t?.id&&w?.id&&t.equipped===false&&w.equipped===true&&w.slot===t.slot&&
+          t.power>0&&t.power<w.power&&Number.isFinite(t.grade)&&t.grade>=0&&t.grade<Math.min(3.5,limit)&&
+          !t.locked&&!t.manualLock&&!t.protected&&t.rare===false&&!t.shiny268&&!t.relic268&&
+          !t.refined&&!t.rune&&!t.enchanted&&/^Forja I{1,3}$/.test(t.forge));
+      }
+      function selected286(rows,ids,total){
+        return rows.length>0&&rows.length<=5&&rows.length===ids.length&&new Set(ids).size===ids.length&&
+          new Set(rows.map(t=>t.id)).size===rows.length&&rows.every(t=>ids.includes(t.id)&&Number.isSafeInteger(t.npc)&&t.npc>0)&&
+          Number.isSafeInteger(total)&&rows.reduce((n,t)=>n+t.npc,0)===total;
+      }
+      function settle286(p){
+        const missing=p.rows.filter(t=>!state.items.some(x=>x.id===t.id));
+        if(missing.length!==p.rows.length&&Date.now()-p.at<45000){stamp=Date.now()-24000;return}
+        for(const t of missing)recordSale(t,false);
+        sales.pending=null;
+        const gold=missing.reduce((n,t)=>n+t.npc,0);
+        sales.last286={at:Date.now(),count:missing.length,gold,expected:p.rows.length};
+        if(missing.length!==p.rows.length){
+          sales.enabled=false;
+          sales.reason286='Lote incompleto · venda pausada para conferência';
+          if($('#saleOn'))$('#saleOn').checked=false;
+        }else sales.reason286='Saída confirmada na mochila · '+missing.length+' peças · '+fmt(gold)+' ouro previsto';
+        if($('#saleState'))$('#saleState').textContent=sales.reason286;
+        notice('NPC · '+sales.reason286);mods.save();
+      }
+      const checked286=new Map();
+      function enough286(stock,low,escape){return Number.isSafeInteger(stock)&&stock>=Math.max(low,escape+3)}
+      function batch286(){
+        const safe=()=>sales.enabled&&player()&&!policy.pending&&!policy.wait&&!state.partnerWait&&!state.armorSwap&&
+          !holdGear()&&!ai.trial&&!altar.pending&&!altar.job283&&party?.valid&&!nativeCheck('autosell')?.checked&&
+          enough286(hudStock(),healPlan().low,escapeStock())&&Date.now()-lastMove>=2200;
+        if(!safe()||!clearGame()||!stamp||Date.now()-stamp>4000||mapa.inErmos260())return;
+        const p=document.querySelector('#panel'),modal=document.querySelector('#modal'),tab=document.querySelector('.tab[data-a=tab][data-k=mochila]');
+        if(!p||!modal||!tab?.offsetWidth)return;
+        const q=s=>p.querySelector(s),txt=b=>b?.textContent.trim().replace(/\s+/g,' ')||'';
+        const sub=k=>q('[data-g=moc][data-k="'+k+'"]'),mode=()=>q('button[data-a=selmode]');
+        const worn=t=>state.items.find(x=>x.equipped&&x.slot===t.slot);
+        const items=new Map(state.items.map(x=>[x.id,x]));
+        if(items.size!==state.items.length)return;
+        const now=Date.now(),rows=[],refs=new Map();
+        let orig,page,opened=false,sent=false;
+        const status=v=>{sales.reason286=v;if($('#saleState'))$('#saleState').textContent=v;mods.save()};
         tab.click();
-        const orig = p.querySelector('[data-a=sub][data-g=moc][aria-pressed=true]')?.dataset.k;
-        try {
-          if (!['eq', 'mat', 'rar', 'bst', 'baus', 'altar'].includes(orig)) return;
-          if (orig !== 'eq') p.querySelector('[data-a=sub][data-g=moc][data-k=eq]')?.click();
-          const worn = state.items.find((i) => i.equipped && i.slot === t.slot);
-          if (!worn || !(worn.power > t.power)) return;
-          const check = withFicha(
-            worn,
-            (box) =>
-              box.querySelector('[data-a=lock]')?.dataset.id === worn.id &&
-              wornByPlayer(box) &&
-              Number(
-                box
-                  .querySelector('.pwc')
-                  ?.textContent.match(/⚔\s*([\d.]+)/)?.[1]
-                  ?.replace(/\./g, ''),
-              ) === worn.power,
-          );
-          if (!check) return;
-          withFicha(t, (box) => {
-            const saleTab = box.querySelector('button[data-a=ftab][data-k=vd]');
-            if (!saleTab || saleTab.innerText.trim() !== 'Vender') return;
-            if (saleTab.getAttribute('aria-selected') !== 'true') saleTab.click();
-            const info = detailsFor(t, box),
-              btn = box.querySelector('button[data-a=sellit]');
-            if (
-              !info.verified ||
-              info.protected ||
-              info.npc !== t.npc ||
-              !btn?.offsetWidth ||
-              btn.dataset.id !== t.id ||
-              btn.disabled ||
-              !catalog.evaluate(t, state.items).eligible ||
-              !player() ||
-              !sales.enabled
-            ) {
-              catalog.enrich(t, info);
-              mods.save();
-              return;
-            }
-            if (
-              !simGate({
-                action: 'NPC',
-                item: t.name,
-                credit: t.npc,
-                benefit:
-                  'Nota ' +
-                  fmt(t.grade) +
-                  ' · 0 pontos no Altar · ' +
-                  fmt(worn.power - t.power) +
-                  ' abaixo do Poder equipado',
-                reason:
-                  t.grade >= 3.5 || t.comparison?.delta > 0 ? 'Preservar para build ou Altar.' : '',
-              })
-            )
-              return;
-            sales.pending = { id: t.id, name: t.name, npc: t.npc, grade: t.grade };
-            mods.save();
-            btn.click();
-            const confirm = box.querySelector('button[data-a=myes]');
-            const clean = (v) => v.replace(/\s+/g, ' ').trim();
-            const expected =
-              'Vender ' + t.name + ' ao NPC por ' + fmt(t.npc) + ' de ouro? Cancelar Vender';
-            if (
-              !confirm?.offsetWidth ||
-              confirm.disabled ||
-              confirm.innerText.trim() !== 'Vender' ||
-              clean(box.innerText) !== expected ||
-              !p.querySelector('.msl[data-id="' + CSS.escape(t.id) + '"]') ||
-              !sales.enabled
-            ) {
-              sales.enabled = false;
-              sales.pending = null;
-              if (box.querySelector('[data-a=mclose]')?.innerText === 'Cancelar')
-                box.querySelector('[data-a=mclose]').click();
-              notice('Venda pausada • confirmação diferente da ficha.');
-              return;
-            }
-            confirm.click();
-            const receipt = () => {
-              if (
-                sales.pending?.id === t.id &&
-                document
-                  .querySelector('#toasts')
-                  ?.textContent.includes('Vendeu ' + t.name + ' por ' + fmt(t.npc) + ' de ouro')
-              ) {
-                sales.pending.receipt = true;
-                mods.save();
-              }
-            };
-            receipt();
-            setTimeout(receipt, 450);
-            stamp = Date.now() - 15500;
-            notice('Venda enviada ao NPC · ' + t.name + ' · ' + fmt(t.npc) + ' ouro');
-          });
-        } finally {
-          if (orig && ['mat', 'rar', 'bst', 'baus', 'altar'].includes(orig))
-            p.querySelector('[data-a=sub][data-g=moc][data-k=' + orig + ']')?.click();
-          if (p.querySelector('.moc') && p.offsetWidth)
-            document.querySelector('.side [data-a=pclose]')?.click();
+        try{
+          orig=q('[data-g=moc][aria-pressed=true]')?.dataset.k;
+          if(!orig||!sub('eq'))return;
+          if(orig!=='eq')sub('eq').click();
+          if(q('.selbar')||!mode()?.offsetWidth||q('.moside[data-h]')?.dataset.h!=='-1'||
+            Number(txt(sub('eq')).match(/\(([\d.]+)\)/)?.[1]?.replaceAll('.',''))!==state.items.filter(x=>!x.equipped).length)return;
+          page=bagPage(p);
+          const pages=[...p.querySelectorAll('.mopg button[data-a=mpg]')].map(b=>b.dataset.k).filter(k=>/^\d+$/.test(k));
+          const last=Math.max(0,...pages.map(Number));
+          const target=Math.min(last,Number.isInteger(sales.page286)?sales.page286:last);
+          if(page!=null)turnBag(p,String(target));
+          sales.page286=target>0?target-1:last;
+          const candidates=[...p.querySelectorAll('.msl[data-a=ficha]')].map(b=>items.get(b.dataset.id))
+            .filter(t=>t&&weak286(t,worn(t),sales.threshold)&&t.id!==policy.skip&&!changes.some(x=>x.id===t.id||x.rollback)&&
+              !pixKeep286(t,watchBook.slices,now)&&!watchBook.altar270?.study?.pieces?.some(x=>x.id===t.id))
+            .sort((a,b)=>(checked286.get(a.id)||0)-(checked286.get(b.id)||0)||a.grade-b.grade||a.power-b.power);
+          for(const t of candidates.slice(0,10)){
+            if(rows.length===5||!safe()||Date.now()-now>1200)break;
+            checked286.set(t.id,now);
+            const w=worn(t);
+            if(!refs.has(w.id))refs.set(w.id,withFicha(w,box=>wornByPlayer(box)&&
+              box.querySelector('[data-a=lock]')?.dataset.id===w.id&&
+              Number(txt(box.querySelector('.pwc')).match(/⚔\s*([\d.]+)/)?.[1]?.replaceAll('.',''))===w.power));
+            if(!refs.get(w.id))continue;
+            const fresh=withFicha(t,box=>{
+              const copy={...t,comparison:null,charm:null};
+              for(const m of party.members)for(const k of ['defense','dps','charms'])if(m[k])delete m[k][t.id];
+              readComparison(copy,box,state.items);
+              readTeamDps(box,copy,party,state.items);
+              if(t.slot==='Amuleto')copy.charm=charmCard(box,t,w);
+              const sell=box.querySelector('button[data-a=ftab][data-k=vd]');
+              if(txt(sell)!=='Vender')return;
+              if(sell.getAttribute('aria-selected')!=='true')sell.click();
+              const info=detailsFor(t,box);
+              if(!info.verified||info.protected||t.verified&&t.npc!==info.npc)return;
+              t.comparison=copy.comparison;t.charm=copy.charm;
+              catalog.enrich(t,info);
+              if(pendingCards256)pendingCards256.waiting=pendingCards256.waiting.filter(x=>x.id!==t.id);
+              compare256.delete(t.id);
+              return t.slot==='Amuleto'?charmGain(t.charm,w)<0:t.comparison?.reference===w.id&&t.comparison.delta<0;
+            });
+            if(fresh&&catalog.evaluate(t,state.items).eligible)rows.push(t);
+          }
+          for(const id of checked286.keys())if(!items.has(id))checked286.delete(id);
+          if(!rows.length)return status('Sem sobra confirmada nesta página · '+candidates.length+' candidatas');
+          if(!safe()||modal.offsetWidth||q('.selbar')||!mode()?.offsetWidth)return;
+          const total=rows.reduce((n,t)=>n+t.npc,0);
+          if(!simGate({action:'NPC',item:rows.length+' peças',benefit:'Somente sobras verificadas',credit:total}))return;
+          mode().click();opened=true;
+          const marked=()=>[...p.querySelectorAll('.msl.sel[data-a=selt]')].map(b=>b.dataset.id);
+          if(!q('.selbar')||marked().length||txt(q('.selinfo b'))!=='0 selecionados')return status('Seleção inicial divergente');
+          for(const t of rows){
+            const tile=[...p.querySelectorAll('.msl[data-a=selt]')].find(b=>b.dataset.id===t.id);
+            if(!tile?.offsetWidth||tile.classList.contains('sel')||!safe())return;
+            tile.click();
+          }
+          const valid=()=>safe()&&selected286(rows,marked(),total)&&!q('.selinfo .warn')&&
+            txt(q('.selinfo b'))===rows.length+(rows.length===1?' selecionado':' selecionados')&&
+            txt(q('.selinfo span'))===fmt(total)+' de ouro'&&rows.every(t=>catalog.evaluate(t,state.items).eligible&&
+              !pixKeep286(t,watchBook.slices,Date.now()));
+          const submit=q('button[data-a=selsell]');
+          if(!valid()||!submit?.offsetWidth||submit.disabled)return status('Seleção ou preço divergente');
+          submit.click();
+          const box=modal.querySelector('#mbody'),yes=box?.querySelector('button[data-a=myes]');
+          const expected='Vender '+rows.length+(rows.length===1?' item':' itens')+' ao NPC por '+fmt(total)+' de ouro?';
+          if(!modal.offsetWidth||!yes?.offsetWidth||yes.disabled||txt(yes)!=='Vender'||txt(box.querySelector('p'))!==expected||
+            box.querySelectorAll('p').length!==1||box.querySelector('.bad,.warn')||!valid()){
+            const cancel=box?.querySelector('button[data-a=mclose]');
+            if(txt(cancel)==='Cancelar')cancel.click();
+            return status('Lote cancelado · confirmação diferente');
+          }
+          sales.pending={at:Date.now(),rows:rows.map(({name,id,grade,npc})=>({name,id,grade,npc}))};
+          status('Aguardando NPC · '+rows.length+' peças · '+fmt(total)+' ouro');
+          sent=true;yes.click();stamp=Date.now()-24500;
+        }finally{
+          if(!sent&&opened&&q('.selbar')&&!modal.offsetWidth)mode()?.click();
+          if(!modal.offsetWidth||sent){
+            if(page!=null)turnBag(p,page);
+            if(orig&&orig!=='eq')sub(orig)?.click();
+            if(q('.moc')&&p.offsetWidth)document.querySelector('.side [data-a=pclose]')?.click();
+          }
         }
       }
 
@@ -12656,7 +12674,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if (!policy.wait && !policy.pending && clearGame()) {
               const last = bank.lastPick;
               const wasPending = !!sales.pending;
-              if (wasPending) saleCycle();
+              if (wasPending) guarded("Confirmar lote NPC",saleCycle);
               stage256(()=>{
               if (!state.mapAdvance.pending) {
                 guarded('Oficina', workshop.tick);
@@ -12675,7 +12693,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                     acted = altarTick(inv);
                   });
                 if (acted) return;
-                if (!wasPending && !sales.pending) saleCycle();
+                if (!wasPending && !sales.pending) guarded("Lote NPC",saleCycle);
                 if (!sales.pending) guarded('Mapa', mapa.tick);
               }
               },token);},token);

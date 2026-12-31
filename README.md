@@ -156,3 +156,9 @@ A regra excepcional limita as tentativas por espaço em 24 horas a 2 com demanda
 Com a banca automática e Diamante adaptativo ativos, a forja do herói usa o saldo acumulado. A Gigi desconta a reserva da conta e separa para cura o maior valor entre 1 milhão de ouro, quatro reposições e duas vezes a despesa em poções da última hora. O teto é 1% do restante em uma hora e 3% em 24 horas. As forjas recentes também contam no limite da hora. A verba é exclusiva para diamante e não se soma ao orçamento normal. O modo manual preserva a regra anterior.
 
 A compra de poções tem prioridade. Se o saldo ainda não refletir o débito do diamante, a Gigi desconta o custo da peça antes de calcular quanto pode gastar em poções. A segunda prévia precisa continuar elegível, com a mesma receita, custo e materiais. A variação tolerada é de até cinco pontos percentuais na chance de melhoria.
+
+### Limpeza da mochila 2.8.6
+
+Com Vendas ao NPC ligada, a Gigi percorre uma página por ciclo a partir do fim da mochila e marca no máximo cinco peças identificadas individualmente. Preserva a partir da nota escolhida (até 3,5), peças especiais, candidatas ao altar, alternativas da equipe e peças com evidência comparável no mercado Pix. A leitura Pix deve estar completa e ter menos de 30 minutos. O monitor não cria anúncios.
+
+Confere a identificação e o valor do lote antes da venda definitiva. Dá prioridade às poções e aguarda a saída dos Ermos. Uma saída parcial ou incerta após 45 segundos pausa as vendas até revisão. O histórico indica as saídas da mochila com o valor previsto.
