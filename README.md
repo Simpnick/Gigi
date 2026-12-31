@@ -123,3 +123,5 @@ A troca da família do dia e o início, a mudança ou o fim do evento de XP rein
 A extensão do Viewer pode testar Ermos 1 em segundo plano com sincronização recente, caça de risco baixo, equipe com pelo menos 90% de vida, cura automática e verba de reposição. O script comum continua exigindo a aba visível. Quando a sessão arredondada impede a comparação, o teste usa avanço direto da barra de XP no mesmo nível e 90 segundos de observação. Sem referência confiável, a Gigi pede o retorno após três minutos. O teste preserva o relógio do jogo.
 
 A reposição pode continuar após a confirmação do estoque mesmo quando o saldo abreviado demora a mudar. O painel do altar soma os pontos das peças exibidas e mostra os ossos encontrados. Essa leitura não seleciona itens.
+
+Na 2.7.9, a troca de poção preserva a janela de consumo. Cada intervalo usa seu preço, com o maior dos dois preços na transição. Uma lacuna de mais de 15 segundos invalida a cobertura. A recuperação de vida exige estabilidade antes da entrada e preserva a medição de XP da mesma área.

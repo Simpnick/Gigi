@@ -98,3 +98,23 @@ assert.equal(c.potionFunds(money),0);
 assert.equal(c.potionFunds({...money,confirmedPotion:true}),1000);
 assert.equal(c.potionFunds({...money,confirmedPotion:true,gold:5000}),0);
 console.log('Viewer sincronizado, sessão longa, recuo e verba de reposição OK');
+
+let stock=100,kind='P';
+Object.assign(c,{hudStock:()=>stock,purchase256:()=>kind,prices:{P:40,G:200},
+  finances:()=>({economy:c.huntEconomy(1e6,true)}),notice:()=>{}});
+c.document.querySelector=q=>q==='#rFight'?{textContent:'Combate lutando'}:null;
+vm.runInContext(section('let huntSamples =','function showEconomy'),c);
+c.sampleEconomy();
+for(let i=1;i<=9;i++){
+ now+=10000;
+ if(i===5)kind='G';
+ if([1,5,7].includes(i))stock--;
+ c.sampleEconomy();
+}
+let econ=c.huntEconomy(1e6,true);
+assert.equal(econ.seconds,90);assert.equal(econ.ready,true);
+assert.equal(econ.cost,(40+200+200)*40);
+c.policy.pending={name:'G',initialHud:stock,n:10};stock+=9;now+=10000;c.sampleEconomy();
+assert.equal(c.huntEconomy(1e6,true).used,4);
+now+=20000;c.sampleEconomy();assert.equal(c.huntEconomy(1e6,true).ready,false);
+console.log('Custo misto, reposição, lacuna e cobertura de 90 segundos OK');

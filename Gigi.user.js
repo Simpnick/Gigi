@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.8
+// @version      2.7.9
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.8';
+    host.dataset.version = '2.7.9';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3842,7 +3842,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const at = Date.now(),
           stock = hudStock(),
           type = purchase256();
-        if (huntPrev?.type !== type) {
+        if (!huntPrev || !prices[type] || !prices[huntPrev.type] || at-huntPrev.at>15000 || at<huntPrev.at) {
           huntSamples = [];
           huntPrev = null;
           huntAlert = false;
@@ -3867,11 +3867,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const used=Math.max(0, huntPrev.stock + bought - stock);
             if(stock>huntPrev.stock && !bought)watch255.breaks++;
             watch255.elapsed+=elapsed;
-            watch255.spent+=used*prices[type];
+            // Na troca de cura, o HUD agrega frascos. Usar o maior preço só
+            // no intervalo incerto, preservando o custo dos demais intervalos.
+            const cost=used*Math.max(prices[type],prices[huntPrev.type]);
+            watch255.spent+=cost;
             huntSamples.push({
               start: huntPrev.at,
               elapsed,
               used,
+              cost,
             });
           }
         }
@@ -3892,17 +3896,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function huntEconomy(income, hasIncome) {
         const type = purchase256(),
           unit = healingType() ? prices[type] : 0;
-        let elapsed = 0,
+        let paid = 0, elapsed = 0,
           used = 0;
-        if (huntPrev?.type === type)
+        if (unit && huntPrev?.active)
           for (const row of huntSamples) {
             elapsed += row.elapsed;
             used += row.used;
+            paid += row.cost;
           }
         const seconds = Math.floor(elapsed / 1000);
         const ready = !!unit && hasIncome && seconds >= 90;
         const perHour = elapsed ? (3600000 * used) / elapsed : 0;
-        const cost = Math.ceil(perHour * unit),
+        const cost = elapsed ? Math.ceil(3600000 * paid / elapsed) : 0,
           net = income - cost;
         return { type, unit, seconds, used, perHour, cost, net, ready, paused: ready && net <= 0 };
       }
@@ -10302,7 +10307,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function createRadar260(){
         const memo=state.ermos260??={};
-        let anchor,prev,entered=0,choice={action:'stay',reason:'Medindo a caça atual.'};
+        let anchor,prev,entered=0,stableAfter=0,choice={action:'stay',reason:'Medindo a caça atual.'};
         const minute=60000,finite=Number.isFinite;
         const curve=(level,rows)=>{
           const i=rows.findIndex(r=>r[0]>=level);
@@ -10372,7 +10377,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(![p.hp,p.deaths,o.stock,o.minimum].every(finite))return er?leave('Sem leitura segura da equipe.'):stay('Conferindo a equipe.');
           if(er&&(p.hp<50||hit&&p.hp<65||o.stock<=o.minimum||o.risk>cfg.risk))
             return leave('Vida, poções ou risco fora do limite.');
-          if(!er&&(p.hp<55||hit)){anchor=p;return stay('Aguardando a equipe estabilizar.')}
+          if(!er&&(p.hp<55||hit))stableAfter=now+10000;
+          if(!er&&now<stableAfter)return stay('Aguardando a equipe estabilizar.');
           const funded=[fin.gold,fin.reserve,o.unit].every(finite)&&o.unit>0&&fin.gold-fin.reserve>=o.unit*Math.max(6,o.minimum);
           if(!funded||econ.paused||econ.ready&&econ.net<=0)
             return er?leave('Proteger a reserva e a reposição de poções.'):stay('Sem margem para testar os Ermos.');
@@ -10523,8 +10529,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const stock=hudStock(),minimum=escapeStock();
         const p=radar260.expected(level),unit=prices[purchase256()];
         const viewer=!!viewer278()&&canProbe278();
-        if(viewer&&active&&!er&&!stale&&risk===0&&!cfg.manualCamp&&now<watch255.start+180000)
-          eco266.next=Math.max(eco266.next,watch255.start+180000);
+        if(viewer&&active&&!er&&!stale&&risk===0&&!cfg.manualCamp&&now<watch255.start+240000)
+          eco266.next=Math.max(eco266.next,watch255.start+240000);
         const finance=finances();
         const choice=radar260.observe({ermos:er,area,active,viewer,clock:huntClock255(document.querySelector('#cSess h4 small')?.textContent||''),
           hp,stock,minimum,finance,unit,risk:er&&risk<0?0:risk,stale,rareGold:rareGold260(p,now),hidden:document.hidden});
