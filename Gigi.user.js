@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.4
+// @version      2.7.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.4';
+    host.dataset.version = '2.7.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -1831,7 +1831,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           .sort()
           .join('/');
         const squadKey=party?.members.map(m=>[m.id,m.line,...Object.values(m.worn).map(t=>t?.id||'-')].join(':')).join('/')||'';
-        const area = [latest.zone, latest.hero, position, solo, ai.revision,squadKey].join('|');
+        const area = [latest.zone, latest.hero, position, solo, ai.revision,squadKey,boostSignature275()].join('|');
         const valid =
           sec > 0 &&
           latest.zone &&
@@ -1868,7 +1868,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(!rates)return;
         ai.anchor = point;
         rates.aim255=lineupCfg.lastAim;
-        state.hunt255={...rates,zone:latest.zone};
+        state.hunt255={...rates,zone:latest.zone,context275:JSON.stringify([latest.hero,boostSignature275()])};
         ai.memory.unshift(rates);
         ai.memory.length = Math.min(24, ai.memory.length);
       }
@@ -5317,6 +5317,24 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(goal<2||tier>=goal||state.items.some(t=>t.usablePick260&&pickTier260(t)>=goal))return;
           return mats[goal];
         }
+        // Uma ordem por leitura. Estimar 10 s para confirmar e carregar a próxima vaga.
+        function firstBatch275(total,seconds,slots,minimum){
+          const cap=Math.max(minimum,Math.ceil(600/seconds));
+          let best=Math.min(total,cap),finish=total*seconds;
+          for(let n=2;n<=Math.min(slots,Math.floor(total/minimum));n++){
+            // Quantas unidades cabem até o prazo em cada fornalha, sem contar frações.
+            let lo=(n-1)*10+minimum*seconds,hi=finish-1;
+            const capacity=t=>Array.from({length:n},(_,i)=>Math.floor((t-i*10)/seconds)).reduce((a,b)=>a+b,0);
+            if(lo>hi||capacity(hi)<total)continue;
+            while(lo<hi){
+              const mid=Math.floor((lo+hi)/2);
+              if(capacity(mid)>=total)hi=mid;else lo=mid+1;
+            }
+            finish=lo;
+            best=Math.min(cap,Math.floor(finish/seconds),total-(n-1)*minimum);
+          }
+          return best;
+        }
         function plan258({free,running,ores,coal,minimum,reserve,needs}){
           const jobs=[],idle=reason=>({jobs,reason});
           if(!free.length)return idle('Todas as fornalhas estão ocupadas.');
@@ -5327,7 +5345,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const d=needs[o.metal],pending=running.filter(r=>r.metal===o.metal).reduce((v,r)=>v+r.qty,0);
             return {...o,missing:Math.max(0,(d?.count||0)-o.bars-pending),stock:o.bars+pending,d};
           });
-          const split=running.filter(r=>r.qty>=2&&r.canSplit&&needs[r.metal]?.count>r.bars)
+          const canDivide=r=>r.canSplit&&r.qty>=(free.length+1)*minimum&&r.qty*r.seconds>10;
+          const split=running.filter(r=>canDivide(r)&&needs[r.metal]?.count>r.bars)
             .sort((a,b)=>needs[b.metal].weight-needs[a.metal].weight||b.qty*b.seconds-a.qty*a.seconds)[0];
           for(const i of free){
             const urgent=o=>Math.max(0,(o.d?.pickGoal||0)-o.stock);
@@ -5340,12 +5359,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const n=free.length-jobs.length;
             const share=Math.ceil(Math.min(o.qty,available)/n);
             const deficit=urgent(o);
-            const qty=Math.min(o.qty,available,Math.max(minimum,Math.min(Math.ceil(600/o.seconds),deficit||o.missing||share)));
+            const target=Math.min(o.qty,available,Math.max(minimum,deficit||o.missing||share));
+            const qty=firstBatch275(target,o.seconds,deficit||o.missing?n:1,minimum);
             jobs.push({i,qty,metal:o.metal,key:o.key,have:o.qty,label:deficit?'Picareta de '+o.metal:o.missing?o.d.label:'Repor estoque',fuel:Math.ceil((queued+qty)/2)});
             o.qty-=qty;o.stock+=qty;o.missing=Math.max(0,o.missing-qty);available-=qty;
           }
           if(jobs.length)return {jobs};
-          const extra=running.filter(r=>r.qty>=2&&r.canSplit).sort((a,b)=>b.qty*b.seconds-a.qty*a.seconds)[0];
+          const extra=running.filter(canDivide).sort((a,b)=>b.qty*b.seconds-a.qty*a.seconds)[0];
           if(extra&&available>=0)return {jobs:[{...extra,split:true,label:'Dividir fila em andamento'}]};
           return idle(available<minimum?'Carvão reservado para a fila e a reserva.':'Aguardando minério suficiente para o lote.');
         }
@@ -5391,6 +5411,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 !Number.isSafeInteger(qty)||qty<=0||ores.some(o=>o.key===key||o.metal===metal))return invalid();
               ores.push({...stock.get(metal),key,qty});
             }
+            const queue=running.map(r=>({metal:r.metal,qty:r.qty,seconds:r.seconds}));
+            const stalled=cards.some(el=>el.classList.contains('stall'));
+            c.production275={at:now,free:free.length,queue,coal,queued,stalled};
+            host.dataset.furnaces=String(free.length+running.length);
+            host.dataset.queuedOre=String(queued);
+            host.dataset.fuelShort=String(stalled||queued>coal*2);
             const prev=c.smeltPending;
             if(prev){
               const elapsed=now-prev.time;
@@ -7759,6 +7785,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       // Métricas de sessão. Lacunas do Viewer e transições não são tempo parado.
       const session273={fight:0,idle:0,manual:0,gap:0,used:0,refills:0,eco:0};
       let last273=null,statsAt273=0;
+      function production275(info,now){
+        if(!info||now-info.at>180000||now<info.at)return 'Fornalha · aguardando leitura recente';
+        const {queue,free,coal,queued,stalled}=info;
+        const cap=queue.reduce((n,x)=>n+3600/x.seconds,0);
+        const label='Fornalhas '+queue.length+'/'+(free+queue.length)+' · '+queued+' minérios na fila';
+        if(stalled||queued>coal*2)return label+' · conferir carvão';
+        if(!queue.length)return label+' · livres';
+        return label+' · capacidade nominal '+Math.floor(cap)+' lingotes/h · '+
+          queue.map(x=>x.metal+' ×'+x.qty).join(', ')+ ' · leitura há '+Math.floor((now-info.at)/1000)+'s';
+      }
       function step273(t,a,b){
         if(!a||b.at<=a.at)return;
         const ms=b.at-a.at;
@@ -7768,6 +7804,36 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(a.kind!=='fight'||a.area!==b.area||!Number.isSafeInteger(a.pots)||!Number.isSafeInteger(b.pots))return;
         if(b.pots>a.pots)t.refills++;
         else t.used+=a.pots-b.pots;
+      }
+      const progressKey275='gigi:progresso275:'+encodeURIComponent(account);
+      let progress275=[],nextProgress275=0;
+      try{
+        const list=JSON.parse(GM_getValue(progressKey275,'[]'));
+        if(Array.isArray(list))progress275=list.slice(-119);
+      }catch{}
+      function recordProgress275(t,point,team,same,rates){
+        const {at,area,kind,eco,pots}=point;
+        if(at<nextProgress275)return;
+        nextProgress275=at+60000;
+        const production=state.workshop.production275;
+        const fresh=production&&at>=production.at&&at-production.at<180000;
+        const nominal=fresh&&!production.stalled&&production.coal*2>=production.queued?
+          production.queue.reduce((n,x)=>n+3600/x.seconds,0):null;
+        const e=eco||kind!=='fight'?null:finances().economy;
+        const reliable=same&&rates.confidence;
+        const sample={
+          at,start:watch255.start,area,kind,eco,pots,used:t.used,refills:t.refills,
+          fight:t.fight,idle:t.idle,manual:t.manual,gap:t.gap,ecoTime:t.eco,
+          hero:latest?.hero,mine:latest?.mine,
+          sessionXP:latest?.xp,sessionGold:latest?.gold,sessionKills:latest?.kills,sessionBlocks:latest?.blocks,
+          zoneXP:same&&rates.stable?rates.xp:null,zoneNet:reliable?rates.net:null,
+          recentCost:e?.ready?e.cost:null,recentSeconds:e?.seconds,
+          dps:team?.measured?Math.round(team.members.reduce((s,x)=>s+x.dps,0)):null,
+          boosts:eco?null:boostSignature275(),pass:host.dataset.passState,
+          ovens:fresh?production.queue.length+production.free:null,nominal,queued:fresh?production.queued:null
+        };
+        progress275=progress275.filter(x=>x?.at>at-7200000&&x.at<at).slice(-119);
+        progress275.push(sample);GM_setValue(progressKey275,JSON.stringify(progress275));
       }
       function monitor273(){
         const at=Date.now();
@@ -7783,13 +7849,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const point={at,area,kind,eco,pots},t=session273;
         step273(t,last273,point);last273=point;
         const el=shadow.querySelector('#progress273');
-        if(!el||at-(t.display||0)<10000)return;
+        if(at-(t.display||0)<10000)return;
         t.display=at;
         const duration=ms=>Math.floor(ms/60000)+'min '+Math.floor(ms/1000%60)+'s';
         const pct=t.fight+t.idle?Math.round(100*t.fight/(t.fight+t.idle))+'%':'em avaliação';
         const rates=state.hunt255,team=rowStats();
         const dps=team?.measured?fmt(Math.round(team.members.reduce((s,x)=>s+x.dps,0))):'aguardando ficha da equipe';
-        const same=rates&&at-rates.at<600000&&rates.zone&&rates.zone===latest?.zone;
+        const same=rates&&at>=rates.at&&at-rates.at<600000&&rates.zone&&rates.zone===latest?.zone&&
+          rates.context275===JSON.stringify([latest?.hero,boostSignature275()]);
+        recordProgress275(t,point,team,same,rates);
+        if(!el)return;
         const xp=same&&rates.stable?'≈ '+fmt(rates.xp):'em avaliação';
         const net=same&&rates.confidence?'≈ '+fmt(rates.net):'em avaliação';
         const blocks=Number.isFinite(latest?.blocks)?fmt(latest.blocks):'em avaliação';
@@ -7798,7 +7867,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           'Pausa manual '+duration(t.manual)+' · sem medição '+duration(t.gap)+' · econômico '+duration(t.eco),
           'Poções consumidas (mínimo observado) '+fmt(t.used)+' · aumentos de estoque '+t.refills,
           'Última janela desta área · XP/h '+xp+' · ouro/h após poções '+net,
-          'DPS da equipe pela ficha '+dps+' · blocos/h da sessão do jogo '+blocks
+          'DPS da equipe pela ficha '+dps+' · blocos/h da sessão do jogo '+blocks,
+          production275(state.workshop.production275,at)
         ].join('\n');
         host.dataset.huntSeconds=String(Math.floor(t.fight/1000));
         host.dataset.idleSeconds=String(Math.floor(t.idle/1000));
@@ -10110,6 +10180,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           cost:seconds>=1&&p.breaks===a.breaks&&p.elapsed-a.elapsed>=seconds*900?p.spent-a.spent:null};
         if(first||p.at-lastSave263>=10000){lastSave263=p.at;mods.save()}
       }
+      // Uma troca de bônus invalida a amostra anterior, mas a contagem regressiva não.
+      function boostSignature275(){
+        const box=document.querySelector('#rBoost');
+        if(!box)return null;
+        return [...box.querySelectorAll('.bt[data-bk],.bs[data-bk]')].map(el=>
+          el.dataset.bk+'='+ (el.querySelector('.x,b')?.textContent.trim()||'')).sort().join('|');
+      }
       function createRadar260(){
         const memo=state.ermos260??={};
         let anchor,prev,entered=0,choice={action:'stay',reason:'Medindo a caça atual.'};
@@ -10156,7 +10233,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return stay(!validLevel?'Ermos liberam no nível 150.':o.stale?'Aguardando sincronização.':'Aguardando caça ativa.');
           }
           const equipped=(state.items||[]).filter(t=>t.equipped);
-          const signature=JSON.stringify([position,ai.revision,equipped.map(t=>t.id+'@'+t.power).sort(),
+          const signature=JSON.stringify([level,boostSignature275(),position,ai.revision,equipped.map(t=>t.id+'@'+t.power).sort(),
             (party?.members||[]).map(m=>[m.id,m.line,...Object.values(m.worn||{}).map(t=>t?.id+'@'+t?.power)])]);
           const p={...watch255,at:now,area:o.area,er,signature,sec:o.clock?.sec,span:o.clock?.span,
             xp:latest?.xp,kills:latest?.kills,gold:latest?.gold,deaths:latest?.deaths,hp:o.hp};
@@ -10189,7 +10266,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const seconds=(now-anchor.at)/1000;
           if(seconds>=150&&[p.xp,p.kills,p.gold].every(finite)){
             const delta=huntDelta255(anchor,p);
-            // Sem relógio ou com taxas truncadas, aceitar somente referência provisória;
+            // Uma referência provisória não autoriza entrar nos Ermos;
             // nunca usar uma média misturada das áreas para decretar vitória nos Ermos.
             if(delta?.stable&&delta.confidence||!er&&seconds>=360){
               const accurate=!!(delta?.stable&&delta.confidence);
@@ -10198,12 +10275,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 const rare=er&&finite(o.rareGold)&&o.rareGold>0?Math.round(o.rareGold*r.kills):0;
                 memo[key]={area:p.area,at:now,seconds:Math.round(seconds),signature,
                   xp:r.xp,gold:r.gold,kills:r.kills,potionCost:r.potionCost,net:r.net,rare,confidence:accurate,score:null};
-                anchor=p;
+                if(accurate)anchor=p;
               }
             }
           }
           const fresh=r=>r&&r.signature===signature&&now>=r.at&&now-r.at<60*minute;
           const home=memo.normal,test=memo.ermos;
+          if(!er&&fresh(home)&&!home.confidence)return stay('Aguardando medição confiável antes de testar os Ermos.');
           if(!er){
             if(o.hidden)return stay('Teste inicial só com a aba visível.');
             if(!party?.valid||!equipped.some(t=>t.slot==='Arma'&&t.power>0)||!position||ai.trial||build?.role==='Sobrevivência')

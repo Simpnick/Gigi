@@ -95,3 +95,13 @@ A opção **Resgatar o passe diário** vem ligada por personagem. Ela usa o bot�
 O painel separa caça, parada, pausa manual e intervalos sem medição desde a abertura da Gigi. A atividade divide a caça pela soma da caça e das paradas observadas. O tempo econômico pode coincidir com esses períodos. O consumo de poções é um mínimo observado. As taxas estimadas da área dependem da precisão dos contadores do jogo. O DPS exige fichas de toda a equipe.
 
 Para testar sem uma conta, execute `electron tests/passe.cjs` com Electron 45. O teste intercepta a página em uma sessão isolada e simula o relógio de Brasília.
+
+### Fornalhas e comparação de caças na versão 2.7.5
+
+A Gigi estima o primeiro lote para as fornalhas livres conforme o minério, o estoque em falta e a reserva de carvão. Considera 10 segundos de intervalo entre ordens. Envia uma ordem por vez, confere a fila de novo e não utiliza a opção de enviar todo o estoque. O tempo real depende da reposição de poções, da sincronização e do modo econômico.
+
+Ao mudar de nível, bônus ativos ou equipamento, o radar precisa de outra amostra antes de comparar a caça comum com os Ermos. Uma média de sessão sem confirmação da área não autoriza a entrada. O painel separa capacidade nominal de produção e estoque na fila.
+
+O histórico local de progresso guarda até 120 amostras por personagem por duas horas, uma por minuto observado. O ouro líquido da área usa o custo das poções da mesma janela quando há cobertura suficiente. Custos recentes e médias da sessão são campos separados. Uma ficha incompleta deixa o DPS indisponível. Nenhum histórico das contas vai para o repositório.
+
+Para reproduzir os testes de lote, reserva e Ermos, execute `node tests/progressao.cjs` na raiz do repositório.

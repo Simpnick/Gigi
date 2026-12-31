@@ -1,0 +1,62 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'../Gigi.user.js'),'utf8');
+function section(from,to){
+  const a=src.indexOf(from),b=src.indexOf(to,a);
+  assert(a>=0&&b>a,from);return src.slice(a,b);
+}
+let now=1e9,boosts=[['vip',''],['sum_xp','×1,2']];
+const c={
+  mats:['Madeira','Pedra','Cobre','Ferro','Ouro','Diamante','Esmeralda'],
+  state:{items:[{equipped:true,id:'A',slot:'Arma',power:100}],mapAdvance:{risk:0,limit:150}},
+  ai:{revision:1},latest:{hero:215,kills:1000,xp:100000,gold:50000,deaths:0},party:{members:[],valid:true},
+  position:'Frente',build:{},Date:{now:()=>now},watch255:{elapsed:0,spent:0,breaks:0,retreats:0,start:now},
+  document:{querySelector:()=>({querySelectorAll:()=>boosts.map(([bk,value])=>({dataset:{bk},querySelector:()=>({textContent:value})}))})}
+};
+vm.createContext(c);
+vm.runInContext([
+  section('function firstBatch275','let wake258'),
+  section('function production275','function step273'),
+  section('function huntDelta255','function sampleHunt'),
+  section('function boostSignature275','const radar260=createRadar260')
+].join('\n'),c);
+const ore=(metal,qty,bars,seconds)=>({metal,qty,bars,seconds,key:'min_'+metal.toLowerCase()});
+const plan=(overrides={})=>c.plan258({free:[0,1],running:[],ores:[ore('Diamante',50,0,9)],coal:35,minimum:1,reserve:10,needs:{Diamante:{count:50,label:'Equipe',weight:100}},...overrides}).jobs;
+const pick=(metal,seconds,slots)=>plan({free:Array.from({length:slots},(_,i)=>i),ores:[ore(metal,3,0,seconds)],needs:{[metal]:{count:3,pickGoal:3,weight:80}}});
+assert.equal(pick('Cobre',3,2)[0].qty,3);
+assert.equal(pick('Esmeralda',13,1)[0].qty,3);
+assert.deepEqual(Array.from(pick('Esmeralda',13,2),x=>x.qty),[2,1]);
+assert.deepEqual(Array.from(plan(),x=>x.qty),[26,24]);
+assert.equal(plan({coal:10}).length,0);
+assert.equal(plan({coal:11,minimum:3}).length,0);
+assert.equal(plan({coal:12,running:[ore('Ferro',3,0,4)]})[0].qty,1);
+assert.equal(plan({minimum:5,ores:[],running:[{...ore('Ferro',12,0,4),canSplit:true}]}).length,0);
+assert.equal(plan({minimum:5,ores:[],running:[{...ore('Ferro',15,0,4),canSplit:true}]})[0].split,true);
+assert.match(c.production275({queue:[ore('Ouro',20,0,6)],free:1,queued:20,coal:12,at:now},now),/600 lingotes/);
+assert.match(c.production275({queue:[ore('Ouro',20,0,6)],free:1,queued:20,coal:9,at:now},now),/carvão/);
+let checks=0;
+for(const minimum of [1,2,5,10])for(let slots=1;slots<=5;slots++)for(const seconds of [3,4,6,9,13,18,25,60])for(let n=minimum;n<=80;n++){
+ const x=c.firstBatch275(n,seconds,slots,minimum);
+ assert(Number.isInteger(x)&&x>=minimum&&x<=n&&x<=Math.max(minimum,Math.ceil(600/seconds)));
+ assert(n===x||n-x>=minimum||x===Math.max(minimum,Math.ceil(600/seconds)));
+ checks++;
+}
+const radar=c.createRadar260();
+const opt={active:true,area:150,risk:0,hp:99,stock:50,minimum:5,finance:{gold:1e6,reserve:2000,economy:{ready:true,net:45000,cost:5000}},unit:10};
+function observe(seconds,patch={}){
+ now+=seconds*1000;c.watch255.elapsed+=seconds*1000;c.watch255.spent+=seconds;
+ return radar.observe({...opt,clock:{sec:300+(now-1e9)/1000,span:1},...patch}).action;
+}
+assert.equal(observe(0),'stay');
+for(let i=1;i<=5;i++)observe(30);
+assert.equal(observe(1),'enter');
+assert.equal(observe(1,{hidden:true}),'stay');
+boosts.reverse();assert.equal(observe(1),'enter');
+boosts[0][1]='×1,5';assert.equal(observe(1),'stay');
+for(let i=1;i<=5;i++)observe(30);
+assert.equal(observe(1),'enter');
+c.latest.hero++;assert.equal(observe(1),'stay');
+for(let i=1;i<=12;i++)assert.equal(observe(30,{clock:null}),'stay');
+assert.equal(radar.stats().normal.confidence,false);
+assert.equal(observe(1,{ermos:true,hp:40}),'leave');
+console.log({checks,early:'3 cobre em 9 s',mid:'50 diamante em 234 s estimados',late:'bônus, nível, risco, amostra incompleta e aba oculta verificados'});
