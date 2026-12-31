@@ -68,3 +68,33 @@ for(let i=1;i<=12;i++)assert.equal(observe(30,{clock:null}),'stay');
 assert.equal(radar.stats().normal.confidence,false);
 assert.equal(observe(1,{ermos:true,hp:40}),'leave');
 console.log({checks,early:'3 cobre em 9 s',mid:'50 diamante em 234 s estimados',late:'bônus, nível, risco, amostra incompleta e aba oculta verificados'});
+
+c.chrome={runtime:{getManifest:()=>({name:'Gigi',content_scripts:[{js:['viewer.js']}]})}};
+c.document.hidden=true;c.performance={now:()=>now};c.lastGood259=now-1000;
+c.backgroundStale=()=>false;c.paused266=()=>false;c.syncClock={status:200};
+assert.equal(c.canProbe278(),true);
+c.syncClock.status=500;assert.equal(c.canProbe278(),false);
+c.syncClock.status=200;c.lastGood259=now-15000;assert.equal(c.canProbe278(),false);
+delete c.chrome;assert.equal(c.canProbe278(),false);
+c.state.ermos260={};
+const test=c.createRadar260();
+function trial(s,extra={}){
+ now+=s*1000;c.watch255.elapsed+=s*1000;c.latest.left=(c.latest.left??200000)-s*100;
+ return test.observe({...opt,hidden:true,viewer:true,clock:{sec:21600+60*Math.floor((now-1e9)/60000),span:60},
+   finance:{gold:1e6,reserve:3000,economy:{ready:true,net:50000,cost:500,seconds:100}},...extra}).action;
+}
+for(const s of [0,30,30])assert.equal(trial(s),'stay');
+assert.equal(trial(30,{viewer:false}),'stay');
+assert.equal(trial(1,{stock:4}),'stay');
+assert.equal(trial(1,{hp:89}),'stay');
+assert.equal(trial(1,{risk:1}),'stay');
+assert.equal(trial(1),'enter');
+for(const s of [1,30,30,30,30,30])assert.equal(trial(s,{ermos:true,area:'Ermos'}),'stay');
+assert.equal(trial(30,{ermos:true,area:'Ermos'}),'leave');
+Object.assign(c,{dynamicHeal:()=>true,healingType:()=>true,prices:{P:40},purchase256:()=>'P',healPlan:()=>({goal:25}),policy:{cap:10000}});
+vm.runInContext(section('function potionFunds','function noteBlock'),c);
+const money={settling:true,gold:10000,reserve:5000};
+assert.equal(c.potionFunds(money),0);
+assert.equal(c.potionFunds({...money,confirmedPotion:true}),1000);
+assert.equal(c.potionFunds({...money,confirmedPotion:true,gold:5000}),0);
+console.log('Viewer sincronizado, sessão longa, recuo e verba de reposição OK');
