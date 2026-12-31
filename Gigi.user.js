@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.2
+// @version      2.8.3
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.2';
+    host.dataset.version = '2.8.3';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2551,7 +2551,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const section = document.createElement('section');
         section.className = 'card';
         section.innerHTML =
-          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Preparar ferro e avaliar sobras</label><p id="altarText" class="good"></p><p class="muted">Veja os pesos no radar de mercado. O estudo não consome peças nem lingotes.</p><label><input id="executeAltar282" type="checkbox"> Permitir sacrifício automático de sobras recomendadas e resgate aos 1.000 pontos</label>';
+          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Preparar ferro e avaliar sobras</label><p id="altarText" class="good"></p><p class="muted">Veja os pesos no radar de mercado. O estudo não consome peças nem lingotes.</p><label><input id="executeAltar282" type="checkbox"> Sacrificar sobras recomendadas e resgatar aos 1.000 pontos</label><label><input type="checkbox" id="bars283"> Oferecer lingotes recomendados e resgatar o bônus de mineração</label>';
         $('#potForm').closest('section').before(section);
         const panel=document.createElement('section');panel.className='card';
         panel.innerHTML='<h2>Formação</h2><label><input id="autoLineup" type="checkbox"> Ajustar frente e retaguarda</label><p class="good" id="lineupState"></p><p>Prioriza a sobrevivência após morte ou recuo. Mudar as posições à mão pausa o ajuste por 10 minutos.</p>';
@@ -2572,6 +2572,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           lineupText(control.checked?'Aguardando a próxima leitura.':'Posições manuais.');mods.save();
         };
         $('#autoAltar').checked = altar.enabled;
+        $('#bars283').checked=altar.bars283===true;
+        $('#bars283').onchange=e=>{
+          altar.bars283=e.isTrusted&&e.target.checked;
+          e.target.checked=altar.bars283;
+          mods.save();
+        };
         $('#executeAltar282').checked=altar.execute282===true;
         $('#executeAltar282').onchange=e=>{
           altar.execute282=e.isTrusted&&e.target.checked;
@@ -2621,6 +2627,81 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const allowed = tier === 0 ? ['Madeira', 'Couro'] : [altarMats[tier]];
         const listed = text.split(/\s*(?:\/| e | ou )\s*/);
         return listed.length && listed.every((v) => allowed.includes(v)) ? listed : [];
+      }
+
+      function wins283(row){
+        return row.complete===true&&row.decision==='Altar'&&
+          row.scores[2]>=Math.max(row.scores[0],row.scores[1])+3;
+      }
+      function plan283(rows,stock,n){
+        const target=[200,500,1000,2000,4000].find(x=>x>n);
+        if(!Number.isSafeInteger(n)||n<0||!target)return;
+        const choices=rows.filter(r=>!r.id&&r.mining===n&&wins283(r)&&r.need===target-n&&
+          Number.isSafeInteger(r.stock)&&r.reserve>=500&&r.stock-r.need>=r.reserve&&
+          stock.filter(x=>x.name===r.name).length===1&&stock.some(x=>x.name===r.name&&x.qty===r.stock));
+        return choices.sort((a,b)=>altarMats.indexOf(a.name.slice(11))-altarMats.indexOf(b.name.slice(11)))[0];
+      }
+      function mining283(p,update){
+        const root=p.querySelector('.altm'),modal=document.querySelector('#modal');
+        if(!root||!modal||modal.offsetWidth)return false;
+        const txt=e=>e?.textContent.trim().replace(/\s+/g,' ')||'';
+        const num=e=>/^\d{1,3}(?:\.\d{3})*$|^\d+$/.test(txt(e))?Number(txt(e).replaceAll('.','')):NaN;
+        const points=()=>num(root.querySelector('.altbar + p b'));
+        const n=points(),now=Date.now(),job=altar.job283;
+        const stock=[...root.querySelectorAll('button[data-a=altmpick]')].map(el=>({
+          el,name:'Lingote de '+txt(el.querySelector('span')),qty:num(el.querySelector('small'))
+        }));
+        const pause=()=>{
+          altar.bars283=false;altar.job283=null;
+          const check=shadow.querySelector('#bars283');if(check)check.checked=false;
+          update('Mineração pausada · confira o altar antes de reativar');notice(altar.status);
+          return false;
+        };
+        if(job){
+          if(job.phase==='redeem'&&n===0){
+            altar.job283=null;altar.last283={...job,confirmed:now};
+            update('Bônus de mineração confirmado · '+job.name+' ×'+job.qty);
+            notice(altar.status);return true;
+          }
+          if(job.phase==='offer'&&n===job.target&&stock.some(x=>x.name===job.name&&x.qty===job.left)){
+            job.phase='ready';job.time=now;update('Oferta confirmada · '+n+' lingotes');
+          }
+          if(now-job.time>90000)return pause();
+          if(job.phase!=='ready'||!altar.bars283||n!==job.target)return false;
+        }
+        if(altar.bars283!==true||!player()||!(hudStock()>escapeStock()+2))return false;
+        const row=job?null:plan283(studyRows282(now),stock,n);
+        if(!job&&(!row||altarTier()<0||row.reserve!==(altarMats[altarTier()+1]===row.name.slice(11)?524:500)))return false;
+        const pick=job?root.querySelector('button[data-a=altmred]'):stock.find(x=>x.name===row.name)?.el;
+        if(!pick?.offsetWidth||pick.disabled||points()!==n||
+          (job?txt(pick)!=='Resgatar':pick.title!==row.name||!altarMats.includes(row.name.slice(11))))return false;
+        if(!simGate({action:'Altar',item:job?'Resgate de mineração':row.name+' ×'+row.need,
+          materials:job?[]:[{name:row.name,have:row.stock,qty:row.need,keep:row.reserve}],benefit:'Mineração · '+fmt(job?n:n+row.need)+' lingotes'}))return false;
+        pick.click();
+        const box=modal.querySelector('#mbody'),yes=box?.querySelector('button[data-a=myes]');
+        const abort=()=>{
+          const cancel=box?.querySelector('button[data-a=mclose]');
+          if(txt(cancel)==='Cancelar')cancel.click();
+          return pause();
+        };
+        if(!modal.offsetWidth||!yes?.offsetWidth||yes.disabled||!player()||points()!==n)return abort();
+        if(job){
+          const hours={200:'8 h',500:'1 dia',1000:'2,5 dias',2000:'6 dias',4000:'14 dias'}[n];
+          const text=txt(box.querySelector('p'));
+          if(!hours||txt(yes)!=='Resgatar'||txt(box.querySelector('h3'))!=='Resgatar'||
+            !text.includes('+20% de XP de mineração por '+hours+'.')||
+            !text.includes('usa '+fmt(n)+' lingotes.')||!text.includes('A barra volta a zero.'))return abort();
+          job.phase='redeem';job.time=now;
+        }else{
+          if(txt(yes)!=='Oferecer'||txt(box.querySelector('h3'))!=='Oferecer '+row.name||
+            txt(box.querySelector('p'))!=='Você tem '+fmt(row.stock)+'. Os lingotes somem para sempre.'||
+            num(box.querySelector('#sqT'))!==n+row.need||
+            !['#sqN','#sqR'].every(s=>Number(box.querySelector(s)?.value)===row.need)||
+            !wins283(studyRows282(Date.now()).find(x=>x.name===row.name&&x.stock===row.stock&&x.mining===n)||{}))return abort();
+          altar.job283={phase:'offer',time:now,name:row.name,qty:row.need,left:row.stock-row.need,target:n+row.need};
+        }
+        update('Mineração · aguardando confirmação de '+(job?'resgate':'oferta'));
+        stamp=now-23500;yes.click();return true;
       }
 
       function altarTick(inv) {
@@ -2685,6 +2766,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if (!ok && Date.now() - pending.time < 45000) return false;
             altar.pending = null;
             if (!ok) {
+              altar.execute282=false;
               altar.enabled = false;
               update('Altar pausado · resultado não confirmado');
               notice(altar.status);
@@ -2697,8 +2779,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             );
           }
           update(fmt(n) + '/1.000 pontos');
-          if(altar.execute282!==true)return false;
-          if (!idle() || !player()) return false;
+          if(!idle()||!player())return false;
+          if(altar.bars283===true||altar.job283){
+            if(mining283(p,update))return true;
+            if(altar.job283||!altar.enabled||q('#modal')?.offsetWidth)return false;
+          }
+          if(altar.execute282!==true||!(hudStock()>escapeStock()+2))return false;
           const submit = (button, job) => {
             if (
               !button?.offsetWidth ||
@@ -2749,7 +2835,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             return false;
           }
           const offers = altarCandidates(inv.items, readOffers(), altarMats, allowed)
-            .filter(o=>studyRows282(Date.now()).some(x=>x.id===o.id&&x.points===o.points&&x.before===n&&x.decision==='Altar'));
+            .filter(o=>studyRows282(Date.now()).some(x=>x.id===o.id&&x.points===o.points&&x.before===n&&n+x.points<=1000&&wins283(x)));
           if(!offers.length){update(fmt(n)+'/1.000 · sem sobras de nota 3,5+ elegíveis');return false}
           offers.sort((a,b)=>Math.max(0,n+a.points-1000)-Math.max(0,n+b.points-1000));
           for (const offer of offers) {
@@ -2845,7 +2931,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             /14 dias|336 h/.test(text) &&
             !/(diamante|ouro|sacrificar)/i.test(text) &&
             /^Resgatar/.test(yes?.innerText || '')
-          : text === 'Sacrificar 1 itens? Eles somem para sempre.\nCancelar\nSacrificar' &&
+          : /^Sacrificar 1 (?:item\? Ele some|itens\? Eles somem) para sempre\. Cancelar Sacrificar$/.test(text.replace(/\s+/g,' ')) &&
             yes?.innerText === 'Sacrificar';
         if (safe && yes?.offsetWidth && !yes.disabled) yes.click();
         else {
@@ -7602,7 +7688,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             market?'mediana '+market.price+' ouro/un.':'',
             x.need?x.need+' un. para +20% XP '+(t?'do herói':'de mineração')+' por '+x.hours+'h':'',
             !t?'reserva '+x.reserve+' · livre '+result.excess:''].filter(Boolean).join(' · ');
-          rows.push({...result,name:x.name,id:t?.id,points:x.points,before:a.points,detail});
+          rows.push({...result,name:x.name,id:t?.id,points:x.points,before:a.points,detail,
+            stock:x.stock,reserve:x.reserve,need:x.need,mining:a.mining,complete:!!complete});
         }
         const step=[[200,8],[500,24],[1000,60],[2000,144],[4000,336]].find(([n])=>n>a.mining);
         const need=step?step[0]-a.mining:0;
