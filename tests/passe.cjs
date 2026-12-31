@@ -23,12 +23,12 @@ const result=await run(`(()=>{
 const {cfg,passTick273,watchBook,policy}=probe,side=q('.side'),p=q('#panel');
 q('#hud .tl b').textContent='Acampamento';
 q('#hud').insertAdjacentHTML('beforebegin','<button class=tab data-a=tab data-k=passe>Passe</button>');
-const tab=q('[data-k=passe]');
+let tab=q('[data-k=passe]');
 let claims=0,unsafe=0,opens=0,mode='bad',day=30;
 document.onclick=e=>{
  const {a}=e.target.dataset;
  if(a==='tab'){
-   opens++;side.hidden=false;tab.setAttribute('aria-pressed','true');
+   opens++;side.hidden=false;const next=tab.cloneNode(true);tab.replaceWith(next);tab=next;tab.setAttribute('aria-pressed','true');
    p.innerHTML='<div class=pbhd><h2>Passe de Batalha</h2><div class=pbpl><b>Dia '+day+' <small>de 30</small></b><i class=ok>resgate disponível</i></div><div class=pbcta><button data-a=passprem>Liberar Premium</button><button data-a=passback>Pegar</button><button data-a=pbclaim '+(mode==='done'?'disabled':'')+'>'+(mode==='done'?'Resgatado hoje':mode==='bad'?'Comprar prêmio':'Resgatar o dia '+day)+'</button></div></div>';
  }else if(a==='pbclaim')claims++;
  else if(a==='pclose'){side.hidden=true;tab.setAttribute('aria-pressed','false')}

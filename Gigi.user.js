@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.3
+// @version      2.7.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.3';
+    host.dataset.version = '2.7.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7720,6 +7720,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }else if(document.querySelector('#hud .tl b')?.textContent.trim()!=='Acampamento'||!/parado/i.test(fight))return;
         const tab=document.querySelector('.tab[data-a=tab][data-k=passe]'),panel=document.querySelector('#panel');
         if(!tab?.offsetWidth||tab.disabled||!panel)return;
+        // renderTabs substitui todos os botões ao abrir o passe.
+        const active=()=>!!document.querySelector('.tab[data-a=tab][data-k=passe][aria-pressed=true]');
         const before=document.activeElement;
         passDue273=now+120000;
         const record=(status,text,attempt=prior?.attempt)=>{
@@ -7729,7 +7731,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         try{
           tab.click();
           const head=panel.querySelector('.pbhd'),btn=head?.querySelector('.pbcta button[data-a=pbclaim]');
-          if(!player()||tab.getAttribute('aria-pressed')!=='true'||!btn?.offsetWidth||
+          if(!player()||!active()||!btn?.offsetWidth||
             head.querySelector('h2')?.textContent.trim()!=='Passe de Batalha')return;
           const label=btn.textContent.trim(),tier=head.querySelector('.pbpon')?'Premium':'Grátis';
           if(btn.disabled&&label==='Resgatado hoje'){
@@ -7747,7 +7749,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           passDue273=now+10000;
           btn.click();
         }finally{
-          if(player()&&tab.getAttribute('aria-pressed')==='true'&&panel.querySelector('.pbhd')){
+          if(player()&&active()&&panel.querySelector('.pbhd')){
             document.querySelector('.side [data-a=pclose]')?.click();
             before?.focus?.({preventScroll:true});
           }
