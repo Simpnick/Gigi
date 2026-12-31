@@ -135,3 +135,12 @@ Quando só há uma referência de XP direto na origem, a visita pode passar de t
 Com fornalha e altar habilitados, a Gigi prepara ferro para o próximo patamar de mineração, preservando 500 lingotes e a prioridade de equipamentos urgentes. A oferta de lingotes é simulada. O painel compara o valor do ferro no mercado, mostra o déficit de pontos e estima material para armadura no próximo nível de equipamento. Sugestões de preço exigem vendas recorrentes e uma amostra recente sem indicação de corte. A Gigi não publica anúncios a partir dessas sugestões.
 
 Na 2.8.1, a Gigi usa o valor truncado mostrado pelo jogo como piso de ouro. Uma taxa de 1 mi representa pelo menos um milhão por hora. O diagnóstico local separa falta de saldo para o lote e renda insuficiente para cobrir as poções. O ferro do altar tem prioridade sobre o refino opcional e fica atrás dos equipamentos urgentes.
+
+### Guardar, Pix ou altar na versão 2.8.2
+
+Em Início, abra o comparativo no radar de mercado. Cada perfil salva três pesos independentes de 0 a 100. Os padrões são 20 para guardar, 45 para Pix e 35 para evolução. As notas são pontos de preferência. Não equivalem a porcentagens nem a uma conversão entre ouro, reais e XP.
+
+- Guardar ganha peso com escassez ou evidência de mercado incompleta. A reserva é de 500 lingotes, mais 24 para o material da próxima armadura. Peças protegidas ou não verificadas, dados do altar com dez minutos ou mais e diferenças de menos de três pontos favorecem guardar.
+- Pix considera mediana de vendas, concorrência, quantidade vendida, diversidade de compradores, concentração e valor após comissão. A comissão estimada de 10% pode ser substituída pela taxa lida no jogo. A tarifa variável de saque é desconhecida. A vitrine deve ter menos de 30 minutos e cobertura completa. Materiais usam até sete dias de histórico. Equipamentos exigem mesma peça, forja identificada e nota próxima. Um anúncio sozinho não prova demanda.
+- Altar considera o próximo bônus que o lote pode completar, sua duração, a fração recente do tempo em caça e a demanda em ouro. Ferro disponível ou em produção tem preferência sobre outros lingotes. Uma peça isolada que não fecha o patamar não autoriza sacrifício.
+- O painel não anuncia, não oferece lingotes e não executa resgates. A automação anterior de sacrifício de sobras e resgate aos 1.000 pontos exige ativação separada no controle do altar. Ela mantém as verificações de segurança e só avalia peças recomendadas para o altar. A preparação do ferro continua independente dessa autorização.

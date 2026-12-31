@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.1
+// @version      2.8.2
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.1';
+    host.dataset.version = '2.8.2';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2551,7 +2551,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const section = document.createElement('section');
         section.className = 'card';
         section.innerHTML =
-          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Sacrificar sobras e resgatar aos 1.000 pontos</label><p id="altarText" class="good"></p><p class="muted">Só sobras de nota 3,5+ oferecidas pelo Altar, do material mínimo aceito até o nível do herói. Preserva peças especiais, de coleção e armas de outro tipo. Não usa ossos.</p>';
+          '<h2>Formação</h2><p id="formationInfo"></p><h2>Altar</h2><label><input id="autoAltar" type="checkbox"> Preparar ferro e avaliar sobras</label><p id="altarText" class="good"></p><p class="muted">Veja os pesos no radar de mercado. O estudo não consome peças nem lingotes.</p><label><input id="executeAltar282" type="checkbox"> Permitir sacrifício automático de sobras recomendadas e resgate aos 1.000 pontos</label>';
         $('#potForm').closest('section').before(section);
         const panel=document.createElement('section');panel.className='card';
         panel.innerHTML='<h2>Formação</h2><label><input id="autoLineup" type="checkbox"> Ajustar frente e retaguarda</label><p class="good" id="lineupState"></p><p>Prioriza a sobrevivência após morte ou recuo. Mudar as posições à mão pausa o ajuste por 10 minutos.</p>';
@@ -2572,6 +2572,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           lineupText(control.checked?'Aguardando a próxima leitura.':'Posições manuais.');mods.save();
         };
         $('#autoAltar').checked = altar.enabled;
+        $('#executeAltar282').checked=altar.execute282===true;
+        $('#executeAltar282').onchange=e=>{
+          altar.execute282=e.isTrusted&&e.target.checked;
+          e.target.checked=altar.execute282;
+          mods.save();
+        };
         $('#autoAltar').onchange = (e) => {
           altar.enabled = e.target.checked;
           mods.save();
@@ -2691,6 +2697,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             );
           }
           update(fmt(n) + '/1.000 pontos');
+          if(altar.execute282!==true)return false;
           if (!idle() || !player()) return false;
           const submit = (button, job) => {
             if (
@@ -2741,7 +2748,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             update(fmt(n) + '/1.000 pontos · aguardando confirmação do material no Altar');
             return false;
           }
-          const offers = altarCandidates(inv.items, readOffers(), altarMats, allowed);
+          const offers = altarCandidates(inv.items, readOffers(), altarMats, allowed)
+            .filter(o=>studyRows282(Date.now()).some(x=>x.id===o.id&&x.points===o.points&&x.before===n&&x.decision==='Altar'));
           if(!offers.length){update(fmt(n)+'/1.000 · sem sobras de nota 3,5+ elegíveis');return false}
           offers.sort((a,b)=>Math.max(0,n+a.points-1000)-Math.max(0,n+b.points-1000));
           for (const offer of offers) {
@@ -7528,6 +7536,127 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return false;
       }
       let bagWindow271=0,bagDue270=Date.now()+5000, pending270=null;
+      function score282(x,w){
+        const keep=Math.max(0,w.keep),pix=Math.max(0,w.pix),xp=Math.max(0,w.xp);
+        const excess=Math.max(0,x.stock-x.reserve),need=x.need;
+        const r=x.sales,unit=r&&Number.isFinite(r.price)?Math.floor(Math.min(r.price,x.floor??Infinity)):0;
+        const lot=unit>0?(x.gear?1:Math.ceil(500/unit)):0;
+        const gross=lot*unit,net=gross-Math.round(gross*x.fee/100);
+        const tradable=!!(x.complete&&r?.recurring&&r.people>=2&&r.pct<80&&unit>=.85*r.price&&
+          gross>=500&&gross<=100000&&lot<=excess&&r.qty>=lot&&net>0);
+        const canOffer=!!(x.fresh&&need>0&&excess>=need&&x.hours>0&&!x.blocked&&!x.alternative);
+        const liquidity=tradable?Math.min(1,r.n/6)*.3+Math.min(1,r.people/4)*.3+
+          (1-r.pct/100)*.2+Math.min(1,net/1000)*.2:0;
+        const scarcity=1-Math.min(1,excess/Math.max(1,(need||1)*3));
+        const profit=tradable&&!x.blocked&&x.fresh?pix*liquidity:0;
+        const progress=canOffer?xp*(.55+.25*Math.min(1,x.hours/24)+.2*x.activity)*
+          (x.valuable ? .65 : 1):0;
+        const reserve=keep*(.4+.4*scarcity+.2*(!x.complete||!r?.recurring?1:0));
+        const scores=[reserve,profit,progress].map(Math.round);
+        const rank=[0,1,2].sort((a,b)=>scores[b]-scores[a]);
+        const close=scores[rank[0]]-scores[rank[1]]<3;
+        const decision=x.blocked||!x.fresh||close?'Guardar':['Guardar','Pix','Altar'][rank[0]];
+        const reason=x.blocked||(!x.fresh?'leitura do altar vencida':excess<1?'estoque reservado':
+          close?'diferença menor que 3 pontos':decision==='Pix'?'vendas recorrentes e margem após comissão':
+          decision==='Altar'?'completa o próximo bônus':x.alternative?'priorizar ferro disponível ou em produção':
+          x.valuable?'demanda em ouro':!canOffer?'não completa o próximo bônus':'reserva prioritária');
+        return {decision,reason,scores,excess,lot,net,tradable};
+      }
+      function weights282(){
+        const values=watchBook.weights282||{};
+        return Object.fromEntries(Object.entries({pix:45,xp:35,keep:20}).map(([k,d])=>
+          [k,Number.isInteger(values[k])&&values[k]>=0&&values[k]<=100?values[k]:d]));
+      }
+      function studyRows282(now){
+        const a=watchBook.altar270;
+        if(!a?.study)return [];
+        const fresh=now>=a.at&&now-a.at<600000,weights=weights282(),rows=[];
+        const recent=progress275.filter(p=>p.start===watch255.start&&p.at<=now).at(-1);
+        const elapsed=recent?.fight+recent?.idle+recent?.manual+recent?.gap;
+        const activity=elapsed>0?Math.min(1,recent.fight/elapsed):0;
+        const sales=demand270(now,604800000,'brl'),gold=demand270(now,86400000,'ouro');
+        const fee=watchBook.fee282>0&&watchBook.fee282<100?watchBook.fee282:10;
+        function add(x,t){
+          const s=watchBook.slices[x.cat+'brl'];
+          const complete=s&&now>=s.at&&now-s.at<1800000&&!s.sales.partial&&!s.asks.partial;
+          const similar=r=>r.name===x.name&&(!t||(!r.bright&&!r.relic&&t.forge&&r.forge===t.forge&&
+            r.grade>0&&Math.abs(r.grade-t.grade)<=.151));
+          const asks=s?.asks.rows.filter(similar)||[];
+          const floor=asks.length?Math.min(...asks.map(v=>v.price)):null;
+          let r=sales.find(v=>v.name===x.name);
+          if(t){
+            const deals=(s?.sales.rows||[]).filter(similar).sort((a,b)=>a.price-b.price);
+            const buyers=new Set(deals.map(d=>d.buyer).filter(Boolean)),n=deals.length;
+            r=n?{n,qty:n,people:buyers.size,price:deals[Math.floor((n-1)/2)].price,
+              pct:100*Math.max(...[...buyers].map(b=>deals.filter(d=>d.buyer===b).length),0)/n,
+              recurring:n>=3&&buyers.size>=2&&deals.every(d=>d.buyer)}:null;
+          }
+          const market=!t&&gold.find(v=>v.name===x.name&&v.recurring);
+          const facts={...x,activity,fee,complete,fresh,sales:r,floor,valuable:!!market};
+          const result=score282(facts,weights);
+          const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+          const detail=[x.label||x.name+' ×'+x.stock,result.reason,
+            r?r.n+' vendas Pix · '+r.people+' compradores · mediana '+money(r.price):'sem vendas Pix comparáveis',
+            complete?(floor?'concorrência desde '+money(floor):'sem oferta concorrente'):'vitrine parcial ou antiga',
+            result.tradable?result.lot+' un. · '+money(result.net)+' após '+fee+'% e antes da tarifa Pix':'sem cotação segura',
+            market?'mediana '+market.price+' ouro/un.':'',
+            x.need?x.need+' un. para +20% XP '+(t?'do herói':'de mineração')+' por '+x.hours+'h':'',
+            !t?'reserva '+x.reserve+' · livre '+result.excess:''].filter(Boolean).join(' · ');
+          rows.push({...result,name:x.name,id:t?.id,points:x.points,before:a.points,detail});
+        }
+        const step=[[200,8],[500,24],[1000,60],[2000,144],[4000,336]].find(([n])=>n>a.mining);
+        const need=step?step[0]-a.mining:0;
+        const iron=a.stock.find(v=>v.name==='Ferro')?.qty||0;
+        const queued=state.workshop?.production275;
+        const producing=queued&&!queued.stalled&&now>=queued.at&&now-queued.at<600000&&
+          queued.queue.some(r=>r.metal==='Ferro'&&r.qty>0);
+        for(const {name,qty} of a.stock){
+          const next=altarMats[altarTier()+1]===name;
+          add({name:'Lingote de '+name,cat:'s',stock:qty,reserve:500+(next?24:0),
+            need,hours:step?.[1]||0,alternative:name!=='Ferro'&&(iron>=500+need||producing)});
+        }
+        const tier=[[50,8],[125,24],[250,60],[500,144],[1000,336]].find(([n])=>n>a.points);
+        const equipment=state.items||[];
+        for(const t of equipment){
+          if(t.equipped||!(t.grade>=3.5||t.forge==='Forja V'))continue;
+          const points=a.study.pieces?.find(v=>v.id===t.id)?.points||0;
+          const offer={id:t.id,name:t.name,power:t.power,grade:t.grade,points};
+          const protectedItem=!t.verified||t.protected!==false||t.locked||t.manualLock||t.rare!==false||
+            t.shiny268||t.relic268||t.refined||t.enchanted||t.rune||teamKeeps(t);
+          const can=!protectedItem&&tier&&points>=tier[0]-a.points&&altarCandidates(equipment,[offer],altarMats,a.study.materials).length===1;
+          add({name:t.name,gear:true,points,label:t.name+' · nota '+t.grade+' · '+points+' pts',
+            cat:({Arma:'arma',Picareta:'picareta',Amuleto:'amuleto'})[t.slot]||'arm',stock:1,reserve:0,
+            blocked:protectedItem?'peça protegida ou ainda não verificada':'',need:can?1:0,hours:tier?.[1]||0},t);
+        }
+        return rows;
+      }
+      function paint282(){
+        const out=shadow.querySelector('#choices282');
+        if(!out)return;
+        const rows=studyRows282(Date.now());
+        state.advisor282={at:Date.now(),weights:weights282(),rows:rows.map(({name,decision,scores,reason})=>
+          ({name,decision,scores,reason}))};
+        const lines=rows.map(r=>r.decision+' · '+r.scores.join(' / ')+'\n'+r.detail);
+        out.textContent=lines.join('\n\n')||'Aguardando leitura de itens e altares.';
+        host.dataset.decisions=String(rows.length);
+        host.dataset.keepCount=String(rows.filter(r=>r.decision==='Guardar').length);
+        host.dataset.pixCount=String(rows.filter(r=>r.decision==='Pix').length);
+        host.dataset.offerCount=String(rows.filter(r=>r.decision==='Altar').length);
+      }
+      function controls282(box){
+        const block=document.createElement('details');
+        block.innerHTML='<summary>Guardar, vender por Pix ou oferecer ao altar</summary><p>Pesos de 0 a 100. Cada nota é o peso multiplicado pela força dos sinais dessa opção. Diferença menor que 3 favorece guardar.</p>';
+        for(const [key,title] of [['keep','Reserva'],['pix','Pix'],['xp','Evolução']]){
+          const label=document.createElement('label'),input=document.createElement('input'),n=document.createElement('b');
+          label.textContent=title+' ';input.type='range';input.min=0;input.max=100;input.value=weights282()[key];n.textContent=input.value;
+          input.oninput=()=>{n.textContent=input.value;watchBook.weights282={...weights282(),[key]:Number(input.value)};paint282()};
+          input.onchange=()=>GM_setValue(watchKey,JSON.stringify(watchBook));
+          label.append(input,n);block.append(label);
+        }
+        block.insertAdjacentHTML('beforeend','<p>Notas na ordem Guardar / Pix / Altar. O cálculo considera estoque, atividade, bônus e vendas. A comissão padrão é 10% até a leitura da taxa do jogo. A tarifa variável de saque fica fora da estimativa. O estudo não anuncia nem consome itens.</p><div id="choices282" style="white-space:pre-line;line-height:1.45"></div>');
+        box.prepend(block);
+        block.ontoggle=()=>{if(block.open)paint282()};
+      }
       function iron280(a,now,bars){
         if(!a||!(now>=a.at&&now-a.at<600000)||!Number.isInteger(a.mining)||a.mining<0||
           !/aceita lingotes de Ferro pra cima/i.test(a.study?.rule||'')||!Number.isSafeInteger(bars)||bars<0)return;
@@ -7548,6 +7677,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           ' lingotes para uma tentativa de cada peça de armadura.':'Último material mapeado.');
       }
       function bagPaint270(){
+        guarded('Estudo de valor',paint282);
         const a=watchBook.altar270, box=shadow.querySelector('#mining270'), c=shadow.querySelector('#chests270');
         if(c)c.textContent=(watchBook.chests270||'Aguardando mochila')+(watchBook.prize270?' · Último prêmio '+watchBook.prize270:'');
         if(!a)return;
@@ -7620,7 +7750,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const eligible=[...p.querySelectorAll('button[data-a=altpick]:not(:disabled) .pts')]
             .map(el=>Number(text(el).match(/^\+([\d.]+)$/)?.[1]?.replaceAll('.',''))).filter(n=>n>0&&n<=1000);
           const bones=text(p.querySelector('[data-a=altbone]')).match(/\(([\d.]+)\)/)?.[1];
-          const study={eligible,bones:bones?Number(bones.replaceAll('.','')):null,
+          const pieces=[...p.querySelectorAll('button[data-a=altpick]:not(:disabled)')].map(el=>({
+            id:el.dataset.id,points:Number(text(el.querySelector('.pts')).match(/^\+([\d.]+)$/)?.[1]?.replaceAll('.',''))
+          })).filter(x=>x.id&&x.points>=10&&x.points<=1000);
+          const study={eligible,pieces,bones:bones?Number(bones.replaceAll('.','')):null,
             materials:allowedAtAltar(),rule:text(p.querySelector('.altm p')).slice(0,240)};
           const stock=[...p.querySelectorAll('.altm [data-a=altmpick]')].map(b=>({
             name:text(b.querySelector('span')),qty:number(b.querySelector('small'))
@@ -7714,9 +7847,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const name=text(q(history?'.hs-it b':'.mc-nm'));
           const info=text(q(history?'.hs-it small':'.mc-n'));
           const qty=Number((info.match(/×\s*([\d.]+)/)?.[1]||'1').replace(/\./g,''));
-          const grade=Number(text(q('.mc-n')).match(/N\s*(\d+[,.]?\d*)/)?.[1].replace(',','.'))||0;
+          const grade=Number(info.match(/\bN(?:ota)?\s*:?\s*(\d+[,.]?\d*)/i)?.[1].replace(',','.'))||0;
           const bright=card.matches('.shine') || info.includes('✨');
-          const forge=text(q('.mc-bd')).match(/Forja\s+[IVX]+/)?.[0]||'';
+          const forge=(history?info:text(q('.mc-bd'))).match(/Forja\s+[IVX]+/)?.[0]||'';
           const relic=/Relíquia/.test(text(q('.mc-bd'))) || info.includes('∞');
           const valid=cur==='brl'?tag?.matches('.brl')&&/^R\$\s*[\d.]+,\d\d$/.test(raw):
             icon && tag?.querySelector('img')?.src===icon && /^[\d.]+$/.test(raw);
@@ -7725,7 +7858,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const price=history?amount/qty:amount;
           const age=history?info.split('·')[0].trim():'';
           const row={name,price,qty,grade,bright,forge,relic,age};
-          if(history&&cat==='s'){
+          if(history){
             const ids=[...card.querySelectorAll('.hs-who .nt')].map(el=>party270(text(el)));
             if(ids.length===2){row.seller=ids[0];row.buyer=ids[1]}
           }
@@ -8038,6 +8171,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const toggle=box.querySelector('#open270');
         toggle.checked=watchBook.autoChest270!==false;
         toggle.onchange=()=>{watchBook.autoChest270=toggle.checked;bagDue270=0;GM_setValue(watchKey,JSON.stringify(watchBook))};
+        controls282(box);
         queueMicrotask(watchPaint);
         return box;
       }
@@ -8866,7 +9000,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               v = txt(row.cells[1]),
               n = int(v.match(/^[\d.]+/)?.[0] || 0);
             if (n > 0 && n < 100 && v.includes('%')) {
-              if (name === 'Anúncio em reais') opts.brl = n;
+              if (name === 'Anúncio em reais') {opts.brl = n;watchBook.fee282=n}
               if (name === 'Anúncio em Ouro') opts.ouro = n;
             }
             if (n > 0 && name === 'Vitrine de equipamento') opts.daily = n;

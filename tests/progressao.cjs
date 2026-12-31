@@ -149,3 +149,29 @@ for(const [input,expected] of [['999 mil',999000],['1 mi',1000000],['1,01 mi',10
  assert.equal(c.lowerGold(input),expected,input);
 }
 console.log('Saldo abreviado, mudança de escala e dados inválidos OK');
+
+vm.runInContext(section('function score282','function paint282'),c);
+const weights={keep:20,pix:45,xp:35};
+const sample={fresh:true,complete:true,stock:700,reserve:500,need:200,hours:8,activity:1,fee:10,
+  sales:{price:5,qty:900,n:12,people:5,pct:26,recurring:true},floor:5};
+const score=(patch={},w=weights)=>c.score282({...sample,...patch},w);
+assert.equal(score().decision,'Pix');
+assert.equal(score().net,450);
+assert.equal(score().lot,100);
+assert.equal(score({}, {...weights,xp:100}).decision,'Altar');
+assert.equal(score({}, {...weights,keep:100}).decision,'Guardar');
+assert.equal(score({sales:null}).decision,'Altar');
+assert.equal(score({stock:500}).decision,'Guardar');
+assert.equal(score({blocked:'uso'}).decision,'Guardar');
+assert.equal(score({fresh:false}).decision,'Guardar');
+assert.equal(score({complete:false}).tradable,false);
+assert.equal(score({floor:3}).tradable,false);
+assert.equal(score({sales:{...sample.sales,pct:90}}).tradable,false);
+assert.equal(score({alternative:true,sales:null}).decision,'Guardar');
+assert.equal(score({gear:true,stock:1,reserve:0,need:1,sales:{...sample.sales,price:499},floor:null}).tradable,false);
+assert.equal(score({}, {keep:0,xp:0,pix:0}).decision,'Guardar');
+Object.assign(c,{watchBook:{altar270:{at:now,stock:[{name:'Ferro',qty:700},{name:'Diamante',qty:2200}],points:10,mining:0,study:{pieces:[]}},slices:{}},
+ progress275:[],demand270:()=>[],altarTier:()=>5,state:{items:[{name:'Teste',grade:4,locked:true,id:'locked'}]}});
+assert.deepEqual(Array.from(c.studyRows282(now),r=>r.decision),['Altar','Guardar','Guardar']);
+assert(c.studyRows282(now+610000).every(r=>r.decision==='Guardar'));
+console.log('Decisões por conta, pesos, liquidez, reserva, empates e peças protegidas OK');
