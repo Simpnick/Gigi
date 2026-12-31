@@ -267,3 +267,16 @@ c.state.items=[];c.settle286({at:Date.now(),rows:lots286});assert.equal(recorded
 assert.equal(c.sales.last286.gold,750);
 c.state.items=[lots286[0]];c.settle286({at:Date.now()-50000,rows:lots286});assert.equal(c.sales.enabled,false);
 console.log('Lotes NPC, proteção de itens, Pix, poções, divergência e confirmação parcial OK');
+
+c.weaponName=t=>t.name.split(' de ')[0];
+const weak288={id:'a',name:'Lança de Ferro',grade:1,slot:'Arma',power:500};
+const alt288={id:'b',name:'Lança de Ouro',grade:2,slot:'Arma',power:600,equipped:false};
+assert(c.reserve288(weak288,alt288,new Set()));
+assert(!c.reserve288(weak288,alt288,new Set(['b'])));
+assert(!c.reserve288(weak288,{...alt288,name:'Maça de Ouro'},new Set()));
+const dps288={metric:'Dano por segundo',estimate:500,delta:-100,includesPosition:true,reference:'w'};
+assert(c.better288(dps288,{...dps288,delta:-50},{id:'w'}));
+for(const x of [{delta:-100},{reference:'x'},{includesPosition:false},{delta:-99,uncertainty:2},{estimate:0}])
+ assert(!c.better288(dps288,{...dps288,delta:-50,...x},{id:'w'}));
+assert(!c.better288(dps288,undefined,{id:'w'}));
+console.log('Reserva de DPS, exclusão do lote, empate e referência divergente OK');
