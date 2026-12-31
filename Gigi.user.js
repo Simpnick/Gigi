@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.1
+// @version      2.7.2
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.1';
+    host.dataset.version = '2.7.2';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7402,6 +7402,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         host.dataset.pixSales=String(pix.reduce((n,x)=>n+x.n,0));
         host.dataset.pixRead=p?'ok':'pendente';
       }
+      let frame272=-Infinity,waiting272=false;
+      function canRoll272(){
+        if(performance.now()-frame272<8000)return true;
+        if(!waiting272){
+          waiting272=true;
+          requestAnimationFrame(()=>{
+            waiting272=false;frame272=performance.now();
+            if(!signal.aborted&&player())bagDue270=Date.now();
+          });
+        }
+        return false;
+      }
       let bagWindow271=0,bagDue270=Date.now()+5000, pending270=null;
       function bagPaint270(){
         const a=watchBook.altar270, box=shadow.querySelector('#mining270'), c=shadow.querySelector('#chests270');
@@ -7486,12 +7498,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(points!=null&&mining!=null&&mining<=4000&&points<=1000)
             watchBook.altar270={at:now,points,mining,stock,chests:chests.length?count:-1};
           watchBook.chests270=chests.length?count+' baú(s) na mochila':'Não foi possível conferir os baús';
-          if(count>0&&now>bagWindow271+120000)bagWindow271=now+55000;
+          if(count>0&&watchBook.autoChest270!==false&&now>bagWindow271+120000)bagWindow271=now+55000;
           const choice=chests.find(x=>x.n>0&&!x.b.disabled&&text(x.b)==='Abrir'&&x.b.offsetWidth)||
             (vaultCount&&vault.offsetWidth&&!vault.disabled?{b:vault,label:text(vault)}:null);
           if(choice&&watchBook.autoChest270!==false&&safe&&player()&&!document.querySelector('#modal')?.offsetWidth){
             const {b,label}=choice;
             if(b!==vault&&/comprar|pagar|diamantes|chave|custo/i.test(b.closest('.ritem').textContent))return;
+            if(!canRoll272()){
+              watchBook.chests270=count+' baú(s) · aguardando animação da aba';
+              bagDue270=now+30000;return;
+            }
             pending270={at:now,key:b.dataset.k,label,orig,vault:b===vault?vaultCount:0};
             sent=true;watchBook.chests270='Aguardando prêmio · '+label;
             b.click();
@@ -7509,6 +7525,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const job=pending270,now=Date.now();
         if(!job||!player())return;
         const box=document.querySelector('#modal #rlBox');
+        if(now-job.at>30000&&box&&lastMove<=job.at&&!box.querySelector('.rl-res button[data-a=mclose]')){
+          if(!canRoll272()){job.at=now;return}
+        }
         if(now-job.at>30000||lastMove>job.at){
           pending270=null;bagDue270=now+120000;
           watchBook.chests270='Conferir resultado do baú';bagPaint270();return;
