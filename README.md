@@ -136,11 +136,17 @@ Com fornalha e altar habilitados, a Gigi prepara ferro para o próximo patamar d
 
 Na 2.8.1, a Gigi usa o valor truncado mostrado pelo jogo como piso de ouro. Uma taxa de 1 mi representa pelo menos um milhão por hora. O diagnóstico local separa falta de saldo para o lote e renda insuficiente para cobrir as poções. O ferro do altar tem prioridade sobre o refino opcional e fica atrás dos equipamentos urgentes.
 
-### Guardar, Pix ou altar na versão 2.8.3
+### Guardar, Pix ou altar na versão 2.8.4
 
 Em Início, abra o comparativo no radar de mercado. Cada perfil salva três pesos independentes de 0 a 100. Os padrões são 20 para guardar, 45 para Pix e 35 para evolução. As notas são pontos de preferência. Não equivalem a porcentagens nem a uma conversão entre ouro, reais e XP.
 
 - Guardar ganha peso com escassez ou evidência de mercado incompleta. A reserva é de 500 lingotes, mais 24 para o material da próxima armadura. Peças protegidas ou não verificadas, dados do altar com dez minutos ou mais e diferenças de menos de três pontos favorecem guardar.
 - Pix considera mediana de vendas, concorrência, quantidade vendida, diversidade de compradores, concentração e valor após comissão. A comissão estimada de 10% pode ser substituída pela taxa lida no jogo. A tarifa variável de saque é desconhecida. A vitrine deve ter menos de 30 minutos e cobertura completa. Materiais usam até sete dias de histórico. Equipamentos exigem mesma peça, forja identificada e nota próxima. Um anúncio sozinho não prova demanda.
-- Altar considera o próximo bônus que o lote pode completar, sua duração, a fração recente do tempo em caça e a demanda em ouro. Ferro disponível ou em produção tem preferência sobre outros lingotes. Uma peça isolada que não fecha o patamar não autoriza sacrifício.
+- Altar considera o próximo bônus que o lote pode completar, sua duração, a fração recente do tempo em caça e a demanda em ouro. A oferta automática de mineração usa somente ferro e aguarda o término do bônus. Uma janela inesperada antes da confirmação gera nova leitura em cinco minutos. Se o resultado de um envio continuar incerto, a Gigi suspende as ofertas para evitar duplicação. Uma peça isolada que não fecha o patamar não autoriza sacrifício.
 - O comparativo não publica anúncios. Em Altar há permissões independentes por personagem para equipamentos e lingotes. A execução exige leitura Pix completa e recente e vantagem de pelo menos três pontos sobre as outras opções. Uma oferta de mineração usa apenas o necessário para o próximo bônus. A Gigi confere o estoque e a barra antes de resgatar o bônus dessa oferta. O altar do herói resgata aos 1.000 pontos. Uma confirmação incerta pausa a operação.
+
+### Diamante adaptativo
+
+Em Oficina, Forja, ative Diamante adaptativo por personagem. Para o herói, a Gigi pode testar peças de diamante com pelo menos 35% de chance, mesmo abaixo da regra normal. Uma peça típica até 20% inferior pode gerar uma tentativa de melhoria. A peça equipada continua como referência. A estimativa acumulada supõe tentativas independentes e não garante ganho.
+
+A regra excepcional limita as tentativas por espaço em 24 horas a 2 com demanda Pix recorrente ou mercado incerto, 3 com estoque limitado ou 5 com sobra ou reposição suficiente. O objetivo de chance acumulada é 82%, 78% para defesa em situação frágil ou 90% com proteção de mercado. Reserva 524 lingotes de diamante e respeita poções, orçamento por hora e intervalo entre tentativas. As ofertas de mercado permanecem desligadas.

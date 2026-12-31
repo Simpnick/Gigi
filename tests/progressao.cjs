@@ -150,7 +150,7 @@ for(const [input,expected] of [['999 mil',999000],['1 mi',1000000],['1,01 mi',10
 }
 console.log('Saldo abreviado, mudança de escala e dados inválidos OK');
 
-vm.runInContext(section('function score282','function paint282'),c);
+vm.runInContext(section('function series284','function paint282'),c);
 const weights={keep:20,pix:45,xp:35};
 const sample={fresh:true,complete:true,stock:700,reserve:500,need:200,hours:8,activity:1,fee:10,
   sales:{price:5,qty:900,n:12,people:5,pct:26,recurring:true},floor:5};
@@ -170,7 +170,7 @@ assert.equal(score({sales:{...sample.sales,pct:90}}).tradable,false);
 assert.equal(score({alternative:true,sales:null}).decision,'Guardar');
 assert.equal(score({gear:true,stock:1,reserve:0,need:1,sales:{...sample.sales,price:499},floor:null}).tradable,false);
 assert.equal(score({}, {keep:0,xp:0,pix:0}).decision,'Guardar');
-Object.assign(c,{watchBook:{altar270:{at:now,stock:[{name:'Ferro',qty:700},{name:'Diamante',qty:2200}],points:10,mining:0,study:{pieces:[]}},slices:{}},
+Object.assign(c,{altar:{},watchBook:{altar270:{at:now,stock:[{name:'Ferro',qty:700},{name:'Diamante',qty:2200}],points:10,mining:0,study:{pieces:[]}},slices:{sbrl:{at:now,sales:{partial:false,rows:[]},asks:{partial:false,rows:[]}}}},
  progress275:[],demand270:()=>[],altarTier:()=>5,state:{items:[{name:'Teste',grade:4,locked:true,id:'locked'}]}});
 assert.deepEqual(Array.from(c.studyRows282(now),r=>r.decision),['Altar','Guardar','Guardar']);
 assert(c.studyRows282(now+610000).every(r=>r.decision==='Guardar'));
@@ -191,9 +191,19 @@ const redeem={offsetWidth:1,textContent:'Resgatar',click(){modal.offsetWidth=1;y
 const root283={querySelector:s=>s.includes('altmred')?redeem:{textContent:String(pts)},querySelectorAll:()=>[iron283]};
 Object.assign(c,{altar:{bars283:true},player:()=>true,simGate:()=>true,fmt:String,stamp:0,notice:()=>{},shadow:{querySelector:()=>null},hudStock:()=>25,escapeStock:()=>3,studyRows282:()=>[row283],document:{querySelector:()=>modal}});
 const run283=()=>c.mining283({querySelector:()=>root283},()=>{});
-qty=700;assert(!run283());assert.equal(clicks,0);assert.equal(c.altar.bars283,false);
-qty=200;assert(!run283());c.altar.bars283=true;
+qty=700;assert(!run283());assert.equal(clicks,0);assert.equal(c.altar.bars283,true);assert(c.altar.retry284>now);
+qty=200;assert(!run283());c.altar.retry284=0;
 assert(run283());assert.equal(clicks,1);assert(!run283());assert.equal(clicks,1);
 pts=200;assert(!run283());iron283.qty=500;assert(run283());assert.equal(clicks,2);
 assert(!run283());pts=0;assert(run283());assert.equal(c.altar.last283.qty,200);assert.equal(clicks,2);
 console.log('Oferta, reserva, divergência, confirmação de estoque, bloqueio de repetição e resgate OK');
+const plan284=patch=>c.series284({p:.43,fee:100,budget:500,bars:700,cost:8,boards:Infinity,rate:0,used:0,fragile:false,gain:-.06,pix:false,...patch});
+assert.equal(plan284({}).count,5);
+assert(Math.abs(plan284({}).cumulative-.9398307943)<1e-8);
+assert.equal(plan284({p:.49,used:4}).count,1);
+for(const x of [{bars:530},{p:.34},{fee:0},{budget:100},{boards:1},{used:5},{pix:true},{gain:-.5}])assert.equal(plan284(x),null);
+assert.equal(plan284({bars:564,rate:10}).count,5);
+assert.equal(c.supply284({production275:{at:now,queue:[{metal:'Diamante',seconds:30,qty:300}]}},'Diamante',now),120);
+assert.equal(score({name:'Lingote de Ferro',valuable:true,sales:null}).decision,'Altar');
+assert.equal(score({name:'Lingote de Ferro',valuable:true}).decision,'Pix');
+console.log('Diamante adaptativo, limite, proteção do Pix e desempate do ferro OK');

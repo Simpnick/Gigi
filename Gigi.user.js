@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.3
+// @version      2.8.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.3';
+    host.dataset.version = '2.8.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2575,6 +2575,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         $('#bars283').checked=altar.bars283===true;
         $('#bars283').onchange=e=>{
           altar.bars283=e.isTrusted&&e.target.checked;
+          if(altar.bars283)altar.hold284=null;
           e.target.checked=altar.bars283;
           mods.save();
         };
@@ -2652,26 +2653,27 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           el,name:'Lingote de '+txt(el.querySelector('span')),qty:num(el.querySelector('small'))
         }));
         const pause=()=>{
-          altar.bars283=false;altar.job283=null;
+          altar.bars283=false;altar.hold284={at:now,job:altar.job283,points:n,reason:'resultado da oferta ou resgate incerto'};altar.job283=null;
           const check=shadow.querySelector('#bars283');if(check)check.checked=false;
           update('Mineração pausada · confira o altar antes de reativar');notice(altar.status);
           return false;
         };
+        if((!job||job.phase==='ready')&&altar.retry284>now)return false;
         if(job){
           if(job.phase==='redeem'&&n===0){
             altar.job283=null;altar.last283={...job,confirmed:now};
             update('Bônus de mineração confirmado · '+job.name+' ×'+job.qty);
             notice(altar.status);return true;
           }
-          if(job.phase==='offer'&&n===job.target&&stock.some(x=>x.name===job.name&&x.qty===job.left)){
+          if(job.phase==='offer'&&n===job.target&&stock.some(x=>x.name===job.name&&x.qty>=job.left&&x.qty<job.left+job.qty)){
             job.phase='ready';job.time=now;update('Oferta confirmada · '+n+' lingotes');
           }
-          if(now-job.time>90000)return pause();
+          if(job.phase!=='ready'&&now-job.time>90000)return pause();
           if(job.phase!=='ready'||!altar.bars283||n!==job.target)return false;
         }
-        if(altar.bars283!==true||!player()||!(hudStock()>escapeStock()+2))return false;
+        if(altar.bars283!==true||altar.hold284||!player()||!(hudStock()>escapeStock()+2))return false;
         const row=job?null:plan283(studyRows282(now),stock,n);
-        if(!job&&(!row||altarTier()<0||row.reserve!==(altarMats[altarTier()+1]===row.name.slice(11)?524:500)))return false;
+        if(!job&&(!row||row.name!=='Lingote de Ferro'||altarTier()<0||row.reserve!==(altarMats[altarTier()+1]===row.name.slice(11)?524:500)))return false;
         const pick=job?root.querySelector('button[data-a=altmred]'):stock.find(x=>x.name===row.name)?.el;
         if(!pick?.offsetWidth||pick.disabled||points()!==n||
           (job?txt(pick)!=='Resgatar':pick.title!==row.name||!altarMats.includes(row.name.slice(11))))return false;
@@ -2682,7 +2684,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const abort=()=>{
           const cancel=box?.querySelector('button[data-a=mclose]');
           if(txt(cancel)==='Cancelar')cancel.click();
-          return pause();
+          if(job?.phase==='ready'){job.time=now;altar.retry284=now+300000;update('Resgate pendente · nova leitura em 5 min');return false;}
+          altar.retry284=now+300000;
+          altar.note284='Oferta não confirmada · janela divergente · nova leitura em 5 min';
+          update(altar.note284);return false;
         };
         if(!modal.offsetWidth||!yes?.offsetWidth||yes.disabled||!player()||points()!==n)return abort();
         if(job){
@@ -4105,14 +4110,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function previewCraft(group, options, budget, note) {
         const rows = options.map(o => {
           const v = o.projection, p = v.model.chance;
-          const can = Math.max(0, Math.min(Math.floor(budget / o.fee),
-            ...v.materials.map(m => Math.floor(m.have / m.qty))));
+          const can = Math.max(0, Math.min(o.attempts??Infinity,Math.floor(budget / o.fee),
+            ...v.materials.map(m => Math.floor((m.have-(m.keep||0)) / m.qty))));
           const cases = [...new Set([1, Math.min(3,can), Math.min(5,can)])]
             .filter(i => i > 0 && i <= can).map(i => {
               const x = scenario(o.fee,p,i);
               return (i===1?'1 tentativa':'Até '+i+' tentativas')+' · '+forgePct(x.prob)+' · até '+fmt(x.cap)+' ouro';
             });
-          return {name:o.name||o.r[7],price:o.fee,probability:forgePct(p),info:[v.model.stat+' · típico +'+forgePct(v.gain),
+          return {name:o.name||o.r[7],price:o.fee,probability:forgePct(p),info:[v.model.stat+' · típico '+forgePct(v.gain),
             'Jogo '+forgePct(v.model.base)+' · estimativa '+forgePct(p)+' · '+v.model.n+' amostras',
             v.materials.map(m=>m.qty+' × '+m.name).join(' + '),...cases].join('\n')};
         });
@@ -4151,7 +4156,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           (actual!==null?' · '+ticket.stat+' '+(actual>=0?'+':'')+forgePct(actual):''):
           broken?'Quebra indicada pelo jogo':fresh.length>1?'Várias peças novas':'Sem peça identificada';
         const result={ at:now, started:test.at, key:ticket.key, base:ticket.base, win,
-          text:test.name+' · chance prevista '+forgePct(ticket.chance)+' · ganho típico +'+forgePct(ticket.gain)+
+          text:test.name+' · chance prevista '+forgePct(ticket.chance)+' · ganho típico '+forgePct(ticket.gain)+
           '\n'+outcome };
         ticket.done=true;
         craftLab.pending??=[];
@@ -5676,7 +5681,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
 
         // A prévia do jogo já desconta a quebra. A peça atual é mantida em caso de perda.
         // Aproximação usando o ganho típico, sem presumir que todo sucesso seja igual.
-        function forgeProjection(recipe, fee, chance, gain, priority, stat, ref) {
+        function forgeProjection(recipe, fee, chance, gain, priority, stat, ref, trial=null,adaptive=false) {
           const materials = [{ name: recipe[3], have: num(recipe[1]), qty: num(recipe[2]) }];
           if (recipe[5])
             materials.push({ name: 'Tábua', have: num(recipe[4]), qty: num(recipe[5]) });
@@ -5685,7 +5690,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               Number.isSafeInteger(fee) &&
               fee > 0 &&
               Number.isFinite(gain) &&
-              gain > 0 &&
+              (gain > 0 || trial) &&
               chance > 0 &&
               chance <= 100
             ) ||
@@ -5698,14 +5703,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             )
           )
             return null;
+          if(adaptive)materials[0].keep=524;
           const model=craftModel(recipe[7],stat,ref,chance/100),
             p=model.chance, weighted = p * gain,
             scarcity = Math.max(...materials.map((m) => m.qty / m.have));
           const pct = (x) => (100 * x).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
           return {
             materials,
-            model, gain, score: (weighted * priority) / (fee * (1 + scarcity)),
-            benefit:
+            model, gain, score: ((trial?Math.max(.001*p,weighted):weighted) * priority) / (fee * (1 + scarcity)),
+            benefit:trial?stat+' · típica '+pct(gain)+' · até '+trial.count+' tentativas · '+pct(trial.cumulative)+' de melhorar se independentes':
               stat +
               ' +' +
               pct(gain) +
@@ -5969,9 +5975,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 delta = decimal(row[2].replace(/( s|%)$/, '')),
                 typical = Math.abs(decimal(row[1].replace(/( s|% de dano)$/, '')));
               if (!(chance >= 0 && chance <= 100)) return fail('chance desconhecida.');
-              if (chance < c.chance)
+              const adaptive=metal==='Diamante'&&c.adaptive284===true;
+              if (chance < c.chance&&!adaptive)
                 return fail('chance ' + chance + '%, mínimo ' + c.chance + '%.');
-              if (!(delta > 0 && typical > delta))
+              if (!((delta>0||adaptive)&&typical>0&&typical>delta))
                 return fail('sem ganho previsto em ' + stat + '.');
               let gain = delta / (typical - delta);
               if (t.slot === 'Arma' && !text.includes('a fila da formação')) {
@@ -5981,9 +5988,22 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 gain = (typical * rate) / ((typical - delta) * old) - 1;
               }
 
-              const fragile = build?.role === 'Sobrevivência';
+              const fragile = build?.role === 'Sobrevivência'||(adaptive&&state.mapAdvance?.ermosReason260?.includes('recuo'));
               const minimum = fragile && stat === 'Tempo até cair' ? 0.01 : 0.02;
-              if (!Number.isFinite(gain) || gain + 1e-10 < minimum)
+              let trial=null;
+              if(adaptive){
+                if(!(hudStock()>escapeStock()+2)||mapa.inErmos260()||policy.pending)return fail('aguardando margem de poções e bancada segura.');
+                const now=Date.now(),used=(c.trials284||[]).filter(r=>r.slot===t.slot&&r.at>now-86400000).length;
+                const rate=supply284(c,metal,now);
+                const pix=market284(now);
+                if(chance<c.chance||gain+1e-10<minimum){
+                  trial=series284({p:Math.min(chance/100,craftModel(name,stat,t,chance/100).chance),
+                    fee,budget,bars:num(recipe[1]),cost:num(recipe[2]),rate,used,fragile:fragile&&t.slot!=='Arma',gain,pix,
+                    boards:recipe[5]?Math.floor(num(recipe[4])/num(recipe[5])):Infinity});
+                  if(!trial)return fail('chance '+chance+'% · série sem margem ou limite diário por espaço ('+used+' usadas).');
+                }else if(num(recipe[1])-num(recipe[2])<524)return fail('reserva para a próxima armadura.');
+              }
+              if (!Number.isFinite(gain) || (!trial&&gain + 1e-10 < minimum))
                 return fail('ganho em ' + stat + ' abaixo de ' + Math.round(100 * minimum) + '%.');
               if (t.slot === 'Amuleto' && position === 'Atrás' && !/Ataque\t[\d.]+\t\+/.test(text))
                 return fail('sem ganho de ataque na retaguarda.');
@@ -6005,7 +6025,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               )
                 return fail('botão Forjar indisponível.');
               return {
+                trial,
                 attempts: Math.min(
+                  trial?.count??Infinity,
                   Math.floor(budget / fee),
                   Math.floor(num(recipe[1]) / num(recipe[2])),
                   recipe[5] ? Math.floor(num(recipe[4]) / num(recipe[5])) : Infinity,
@@ -6034,7 +6056,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                         ? 0.8
                         : 1
                     : priority,
-                  stat,t,
+                  stat,t,trial,adaptive,
                 ),
               };
             }
@@ -6066,7 +6088,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 check = inspect(t, kind, i);
               if (
                 !check ||
-                check.fee !== best.fee ||
+                check.fee !== best.fee || check.chance!==best.chance || !!check.trial!==!!best.trial ||
                 check.name !== best.name ||
                 !player() ||
                 !c.forge ||
@@ -6090,6 +6112,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if (!debit('Forja', check.fee))
                 return wait('Saldo, receita ou seleção mudou. Reavaliando no próximo ciclo.');
               c.craftAt = Date.now();
+              if(check.trial){
+                c.trials284=(c.trials284||[]).filter(r=>r.at>c.craftAt-86400000);
+                c.trials284.push({at:c.craftAt,slot:t.slot,name:check.name,chance:check.chance,fee:check.fee,qty:check.qty,stat:check.stat});
+              }
               c.craftPending = {
                 partner:t.partner,prediction:t.partner?null:craftTicket(check.projection,t),
                 at: c.craftAt,
@@ -7392,7 +7418,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 ...gearNames.filter((x) => x !== 'Picareta'),
               ]) +
               field('chance', 'Chance mínima de melhoria (%)', 1, 100) +
-              '<p>Tentativas conforme o ouro livre e os materiais, sem limite acumulado. Intervalo mínimo de 2 minutos, sem catalisador. Usa o saldo livre da banca. Compara dano, resistência ou tempo até cair. A prévia não garante a melhoria.</p>',
+              '<label><input type="checkbox" name="adaptive284" '+(c.adaptive284?'checked':'')+'> Diamante adaptativo</label>'+
+              '<p>Permite até 5 tentativas abaixo da regra normal por espaço em 24 h, com 524 lingotes reservados. A chance acumulada supõe tentativas independentes. Uma peça por vez. Intervalo mínimo de 2 minutos, sem catalisador. Usa o saldo livre da banca. Compara dano, resistência ou tempo até cair. A prévia não garante a melhoria.</p>',
             refine:
               '<label><input type="checkbox" name="autoRefine" ' +
               (c.autoRefine ? 'checked' : '') +
@@ -7451,6 +7478,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                   draft[name] = ['effect', 'focus', 'refSlot', 'enSlot'].includes(name)
                     ? value
                     : Number(value);
+              if(k==='forge')draft.adaptive284=form.elements.adaptive284.checked;
               if (k === 'refine') draft.autoRefine = form.elements.autoRefine.checked;
               if (k === 'ench') draft.autoEnchant = form.elements.autoEnchant.checked;
               if (
@@ -7622,6 +7650,30 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return false;
       }
       let bagWindow271=0,bagDue270=Date.now()+5000, pending270=null;
+      function series284({p,fee,budget,bars,cost,boards,rate,used,fragile,gain,pix}){
+        if(![fee,budget,bars,cost,used].every(Number.isSafeInteger)||fee<=0||cost<=0||used<0||
+           !(p>=.35&&p<=1)||!(gain>=-.20)||!Number.isFinite(gain))return null;
+        const free=bars-524;
+        const cap=pix?2:free>=5*cost&&(rate>=cost||free>=12*cost)?5:3;
+        const count=Math.min(cap-used,Math.floor(free/cost),Math.floor(budget/fee),boards);
+        if(!Number.isSafeInteger(count)||count<1)return null;
+        const goal=pix ? .90 : fragile ? .78 : .82;
+        const cumulative=1-(1-p)**count;
+        if(1-(1-p)**(used+count)<goal)return null;
+        return {count,cumulative,cap,keep:524};
+      }
+      function supply284(w,metal,now){
+        const q=w?.production275;
+        if(!q||q.stalled||!(now>=q.at&&now-q.at<180000)||!Array.isArray(q.queue))return 0;
+        return q.queue.reduce((n,r)=>n+(r.metal===metal&&r.seconds>0&&r.qty>0?
+          Math.min(r.qty,3600/r.seconds):0),0);
+      }
+      function market284(now){
+        const s=watchBook.slices.sbrl;
+        if(!s||!(now>=s.at&&now-s.at<1800000)||s.asks.partial||s.sales.partial)return true;
+        return demand270(now,604800000,'brl').some(x=>x.name==='Lingote de Diamante'&&x.recurring);
+      }
+
       function score282(x,w){
         const keep=Math.max(0,w.keep),pix=Math.max(0,w.pix),xp=Math.max(0,w.xp);
         const excess=Math.max(0,x.stock-x.reserve),need=x.need;
@@ -7634,9 +7686,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const liquidity=tradable?Math.min(1,r.n/6)*.3+Math.min(1,r.people/4)*.3+
           (1-r.pct/100)*.2+Math.min(1,net/1000)*.2:0;
         const scarcity=1-Math.min(1,excess/Math.max(1,(need||1)*3));
+        const abundant=x.name==='Lingote de Ferro'&&x.complete&&!r?.recurring&&excess>=need&&need>0;
         const profit=tradable&&!x.blocked&&x.fresh?pix*liquidity:0;
         const progress=canOffer?xp*(.55+.25*Math.min(1,x.hours/24)+.2*x.activity)*
-          (x.valuable ? .65 : 1):0;
+          (x.valuable ? (abundant ? .90 : .65) : 1):0;
         const reserve=keep*(.4+.4*scarcity+.2*(!x.complete||!r?.recurring?1:0));
         const scores=[reserve,profit,progress].map(Math.round);
         const rank=[0,1,2].sort((a,b)=>scores[b]-scores[a]);
@@ -7679,6 +7732,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           const market=!t&&gold.find(v=>v.name===x.name&&v.recurring);
           const facts={...x,activity,fee,complete,fresh,sales:r,floor,valuable:!!market};
+          if(!t){
+            if(x.name!=='Lingote de Ferro')facts.blocked='preservar materiais para forja e mercado';
+            else if(altar.last283?.confirmed>now-8*3600000||document.querySelector('#rBoost [data-bk="altm"]'))
+              facts.blocked='bônus de mineração ainda ativo';
+            else if(!complete)facts.blocked='aguardando mercado Pix completo';
+            else if(supply284(state.workshop,'Ferro',now)>0)facts.activity=Math.max(.5,activity);
+          }
           const result=score282(facts,weights);
           const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
           const detail=[x.label||x.name+' ×'+x.stock,result.reason,
