@@ -77,3 +77,13 @@ No painel inicial, abra **Radar de mercado** para ver as amostras de ouro e Pix 
 A tela considera leituras feitas nos últimos 30 minutos. A idade da venda vem do jogo. Os números contam linhas visíveis e podem cobrir apenas parte da loja. A Gigi mantém a última amostra por categoria e moeda e até 360 resumos recentes limitados por tamanho. Janelas sobrepostas não são somadas.
 
 Para sugerir preço bruto, o radar busca concorrentes pelo nome, pela forja e pela nota aproximada da peça na mochila. O histórico não confirma a forja. A referência exige três vendas comparáveis, amostras completas e preço próximo da mediana. Confira os atributos e as taxas antes de decidir. O radar não compra, publica, edita nem cancela anúncios. As demais automações mantêm seus próprios ajustes.
+
+### Vendas globais e progressão na versão 2.7.0
+
+O radar intercala materiais em ouro e Pix com as demais categorias. O painel mostra a mediana ponderada por unidades e a participação do maior comprador. A demanda é recorrente quando há pelo menos três vendas, dois compradores e uma pausa de uma hora ou mais entre grupos de compras. Uma participação de 70% ou mais sinaliza concentração. Uma oferta sem venda confirmada não gera recomendação de preço em reais.
+
+O histórico local de materiais guarda até 1.800 registros por personagem durante até sete dias, com identificadores locais em vez dos nomes dos participantes. A reconciliação usa os horários arredondados pelo jogo. O histórico pode ser parcial ou aproximado. A amostra de ouro destaca 24 horas. A de Pix considera sete dias e desconta 10% antes da tarifa do meio de pagamento. O radar não anuncia.
+
+A seção de altares simula o bônus de mineração pelo menor material elegível, com reserva sugerida de 500 lingotes. Não oferece lingotes nem resgata o bônus. A automação anterior do altar de equipamentos continua com seu ajuste próprio.
+
+A abertura de baús gratuitos vem ligada. A Gigi abre os baús conhecidos da mochila e os disponíveis no cofre, guarda o resultado e mostra o último prêmio. Desative a opção no radar se quiser acumular baús. Não compra baús ou chaves. Os equipamentos recebidos seguem as regras de inventário já configuradas.

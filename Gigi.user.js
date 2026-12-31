@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.6.9
+// @version      2.7.0
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.9';
+    host.dataset.version = '2.7.0';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7315,6 +7315,209 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const prev = JSON.parse(GM_getValue(watchKey,''));
         if(prev?.slices && Array.isArray(prev.trend) && Number.isInteger(prev.next)) watchBook=prev;
       } catch {}
+      // Mesmo negócio reaparece no histórico com idade arredondada. Uma linha por
+      // negócio observado, com correspondência um a um por intervalo de tempo.
+      function party270(text){
+        if(!text)return '';
+        let n=2166136261;
+        for(const ch of account+'|'+text)n=Math.imul(n^ch.charCodeAt(0),16777619);
+        return (n>>>0).toString(36);
+      }
+      function record270(sample){
+        const now=sample.at, log=(watchBook.deals270||[]).filter(x=>now-x.hi<7*86400000);
+        const used=new Set();
+        for(const r of sample.sales.rows){
+          const parts=[...r.age.matchAll(/(\d+)\s*(min|d|h|s)\b/g)];
+          if(!parts.length||!r.buyer||!Number.isSafeInteger(r.qty)||!Number.isSafeInteger(r.price)||r.price<1)continue;
+          const secs=parts.reduce((v,m)=>v+Number(m[1])*({d:86400,h:3600,min:60,s:1})[m[2]],0);
+          if(secs>=604800)continue;
+          const width=secs>=86400?3600:secs>=3600?60:1;
+          const lo=now-(secs+width+2)*1000,hi=secs<=60?now:now-(secs-3)*1000;
+          const old=log.find(x=>!used.has(x)&&x.cur===sample.cur&&x.name===r.name&&
+            x.buyer===r.buyer&&x.seller===r.seller&&x.qty===r.qty&&x.price===r.price&&lo<=x.hi&&hi>=x.lo);
+          if(old){
+            old.lo=Math.max(old.lo,lo);old.hi=Math.min(old.hi,hi);used.add(old);
+          }else{
+            const {name,price,qty,buyer,seller}=r;
+            const row={cur:sample.cur,name,price,qty,buyer,seller,lo,hi};
+            log.push(row);used.add(row);
+          }
+        }
+        watchBook.deals270=log.sort((a,b)=>b.hi-a.hi).slice(0,1800);
+      }
+      function demand270(now,span,cur){
+        const groups=new Map();
+        for(const x of watchBook.deals270||[]){
+          if(x.cur!==cur||x.hi<now-span||x.hi>now+3000)continue;
+          if(!groups.has(x.name))groups.set(x.name,[]);
+          groups.get(x.name).push(x);
+        }
+        return [...groups].map(([name,rows])=>{
+          let qty=0,bursts=0,prev=-Infinity;
+          const users=new Map();
+          for(const x of rows.sort((a,b)=>a.hi-b.hi)){
+            if(x.hi-prev>=3600000)bursts++;
+            prev=x.hi;qty+=x.qty;users.set(x.buyer,(users.get(x.buyer)||0)+x.qty);
+          }
+          const pct=Math.round(100*Math.max(...users.values())/qty);
+          let sum=0;
+          const price=rows.sort((a,b)=>a.price-b.price).find(x=>(sum+=x.qty)>=qty/2).price;
+          const recurring=users.size>=2&&bursts>=2&&rows.length>=3;
+          return {name,qty,n:rows.length,people:users.size,bursts,pct,price,recurring};
+        }).sort((a,b)=>Number(b.recurring)-Number(a.recurring)||b.people-a.people||b.n-a.n);
+      }
+      function market270(now){
+        const day=86400000,gold=demand270(now,day,'ouro'),week=demand270(now,7*day,'ouro');
+        const pix=demand270(now,7*day,'brl'),fmt=n=>n.toLocaleString('pt-BR');
+        const brl=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+        const fresh=k=>{const s=watchBook.slices[k];return s&&now-s.at<1800000?s:null};
+        const g=fresh('souro'),p=fresh('sbrl');
+        const offers=(s,name)=>s?.asks.rows.filter(r=>r.name===name)||[];
+        const floor=(s,name)=>Math.min(...offers(s,name).map(x=>x.price));
+        const row=r=>r.name+' · '+fmt(r.qty)+' un. · '+r.n+' vendas · '+r.people+' compradores · maior '+r.pct+'% · mediana '+fmt(r.price)+' ouro'+(r.pct>=70?' · concentrada':'');
+        const list=dayRows=>dayRows.map(r=>(r.recurring?'Recorrente · ':'Pontual · ')+row(r)).join('\n')||'Sem registros identificados.';
+        const chances=pix.map(r=>{
+          const low=floor(p,r.name),min=Math.ceil(500/r.price);
+          const price=r.price*min, valid=price<=100000;
+          const status=!p?'Atualizar vitrine':p.asks.partial||p.sales.partial?'Amostra parcial':!valid||!r.recurring||r.pct>=70?'Amostra fraca':
+            low<r.price?'Concorrência abaixo da mediana':'Avaliar venda';
+          return status+' · '+r.name+' · '+r.n+' vendas · '+r.people+' compradores · mediana '+brl(r.price)+
+            (p&&Number.isFinite(low)?' · oferta '+brl(low):'')+(valid?' · '+min+' un. por '+brl(price)+' · '+brl(price-Math.round(price*.10))+' antes da tarifa Pix':' · fora da faixa');
+        });
+        if(p)for(const r of gold.filter(x=>x.recurring&&!pix.some(y=>y.name===x.name))){
+          const value=floor(p,r.name);
+          chances.push('Só ouro confirmado · '+r.name+' · '+(Number.isFinite(value)?'pedido Pix '+brl(value):'sem oferta Pix visível')+' · sem venda em reais observada');
+        }
+        const lines=gold.filter(x=>x.recurring).map(r=>{
+          const low=floor(g,r.name);
+          return row(r)+(g?(Number.isFinite(low)?' · oferta '+fmt(low):' · sem concorrente visível'):'');
+        });
+        const view=(id,t)=>{const el=shadow.querySelector('#'+id);if(el)el.textContent=t};
+        view('gold270',lines.join('\n')||'Aguardando demanda recorrente em ouro.');
+        view('pix270',(!p?'Leitura de Pix pendente ou antiga. ':!pix.length?'Nenhuma venda Pix de material observada. ':'')+chances.join('\n'));
+        view('history270','Últimas 24 h\n'+list(gold)+'\n\nÚltimos 7 dias observados\n'+list(week));
+        view('coverage270',[['Ouro',g],['Pix',p]].map(([name,x])=>name+' · '+(x?new Date(x.at).toLocaleTimeString('pt-BR')+' · '+x.sales.rows.length+'/'+x.sales.total+' vendas'+(x.sales.partial||x.asks.partial?' · parcial':''):'aguardando')).join('\n'));
+        host.dataset.globalSales=String(gold.reduce((n,x)=>n+x.n,0));
+        host.dataset.recurrent=String(lines.length);
+        host.dataset.pixSales=String(pix.reduce((n,x)=>n+x.n,0));
+        host.dataset.pixRead=p?'ok':'pendente';
+      }
+      let bagDue270=Date.now()+5000, pending270=null;
+      function bagPaint270(){
+        const a=watchBook.altar270, box=shadow.querySelector('#mining270'), c=shadow.querySelector('#chests270');
+        if(c)c.textContent=(watchBook.chests270||'Aguardando mochila')+(watchBook.prize270?' · Último prêmio '+watchBook.prize270:'');
+        if(!a)return;
+        host.dataset.altarPoints=String(a.points);
+        host.dataset.miningPoints=String(a.mining);
+        host.dataset.chests=String(a.chests);
+        host.dataset.opened=String(watchBook.opened270||0);
+        const steps=[[200,8],[500,24],[1000,60],[2000,144],[4000,336]];
+        const basic=[50,125,250,500,1000].find(x=>x>a.points);
+        const line='Altar de equipamento · '+a.points+'/1.000 pontos'+(basic?' · faltam '+(basic-a.points)+' para '+basic:'');
+        const levels=steps.map(([n,h])=>n+' → '+h+'h').join(' · ');
+        const stock=a.stock.map(x=>x.name+' '+x.qty).join(' · ');
+        const cheapest=a.stock[0],left=4000-a.mining;
+        const target=cheapest&&steps.filter(([n])=>n>a.mining&&n-a.mining<=Math.max(0,cheapest.qty-500)).at(-1);
+        const tip=!left?'Barra cheia. Confira a duração ativa antes de resgatar.':
+          !cheapest?'Sem lingotes elegíveis.':target?'Avaliar '+(target[0]-a.mining)+' de '+cheapest.name+' para '+target[1]+'h, reservando 500.':
+          'Acumular '+cheapest.name+' antes de oferecer. Reserva sugerida de 500.';
+        if(box)box.textContent=line+'\nMineração · '+a.mining+'/4.000 · +20% de XP\n'+stock+'\n'+tip+
+          '\n'+levels+'\nPrioridade pelo menor preço no NPC. Todos os lingotes aceitos valem igual. Só simulação.';
+      }
+      function inspect270(){
+        const now=Date.now();
+        if(now<bagDue270||!clearGame()||!player()||now-lastMove<5000||backgroundStale()||
+          policy.pending||policy.wait||sales.pending||altar.pending||state.partnerWait||ownedFormation||
+          state.workshop.craftPending||ai.trial||bank.trial||mapa.inErmos260()||
+          ['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))return;
+        const fight=/lutando/i.test(document.querySelector('#rFight')?.textContent||'');
+        const v=mapa.vitals260();
+        const safe=(!fight&&document.querySelector('#hud .tl b')?.textContent.trim()==='Acampamento')||v&&now-v.at<4000&&v.percent>=75&&!v.risk&&!v.down&&hudStock()>escapeStock()+4;
+        const tab=document.querySelector('.tab[data-a=tab][data-k=mochila]'),p=document.querySelector('#panel');
+        if(!tab||!p||fight&&v?.down)return;
+        bagDue270=now+120000;
+        const sub=k=>p.querySelector('button[data-a=sub][data-g=moc][data-k="'+k+'"]');
+        const select=k=>{
+          if(sub(k)?.getAttribute('aria-pressed')==='false')sub(k).click();
+          return sub(k)?.getAttribute('aria-pressed')==='true';
+        };
+        const before=document.activeElement;
+        tab.click();
+        const orig=p.querySelector('[data-g=moc][aria-pressed=true]')?.dataset.k;
+        let sent=false;
+        try{
+          if(!['eq','mat','rar','bst','baus','altar'].includes(orig)||!select('altar'))return;
+          const text=el=>el?.textContent.trim()||'';
+          const number=el=>/^\d[\d.]*$/.test(text(el))?Number(text(el).replace(/\./g,'')):null;
+          const points=number(p.querySelector('.altbar + p b'));
+          const mining=number(p.querySelector('.altm .altbar + p b'));
+          const stock=[...p.querySelectorAll('.altm [data-a=altmpick]')].map(b=>({
+            name:text(b.querySelector('span')),qty:number(b.querySelector('small'))
+          })).filter(x=>altarMats.includes(x.name)&&x.qty>0).sort((a,b)=>altarMats.indexOf(a.name)-altarMats.indexOf(b.name));
+          if(!select('baus'))return;
+          const chests=[];
+          for(const row of p.querySelectorAll('.mosub .ritem')){
+            const b=row.querySelector('button[data-a=bopen][data-n="1"]');
+            const label=text(row.querySelector('b')),n=Number(label.match(/×\s*([\d.]+)/)?.[1].replace(/\./g,''));
+            if(!b||!/^bau_(p2|p3|p4|bb)$/.test(b.dataset.k)||!/^Baú/i.test(label)||!Number.isSafeInteger(n))continue;
+            chests.push({b,n,label});
+          }
+          const vault=p.querySelector('.mosub button[data-a=vopenall]');
+          const vaultCount=Number(text(vault).match(/^Abrir os ([\d.]+) do cofre$/)?.[1].replace(/\./g,''))||0;
+          const count=chests.reduce((n,x)=>n+x.n,0)+vaultCount;
+          if(points!=null&&mining!=null&&mining<=4000&&points<=1000)
+            watchBook.altar270={at:now,points,mining,stock,chests:chests.length?count:-1};
+          watchBook.chests270=chests.length?count+' baú(s) na mochila':'Não foi possível conferir os baús';
+          const choice=chests.find(x=>x.n>0&&!x.b.disabled&&text(x.b)==='Abrir'&&x.b.offsetWidth)||
+            (vaultCount&&vault.offsetWidth&&!vault.disabled?{b:vault,label:text(vault)}:null);
+          if(choice&&watchBook.autoChest270!==false&&safe&&player()&&!document.querySelector('#modal')?.offsetWidth){
+            const {b,label}=choice;
+            if(b!==vault&&/comprar|pagar|diamantes|chave|custo/i.test(b.closest('.ritem').textContent))return;
+            pending270={at:now,key:b.dataset.k,label,orig,vault:b===vault?vaultCount:0};
+            sent=true;watchBook.chests270='Aguardando prêmio · '+label;
+            b.click();
+          }else if(count>0)bagDue270=now+30000;
+        }finally{
+          if(!sent&&p.querySelector('.moc')&&player()){
+            if(orig)select(orig);
+            document.querySelector('.side [data-a=pclose]')?.click();
+            before?.focus?.({preventScroll:true});
+          }
+          bagPaint270();GM_setValue(watchKey,JSON.stringify(watchBook));
+        }
+      }
+      function finish270(){
+        const job=pending270,now=Date.now();
+        if(!job||!player())return;
+        const box=document.querySelector('#modal #rlBox');
+        if(now-job.at>30000||lastMove>job.at){
+          pending270=null;bagDue270=now+120000;
+          watchBook.chests270='Conferir resultado do baú';bagPaint270();return;
+        }
+        if(!box||(!job.vault&&box.querySelector('[data-a=bauinfo]')?.dataset.k!==job.key))return;
+        const done=box.querySelector('.rl-res button[data-a=mclose]');
+        if(!done){
+          if(job.skip!==box&&box.querySelector('#rlSkip')?.textContent.trim()==='Pular'){
+            job.skip=box;box.querySelector('#rlSkip').click();
+          }
+          return;
+        }
+        const prize=box.querySelector('.rl-res h3')?.textContent.trim();
+        if(!prize||done.textContent.trim()!=='Guardar'||!done.offsetWidth)return;
+        pending270=null;
+        done.click();
+        const p=document.querySelector('#panel');
+        if(p?.querySelector('.moc [data-g=moc][data-k=baus][aria-pressed=true]')){
+          if(job.orig!=='baus')p.querySelector('[data-g=moc][data-k="'+job.orig+'"]')?.click();
+          document.querySelector('.side [data-a=pclose]')?.click();
+        }
+        watchBook.opened270=(watchBook.opened270||0)+(job.vault||1);
+        watchBook.prize270=prize;watchBook.chests270='Prêmio guardado';
+        bagDue270=now+10000;stamp=0;
+        notice('Baú · '+prize);bagPaint270();GM_setValue(watchKey,JSON.stringify(watchBook));
+      }
+
+
       function watchRead(p, cat, cur, history) {
         const text = el => el?.textContent?.trim() || '';
         const count = text(p.querySelector(history?'.hs-cnt b':'.mc-cnt')).match(/[\d.]+/);
@@ -7342,7 +7545,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!valid||!name||!Number.isSafeInteger(amount)||amount<=0||!(qty>0)){skipped++;continue}
           const price=history?amount/qty:amount;
           const age=history?info.split('·')[0].trim():'';
-          rows.push({name,price,qty,grade,bright,forge,relic,age});
+          const row={name,price,qty,grade,bright,forge,relic,age};
+          if(history&&cat==='s'){
+            const ids=[...card.querySelectorAll('.hs-who .nt')].map(el=>party270(text(el)));
+            if(ids.length===2){row.seller=ids[0];row.buyer=ids[1]}
+          }
+          rows.push(row);
         }
         return {total,rows,partial:cards.length!==total||skipped>0};
       }
@@ -7413,6 +7621,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function watchPaint(){
         const now=Date.now(), lines=watchReport(now);
+        market270(now);bagPaint270();
         const detail=shadow.querySelector('#high268');
         if(detail){
           const high=[];
@@ -7447,6 +7656,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function watchCard(){
         const box=document.createElement('section');box.className='card';
         box.innerHTML='<strong>Radar de mercado · somente leitura</strong><p id="watch268" style="white-space:pre-line;line-height:1.55"></p><small>5 categorias por moeda · amostra dos últimos 30 min · vendas sem confirmação de forja</small><details><summary>Maiores vendas de equipamentos por moeda</summary><p id="high268" style="white-space:pre-line;line-height:1.5"></p></details>';
+        box.insertAdjacentHTML('beforeend','<div style="white-space:pre-line;line-height:1.55"><h3>Demanda recorrente · 24 h</h3><p id="gold270"></p><h3>Pix · 7 dias observados</h3><p id="pix270"></p><details><summary>Todos os materiais em ouro</summary><p id="history270"></p></details><small id="coverage270"></small><h3>Altares · simulação</h3><p id="mining270">Aguardando mochila</p><label><input type="checkbox" id="open270"> Abrir baús gratuitos da mochila</label><p id="chests270"></p></div>');
+        const toggle=box.querySelector('#open270');
+        toggle.checked=watchBook.autoChest270!==false;
+        toggle.onchange=()=>{watchBook.autoChest270=toggle.checked;bagDue270=0;GM_setValue(watchKey,JSON.stringify(watchBook))};
         queueMicrotask(watchPaint);
         return box;
       }
@@ -7460,12 +7673,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!v||now-v.at>4000||v.down||!(v.percent>=65)||v.risk||!(hudStock()>escapeStock()+2))return;
         }
         watchDue=now+35000;
-        const i=watchBook.next%10,cat=watchCats[Math.floor(i/2)],cur=i%2?'brl':'ouro';
-        watchBook.next=(i+1)%10;
+        // Revisar materiais entre as categorias de equipamentos, sem somar janelas repetidas.
+        const order=[8,9,0,1,2,3,8,9,4,5,6,7];
+        const pos=watchBook.pos270||0,i=order[pos],cat=watchCats[Math.floor(i/2)],cur=i%2?'brl':'ouro';
+        watchBook.pos270=(pos+1)%order.length;
         const sample=watchScan(cat,cur);
         host.dataset.watchStep=cat+'-'+cur+(sample?'-ok':'-pendente');
         if(sample){
           watchBook.slices[cat+cur]=sample;
+          if(cat==='s')record270(sample);
           watchBook.last=sample.at;
           // Guardar resumos por leitura, sem nomes de compradores ou vendedores.
           const top=part=>{
@@ -11571,7 +11787,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(now-lastTick259<2450)return;
         lastTick259=now;
         if(paused266())return;
+        if(pending270){guarded('Resultado do baú',finish270);return}
         guarded('Leitura e automação',tick);
+        guarded('Altar e baús',inspect270);
+        if(pending270)return;
         guarded('Radar de mercado',watchTick);
         guarded('Modo econômico',enterEco266);
       }
@@ -12080,6 +12299,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       signal.addEventListener('abort', () => hpObserver.disconnect(), { once: true });
       const rescueTimer = setInterval(() => {
         if (signal.aborted || !host.isConnected) return clearInterval(rescueTimer);
+        if(pending270){guarded('Resultado do baú',finish270);return}
         if(paused266()){guarded('Leitura econômica',pollEco266);return}
         trackHealth();
         if(document.hidden)backgroundPulse();else guarded('Recuo', mapa.rescue);
