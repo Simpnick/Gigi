@@ -280,3 +280,22 @@ for(const x of [{delta:-100},{reference:'x'},{includesPosition:false},{delta:-99
  assert(!c.better288(dps288,{...dps288,delta:-50,...x},{id:'w'}));
 assert(!c.better288(dps288,undefined,{id:'w'}));
 console.log('Reserva de DPS, exclusão do lote, empate e referência divergente OK');
+const owners289=[{id:'-1',worn:'hero',front:true},{id:'0',worn:'partner',front:false}];
+const am289=(id,a,b)=>({id,power:100,stats:{'-1':{reference:'hero',attack:a,crit:1,res:1},'0':{reference:'partner',attack:b,crit:1,res:1}}});
+const low289=am289('sell',-40,-30),both289=am289('both',20,30),second289=am289('second',5,-50);
+const pick289=(pool,exclude=[],item=low289)=>c.replacements289(item,owners289,pool,new Set(exclude));
+assert.equal(pick289([both289]),null);
+assert.deepEqual(Array.from(pick289([both289,second289])),['second','both']);
+assert.equal(pick289([both289,second289],['second']),null);
+assert.equal(pick289([low289,both289,am289('same',-40,-30)]),null);
+for(const patch of [{reference:'other'},{attack:NaN},{crit:0},{res:0},{crit:undefined}]){
+ const other=am289('other',10,-50);Object.assign(other.stats['-1'],patch);
+ assert.equal(pick289([both289,other]),null);
+}
+const mixed289=am289('mixed',-5,-7);mixed289.stats['-1'].crit=2;
+assert.equal(pick289([both289,second289],[],mixed289),null);
+const old289=am289('old',-10,-20);
+for(const row of Object.values(old289.stats)){row.crit=0;row.res=-1}
+assert.deepEqual(Array.from(pick289([],[],old289)),['hero','partner']);
+assert.equal(c.replacements289(low289,[],[],new Set()),null);
+console.log('Amuletos por personagem, alternativas únicas, empates, atributos e referências OK');

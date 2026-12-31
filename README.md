@@ -162,3 +162,9 @@ A compra de poções tem prioridade. Se o saldo ainda não refletir o débito do
 Com Vendas ao NPC ligada, a Gigi percorre uma página por ciclo a partir do fim da mochila e marca no máximo 15 peças identificadas individualmente na mesma página. O teto varia entre 5, 10 e 15 conforme a margem de poções e o ritmo de consumo. A seleção é cancelada se o novo limite ficar abaixo do tamanho do lote ou se a leitura ficar demorada. Preserva a partir da nota escolhida (até 3,5), peças especiais, candidatas ao altar, alternativas da equipe e peças com evidência comparável no mercado Pix. A leitura Pix deve estar completa e ter menos de 30 minutos. O monitor não cria anúncios.
 
 Confere a identificação e o valor do lote antes da venda definitiva. Dá prioridade às poções e aguarda a saída dos Ermos. Uma saída parcial ou incerta após 45 segundos pausa as vendas até revisão. O histórico indica as saídas da mochila com o valor previsto.
+
+### Amuletos por personagem na 2.8.9
+
+A limpeza compara as fichas de ataque, chance de crítico e resistência para o herói e cada companheiro. Só libera um amuleto quando cada personagem possui uma opção que não perde em nenhum desses atributos e melhora pelo menos um. As opções precisam ser distintas e permanecem fora do lote. Na escolha entre alternativas melhores, a frente prioriza resistência e a retaguarda prioriza ataque.
+
+O histórico serve para localizar fichas. A Gigi verifica novamente as alternativas no ciclo da venda. Empates, vantagens únicas, leituras incompletas, peças protegidas, possíveis ofertas ao altar e oportunidades no Pix permanecem guardados. Pode haver mais de um amuleto útil por personagem. A venda é exclusiva ao NPC.
