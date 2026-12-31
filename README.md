@@ -125,3 +125,11 @@ A extensão do Viewer pode testar Ermos 1 em segundo plano com sincronização r
 A reposição pode continuar após a confirmação do estoque mesmo quando o saldo abreviado demora a mudar. O painel do altar soma os pontos das peças exibidas e mostra os ossos encontrados. Essa leitura não seleciona itens.
 
 Na 2.7.9, a troca de poção preserva a janela de consumo. Cada intervalo usa seu preço, com o maior dos dois preços na transição. Uma lacuna de mais de 15 segundos invalida a cobertura. A recuperação de vida exige estabilidade antes da entrada e preserva a medição de XP da mesma área.
+
+### Versão 2.8.0
+
+Com cura adaptativa ligada e margem positiva, a Gigi prepara a equipe para Ermos 1 com o gatilho de cura em 70% e busca recuperar pelo menos 25% por poção. Nos Ermos, a compra começa antes de faltar estoque, respeitando a meta configurada. As proteções de recuo continuam ativas.
+
+Quando só há uma referência de XP direto na origem, a visita pode passar de três minutos se mantiver pelo menos 6% de vantagem em XP/h e o menor ganho estimado em ouro cobrir o consumo. Esse teste tem limite de dez minutos e exige a mesma equipe, nível e bônus. Uma comparação completa continua usando XP e ouro líquido.
+
+Com fornalha e altar habilitados, a Gigi prepara ferro para o próximo patamar de mineração, preservando 500 lingotes e a prioridade de equipamentos urgentes. A oferta de lingotes é simulada. O painel compara o valor do ferro no mercado, mostra o déficit de pontos e estima material para armadura no próximo nível de equipamento. Sugestões de preço exigem vendas recorrentes e uma amostra recente sem indicação de corte. A Gigi não publica anúncios a partir dessas sugestões.

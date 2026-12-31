@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.9
+// @version      2.8.0
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.9';
+    host.dataset.version = '2.8.0';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -4533,15 +4533,23 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         });
         h.prev=rates.slice();h.at=now;h.risk=forecast.risk;
       }
-      function chooseHeal256(rows,maxHp,budget,base,rate){
+      function prepare280(){
+        const m=state.mapAdvance,d=state.check278,now=Date.now();
+        if(!m?.enabled||!m.rescue||m.manualCamp||state.ermosPrefs260?.enabled===false||
+           !d?.active||d.stale||now<d.at||now-d.at>10000||d.at<watch255.start)return false;
+        return m.inErmos260||((latest?.hero||0)>=150&&d.risk===0&&d.ready>=60&&
+          now>=Math.max(m.saferUntil||0,m.ermosCooldown260||0,state.ermos260?.until||0)&&
+          d.hp>=50&&d.hp<90);
+      }
+      function chooseHeal256(rows,maxHp,budget,base,rate,prepare=false){
         const peak=Math.max(0,...rows.map(x=>x.peak)), low=Math.min(100,...rows.map(x=>x.min));
         const drops=rows.map(x=>x.drop).sort((a,b)=>b-a);
         // Um golpe isolado muda o gatilho. Picos repetidos pedem cura maior.
         const repeated=drops[1]||0;
         const urgent=low<=32||peak>=30;
-        const need=Math.min(75,Math.max(0,repeated*1.1,urgent?peak:0,low<=25?25:0,
+        const need=Math.min(75,Math.max(prepare?25:0,repeated*1.1,urgent?peak:0,low<=25?25:0,
           low<43&&rate>=36?20:0));
-        const trigger=Math.max(base,urgent||repeated>=18||low<=40?70:50);
+        const trigger=Math.max(base,prepare||urgent||repeated>=18||low<=40?70:50);
         const room=Math.min(100,100-trigger+Math.max(peak,repeated*.5));
         const options=healKinds256.map(([name,key,pct,cap])=>{
           const heal=Math.min(pct,cap*100/maxHp);
@@ -4570,7 +4578,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const b=finances(),free=Math.min(policy.cap,Math.max(0,b.gold-b.reserve));
         const maxHp=Math.max(...h.max.filter(Boolean));
         const rows=h.samples.concat(h.bucket);
-        const pick=chooseHeal256(rows,maxHp,free,h.base,policy.burn||0);
+        const pick=chooseHeal256(rows,maxHp,free,h.base,policy.burn||0,prepare280()&&
+          b.economy.ready&&b.economy.net>0&&free>=prices['Poção Média']*10);
         if(!pick){h.reason='Sem ouro livre para reposição. Reserva protegida.';return}
         if(rows.length<4&&!pick.urgent&&hudStock()>escapeStock()&&!h.selected)return;
         if(h.selected&&prices[h.selected]<=free&&pick.cost<prices[h.selected]&&
@@ -4654,6 +4663,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function healPlan() {
         if (!dynamicHeal()) return { low: policy.low, goal: policy.goal };
         const rate = Math.max(0, Math.min(240, policy.burn ?? 15));
+        if(state.mapAdvance?.inErmos260&&smart256()){
+          const plan=awayPlan(rate,policy.goal);
+          return {low:Math.min(policy.goal,Math.max(20,plan.low)),goal:plan.goal};
+        }
         if(document.hidden)return awayPlan(rate,policy.goal);
         const goal = Math.min(policy.goal, 10 + Math.max(10, Math.ceil(rate)));
         const low = Math.min(goal, 10 + Math.max(5, Math.ceil(rate / 3)));
@@ -5362,6 +5375,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(need){
             const d=needs[need]??={count:3,weight:80,label:'Melhorar picareta'};
             d.pickGoal=3;
+          }
+          const stock=state.oficina?.stock?.Ferro;
+          const iron=iron280(watchBook.altar270,Date.now(),stock?.bars);
+          if(altar.enabled&&iron?.missing>0&&stock.ore>0){
+            const d=needs.Ferro??={count:0,weight:20,label:'Preparar ferro para o altar'};
+            d.count=Math.max(d.count,iron.goal);
           }
           return needs;
         }
@@ -7449,6 +7468,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return {name,qty,n:rows.length,people:users.size,bursts,pct,price,recurring};
         }).sort((a,b)=>Number(b.recurring)-Number(a.recurring)||b.people-a.people||b.n-a.n);
       }
+      function quote280(r,floor,complete){
+        if(!complete||!r.recurring||!Number.isSafeInteger(r.price)||r.price<1)return;
+        const unit=Math.min(r.price,Number.isFinite(floor)?floor:r.price);
+        if(!Number.isSafeInteger(unit)||unit<1||unit<r.price*.85)return;
+        const qty=r.cur==='brl'?Math.ceil(500/unit):1;
+        if(r.cur==='brl'&&unit*qty>100000)return;
+        return {unit,qty,limited:r.pct>=70};
+      }
       function market270(now){
         const day=86400000,gold=demand270(now,day,'ouro'),week=demand270(now,7*day,'ouro');
         const pix=demand270(now,7*day,'brl'),fmt=n=>n.toLocaleString('pt-BR');
@@ -7464,7 +7491,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const price=r.price*min, valid=price<=100000;
           const status=!p?'Atualizar vitrine':p.asks.partial||p.sales.partial?'Amostra parcial':!valid||!r.recurring||r.pct>=70?'Amostra fraca':
             low<r.price?'Concorrência abaixo da mediana':'Avaliar venda';
-          return status+' · '+r.name+' · '+r.n+' vendas · '+r.people+' compradores · mediana '+brl(r.price)+
+          const q=quote280({...r,cur:'brl'},low,p&&!p.asks.partial&&!p.sales.partial);
+          return status+' · '+r.name+(q?' · simular '+q.qty+' por '+brl(q.qty*q.unit):'')+' · '+r.n+' vendas · '+r.people+' compradores · mediana '+brl(r.price)+
             (p&&Number.isFinite(low)?' · oferta '+brl(low):'')+(valid?' · '+min+' un. por '+brl(price)+' · '+brl(price-Math.round(price*.10))+' antes da tarifa Pix':' · fora da faixa');
         });
         if(p)for(const r of gold.filter(x=>x.recurring&&!pix.some(y=>y.name===x.name))){
@@ -7473,7 +7501,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
         const lines=gold.filter(x=>x.recurring).map(r=>{
           const low=floor(g,r.name);
-          return row(r)+(g?(Number.isFinite(low)?' · oferta '+fmt(low):' · sem concorrente visível'):'');
+          const q=quote280(r,low,g&&!g.asks.partial&&!g.sales.partial);
+          return row(r)+(g?(Number.isFinite(low)?' · oferta '+fmt(low):' · sem concorrente visível'):'')+
+            (q?' · simular '+fmt(q.unit)+' ouro/un.'+(q.limited?' em lote pequeno':''):' · aguardar confirmação');
         });
         const view=(id,t)=>{const el=shadow.querySelector('#'+id);if(el)el.textContent=t};
         view('gold270',lines.join('\n')||'Aguardando demanda recorrente em ouro.');
@@ -7498,6 +7528,25 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         return false;
       }
       let bagWindow271=0,bagDue270=Date.now()+5000, pending270=null;
+      function iron280(a,now,bars){
+        if(!a||!(now>=a.at&&now-a.at<600000)||!Number.isInteger(a.mining)||a.mining<0||
+          !/aceita lingotes de Ferro pra cima/i.test(a.study?.rule||'')||!Number.isSafeInteger(bars)||bars<0)return;
+        const next=[200,500,1000,2000,4000].find(x=>x>a.mining);
+        if(!next)return;
+        const goal=500+next-a.mining;
+        return {goal,missing:Math.max(0,goal-bars),offer:next-a.mining};
+      }
+      function equipment280(level,items,stock){
+        if(!Number.isSafeInteger(level)||level<1)return '';
+        const i=altarLevels.findLastIndex(n=>n<=level),next=altarMats[i+1];
+        const armor={Capacete:5,Peitoral:8,'Calças':7,Botas:4};
+        const worn=items.filter(t=>t.equipped&&armor[t.slot]);
+        const gap=worn.filter(t=>altarMats.includes(t.material)&&altarMats.indexOf(t.material)<i);
+        const plan=gap.length?'Comparar '+gap.map(t=>t.slot).join(', ')+' de '+altarMats[i]+
+          ' · '+gap.reduce((n,t)=>n+armor[t.slot],0)+' lingotes para uma tentativa por peça. ':'';
+        return plan+(next?'Nv '+altarLevels[i+1]+' · '+next+' · faltam '+Math.max(0,24-(stock?.[next]?.bars||0))+
+          ' lingotes para uma tentativa de cada peça de armadura.':'Último material mapeado.');
+      }
       function bagPaint270(){
         const a=watchBook.altar270, box=shadow.querySelector('#mining270'), c=shadow.querySelector('#chests270');
         if(c)c.textContent=(watchBook.chests270||'Aguardando mochila')+(watchBook.prize270?' · Último prêmio '+watchBook.prize270:'');
@@ -7511,15 +7560,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const line='Altar de equipamento · '+a.points+'/1.000 pontos'+(basic?' · faltam '+(basic-a.points)+' para '+basic:'');
         const levels=steps.map(([n,h])=>n+' → '+h+'h').join(' · ');
         const stock=a.stock.map(x=>x.name+' '+x.qty).join(' · ');
-        const left=4000-a.mining;
-        const cheapest=a.stock.find(x=>x.qty>=left+500)||a.stock[0];
-        const target=cheapest&&steps.filter(([n])=>n>a.mining&&n-a.mining<=Math.max(0,cheapest.qty-500)).at(-1);
-        const tip=!left?'Barra cheia. Confira a duração ativa antes de resgatar.':
-          !cheapest?'Sem lingotes elegíveis.':target?'Avaliar '+(target[0]-a.mining)+' de '+cheapest.name+' para '+target[1]+'h, reservando 500.':
-          'Fundir mais '+Math.max(0,steps.find(([n])=>n>a.mining)[0]-a.mining+500-cheapest.qty)+' de '+cheapest.name+' para a próxima meta com reserva de 500.';
+        const iron=iron280(a,Date.now(),a.stock.find(x=>x.name==='Ferro')?.qty??0);
+        const price=demand270(Date.now(),86400000,'ouro').find(x=>x.name==='Lingote de Ferro'&&x.recurring)?.price;
+        const full=a.stock.find(x=>x.qty>=4500-a.mining);
+        const alternative=full&&a.mining<4000?'\nPara 336h, '+(4000-a.mining)+' de '+full.name+' com reserva de 500.':'';
+        const tip=a.mining===4000?'Barra cheia. Confira a duração antes do resgate.':!iron?'Aguardando leitura do ferro.':
+          (iron.missing?'Faltam '+iron.missing+' de ferro':'Ferro disponível')+' para oferecer '+iron.offer+' e preservar 500.'+
+          (price?' Valor bruto pela mediana de vendas: '+fmt(price*iron.offer)+' ouro.':'');
+        const potential=a.points+(a.study?.eligible||[]).reduce((s,n)=>s+n,0);
+        const gap=basic?'\nContando inclusive peças protegidas, '+(potential>=basic?'há pontos suficientes.':'faltam '+(basic-potential)+' pontos para '+basic+'.'):'';
         const study=a.study?'\nPeças disponíveis · '+a.study.eligible.length+' (+'+a.study.eligible.reduce((s,n)=>s+n,0)+' pontos) · Ossos: '+(a.study.bones??'?'):'';
-        if(box)box.textContent=line+study+'\nMineração · '+a.mining+'/4.000 · +20% de XP\n'+stock+'\n'+tip+
-          '\n'+levels+'\nPrioridade pelo menor preço no NPC. Todos os lingotes aceitos valem igual. Só simulação.';
+        if(box)box.textContent=line+study+gap+'\nMineração · '+a.mining+'/4.000 · +20% de XP\n'+stock+'\n'+tip+
+          alternative+'\n'+levels+'\nOferta de lingotes apenas simulada.\n'+equipment280(latest?.hero||state.hero,state.items||[],state.oficina?.stock);
       }
       function withoutStock271(){
         return document.querySelector('#hud .tl b')?.textContent.trim()==='Sem poções'&&
@@ -10307,7 +10359,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function createRadar260(){
         const memo=state.ermos260??={};
-        let anchor,prev,entered=0,stableAfter=0,choice={action:'stay',reason:'Medindo a caça atual.'};
+        let anchor,prev,baseline,entered=0,stableAfter=0,choice={action:'stay',reason:'Medindo a caça atual.'};
         const minute=60000,finite=Number.isFinite;
         const curve=(level,rows)=>{
           const i=rows.findIndex(r=>r[0]>=level);
@@ -10415,11 +10467,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(o.hp<90||o.stock<Math.max(o.minimum+4,12))return stay('Teste exige 90% de vida e poções de sobra.');
             if(!econ.ready||!(econ.net>0)||(fin.settling&&!fin.confirmedPotion)||(!measured&&!probe))
               return stay('Medindo o rendimento seguro na caça comum.');
-            if(fresh(test)&&test.at>home.at&&test.score!=null&&test.score<1.06)return stay('A caça comum ainda rende mais.');
+            if(fresh(test)&&test.at>(home?.at||0)&&test.score!=null&&test.score<1.06)return stay('A caça comum ainda rende mais.');
+            baseline=probe?{at:now,signature,xp:(anchor.left-p.left)*3600/seconds}:null;
             return decide('enter',probe?'Teste curto dos Ermos 1 com XP observado.':'Comparar os Ermos com a caça atual.');
           }
-          if((!fresh(home)||!home.confidence)&&now-entered>=180000)
+          if((!fresh(home)||!home.confidence)&&now-entered>=180000){
+            const v=o.visit;
+            const proven=baseline?.signature===signature&&entered>=baseline.at&&entered-baseline.at<15000&&
+              v&&Math.abs(v.start-entered)<10000&&v.seconds>=150&&v.seconds<600&&
+              Math.abs(v.start+1000*v.seconds-now)<10000&&finite(v.xp)&&v.xp*3600/v.seconds>=baseline.xp*1.06&&
+              finite(v.cost)&&v.cost>=0&&finite(v.gold?.[0])&&v.gold[0]>v.cost&&
+              econ.ready&&econ.net>0&&o.stock>o.minimum+2&&now-entered<600000;
+            if(proven)return stay('Ermos 1 · XP superior à origem e saldo positivo. Reavaliando a cada leitura.');
             return leave('Teste encerrado. Sem referência precisa para prolongar os Ermos.');
+          }
           if(!fresh(home)||home.net<=0){
             if(now-entered>6*minute)return leave('Voltar para medir a caça comum com esta equipe.');
             return stay('Medindo os Ermos com a nova equipe.');
@@ -10533,7 +10594,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           eco266.next=Math.max(eco266.next,watch255.start+240000);
         const finance=finances();
         const choice=radar260.observe({ermos:er,area,active,viewer,clock:huntClock255(document.querySelector('#cSess h4 small')?.textContent||''),
-          hp,stock,minimum,finance,unit,risk:er&&risk<0?0:risk,stale,rareGold:rareGold260(p,now),hidden:document.hidden});
+          hp,stock,minimum,finance,unit,visit:er&&visit263?state.lastErmos263:null,risk:er&&risk<0?0:risk,stale,rareGold:rareGold260(p,now),hidden:document.hidden});
         if(lastMode260!==er){lastMode260=er;lastDecision260=0}
         status260=choice?.reason||radar260.summary();
         state.check278={at:now,viewer,active,stale,risk,hp,stock,minimum,low:healPlan().low,

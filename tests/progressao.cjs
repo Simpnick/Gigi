@@ -90,7 +90,9 @@ assert.equal(trial(1,{hp:89}),'stay');
 assert.equal(trial(1,{risk:1}),'stay');
 assert.equal(trial(1),'enter');
 for(const s of [1,30,30,30,30,30])assert.equal(trial(s,{ermos:true,area:'Ermos'}),'stay');
-assert.equal(trial(30,{ermos:true,area:'Ermos'}),'leave');
+const visit={start:now-150000,seconds:180,xp:21000,cost:100,gold:[3000,3500]};
+assert.equal(trial(30,{ermos:true,area:'Ermos',visit}),'stay');
+assert.equal(trial(1,{ermos:true,area:'Ermos',visit:{...visit,cost:3100}}),'leave');
 Object.assign(c,{dynamicHeal:()=>true,healingType:()=>true,prices:{P:40},purchase256:()=>'P',healPlan:()=>({goal:25}),policy:{cap:10000}});
 vm.runInContext(section('function potionFunds','function noteBlock'),c);
 const money={settling:true,gold:10000,reserve:5000};
@@ -118,3 +120,25 @@ c.policy.pending={name:'G',initialHud:stock,n:10};stock+=9;now+=10000;c.sampleEc
 assert.equal(c.huntEconomy(1e6,true).used,4);
 now+=20000;c.sampleEconomy();assert.equal(c.huntEconomy(1e6,true).ready,false);
 console.log('Custo misto, reposição, lacuna e cobertura de 90 segundos OK');
+
+vm.runInContext([section('function iron280','function bagPaint270'),section('function quote280','function market270'),
+  section('function chooseHeal256','function monitorHeal256')].join('\n'),c);
+const alt={mining:0,at:now,study:{rule:'Sua mineração aceita lingotes de Ferro pra cima'}};
+assert.equal(c.iron280(alt,now,547).missing,153);
+assert.equal(c.iron280(alt,now,0).missing,700);
+assert.equal(c.iron280(alt,now+600001,0),undefined);
+assert.equal(c.iron280({...alt,mining:4000},now,0),undefined);
+assert.equal(c.iron280({...alt,study:{}},now,0),undefined);
+c.altarMats=c.mats.concat('Obsidiana','Ametista');
+c.altarLevels=[1,5,15,40,80,200,500,1000,2500];
+assert.match(c.equipment280(500,[{slot:'Botas',equipped:true,material:'Ouro'}],{}),/Botas de Esmeralda.*1000.*Obsidiana/);
+assert.match(c.equipment280(1000,[],{Ametista:{bars:10}}),/faltam 14 /);
+const sale={recurring:true,price:230,pct:81};
+assert.equal(c.quote280(sale,220,true).unit,220);
+assert.equal(c.quote280(sale,100,true),undefined);
+assert.equal(c.quote280(sale,230,false),undefined);
+assert.equal(c.quote280({...sale,price:3,cur:'brl'},3,true).qty,167);
+c.healKinds256=[['P','p',10,3500],['G','g',25,30000]];
+const heal=prep=>c.chooseHeal256([{peak:3,min:65,drop:3}],41000,8000,50,10,prep);
+assert.equal(heal(false).name,'P');assert.equal(heal(true).name,'G');assert.equal(heal(true).trigger,70);
+console.log('Ferro, patamares, preços e cura preventiva OK');
