@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.0
+// @version      2.7.1
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.0';
+    host.dataset.version = '2.7.1';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7402,7 +7402,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         host.dataset.pixSales=String(pix.reduce((n,x)=>n+x.n,0));
         host.dataset.pixRead=p?'ok':'pendente';
       }
-      let bagDue270=Date.now()+5000, pending270=null;
+      let bagWindow271=0,bagDue270=Date.now()+5000, pending270=null;
       function bagPaint270(){
         const a=watchBook.altar270, box=shadow.querySelector('#mining270'), c=shadow.querySelector('#chests270');
         if(c)c.textContent=(watchBook.chests270||'Aguardando mochila')+(watchBook.prize270?' · Último prêmio '+watchBook.prize270:'');
@@ -7416,23 +7416,41 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const line='Altar de equipamento · '+a.points+'/1.000 pontos'+(basic?' · faltam '+(basic-a.points)+' para '+basic:'');
         const levels=steps.map(([n,h])=>n+' → '+h+'h').join(' · ');
         const stock=a.stock.map(x=>x.name+' '+x.qty).join(' · ');
-        const cheapest=a.stock[0],left=4000-a.mining;
+        const left=4000-a.mining;
+        const cheapest=a.stock.find(x=>x.qty>=left+500)||a.stock[0];
         const target=cheapest&&steps.filter(([n])=>n>a.mining&&n-a.mining<=Math.max(0,cheapest.qty-500)).at(-1);
         const tip=!left?'Barra cheia. Confira a duração ativa antes de resgatar.':
           !cheapest?'Sem lingotes elegíveis.':target?'Avaliar '+(target[0]-a.mining)+' de '+cheapest.name+' para '+target[1]+'h, reservando 500.':
-          'Acumular '+cheapest.name+' antes de oferecer. Reserva sugerida de 500.';
+          'Fundir mais '+Math.max(0,steps.find(([n])=>n>a.mining)[0]-a.mining+500-cheapest.qty)+' de '+cheapest.name+' para a próxima meta com reserva de 500.';
         if(box)box.textContent=line+'\nMineração · '+a.mining+'/4.000 · +20% de XP\n'+stock+'\n'+tip+
           '\n'+levels+'\nPrioridade pelo menor preço no NPC. Todos os lingotes aceitos valem igual. Só simulação.';
       }
+      function withoutStock271(){
+        return document.querySelector('#hud .tl b')?.textContent.trim()==='Sem poções'&&
+          !!document.querySelector('#hud button[data-a=why]')&&
+          !/lutando/i.test(document.querySelector('#rFight')?.textContent||'');
+      }
       function inspect270(){
         const now=Date.now();
-        if(now<bagDue270||!clearGame()||!player()||now-lastMove<5000||backgroundStale()||
+        if(now<bagDue270||!player()||now-lastMove<5000||backgroundStale()||paused266())return;
+        // O Viewer pode iniciar sem desenhar a barra de vida na aba inativa.
+        // Só dispensar o aviso de estoque confirmado. Não inferir vida ou saldo.
+        if(withoutStock271()&&hudStock()===null&&watchBook.autoChest270!==false){
+          const m=document.querySelector('#modal #mbody'),b=m?.querySelector('button[data-a=mclose]');
+          if(b?.offsetWidth&&!b.disabled&&b.textContent.trim()==='Fechar'&&
+            m.querySelector('h2')?.textContent.trim()==='Seu herói desmaiou e parou'&&
+            /acabaram as poções/i.test(m.querySelector('.callout.bad')?.textContent||'')&&
+            m.querySelector('button[data-a=whygo][data-k=npc]')){
+            b.click();return;
+          }
+        }
+        if(!clearGame()||
           policy.pending||policy.wait||sales.pending||altar.pending||state.partnerWait||ownedFormation||
           state.workshop.craftPending||ai.trial||bank.trial||mapa.inErmos260()||
           ['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))return;
         const fight=/lutando/i.test(document.querySelector('#rFight')?.textContent||'');
         const v=mapa.vitals260();
-        const safe=(!fight&&document.querySelector('#hud .tl b')?.textContent.trim()==='Acampamento')||v&&now-v.at<4000&&v.percent>=75&&!v.risk&&!v.down&&hudStock()>escapeStock()+4;
+        const safe=withoutStock271()||(!fight&&document.querySelector('#hud .tl b')?.textContent.trim()==='Acampamento')||v&&now-v.at<4000&&v.percent>=75&&!v.risk&&!v.down&&hudStock()>escapeStock()+4;
         const tab=document.querySelector('.tab[data-a=tab][data-k=mochila]'),p=document.querySelector('#panel');
         if(!tab||!p||fight&&v?.down)return;
         bagDue270=now+120000;
@@ -7468,6 +7486,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(points!=null&&mining!=null&&mining<=4000&&points<=1000)
             watchBook.altar270={at:now,points,mining,stock,chests:chests.length?count:-1};
           watchBook.chests270=chests.length?count+' baú(s) na mochila':'Não foi possível conferir os baús';
+          if(count>0&&now>bagWindow271+120000)bagWindow271=now+55000;
           const choice=chests.find(x=>x.n>0&&!x.b.disabled&&text(x.b)==='Abrir'&&x.b.offsetWidth)||
             (vaultCount&&vault.offsetWidth&&!vault.disabled?{b:vault,label:text(vault)}:null);
           if(choice&&watchBook.autoChest270!==false&&safe&&player()&&!document.querySelector('#modal')?.offsetWidth){
@@ -7476,7 +7495,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             pending270={at:now,key:b.dataset.k,label,orig,vault:b===vault?vaultCount:0};
             sent=true;watchBook.chests270='Aguardando prêmio · '+label;
             b.click();
-          }else if(count>0)bagDue270=now+30000;
+          }else if(count>0)bagDue270=now+10000;
         }finally{
           if(!sent&&p.querySelector('.moc')&&player()){
             if(orig)select(orig);
@@ -8855,6 +8874,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function enterEco266(){
         const now=Date.now(),cfg=state.mapAdvance;
+        if(watchBook.autoChest270!==false&&watchBook.altar270?.chests>0&&now<bagWindow271)return;
         if(state.ecoAuto266===false||paused266()||now<eco266.next||now-lastMove<5000||(!sheet.hidden&&shadow.activeElement?.matches("input,textarea,select"))||
            !cfg?.enabled||!cfg.rescue||cfg.manualCamp||cfg.pending||cfg.ermosSent260||
            cfg.retreatState?.phase&&cfg.retreatState.phase!=='idle'||!clearGame()||
