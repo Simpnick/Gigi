@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.6
+// @version      2.8.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.6';
+    host.dataset.version = '2.8.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3709,7 +3709,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           'step="0.01" required></label><p class="muted">O máximo é 3,50. Só vende abaixo do limite e com ' +
           'menos Poder que a peça equipada no mesmo espaço. Empates, itens especiais e bloqueados ficam ' +
           'guardados.</p><p id="salePreview" class="good"></p><p id="saleState" class="warn"></p><p ' +
-          'class="muted">Até cinco peças por lote. A Gigi confere equipe, altar, Pix e preço do NPC antes de confirmar. Venda definitiva. Ao ativar, a Gigi desliga a venda automática do jogo. A coleta segue a mesma regra.</p>';
+          'class="muted">Até 15 peças por lote conforme a margem de poções. A Gigi confere equipe, altar, Pix e preço do NPC antes de confirmar. Venda definitiva. Ao ativar, a Gigi desliga a venda automática do jogo. A coleta segue a mesma regra.</p>';
         root.querySelector('#potForm').closest('section').before(sec);
         const on = $('#saleOn'),
           limit = $('#saleLimit');
@@ -3820,8 +3820,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           !t.locked&&!t.manualLock&&!t.protected&&t.rare===false&&!t.shiny268&&!t.relic268&&
           !t.refined&&!t.rune&&!t.enchanted&&/^Forja I{1,3}$/.test(t.forge));
       }
-      function selected286(rows,ids,total){
-        return rows.length>0&&rows.length<=5&&rows.length===ids.length&&new Set(ids).size===ids.length&&
+      function limit287(stock,low,escape,burn){
+        if(![stock,low,escape].every(n=>Number.isSafeInteger(n)&&n>=0)||
+           !Number.isFinite(burn)||burn<0||!enough286(stock,low,escape))return 0;
+        const extra=stock-Math.max(low,escape+3);
+        const margin=Math.max(2,Math.ceil(burn*3/60));
+        return extra>=2*margin?15:extra>=margin?10:5;
+      }
+      function selected286(rows,ids,total,cap=15){
+        return rows.length>0&&Number.isInteger(cap)&&rows.length<=Math.min(15,cap)&&rows.length===ids.length&&new Set(ids).size===ids.length&&
           new Set(rows.map(t=>t.id)).size===rows.length&&rows.every(t=>ids.includes(t.id)&&Number.isSafeInteger(t.npc)&&t.npc>0)&&
           Number.isSafeInteger(total)&&rows.reduce((n,t)=>n+t.npc,0)===total;
       }
@@ -3831,12 +3838,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         for(const t of missing)recordSale(t,false);
         sales.pending=null;
         const gold=missing.reduce((n,t)=>n+t.npc,0);
-        sales.last286={at:Date.now(),count:missing.length,gold,expected:p.rows.length};
+        sales.last286={at:Date.now(),count:missing.length,gold,expected:p.rows.length,cap:p.cap};
         if(missing.length!==p.rows.length){
           sales.enabled=false;
           sales.reason286='Lote incompleto · venda pausada para conferência';
           if($('#saleOn'))$('#saleOn').checked=false;
-        }else sales.reason286='Saída confirmada na mochila · '+missing.length+' peças · '+fmt(gold)+' ouro previsto';
+        }else sales.reason286='Saída confirmada na mochila · '+missing.length+(missing.length===1?' peça · ':' peças · ')+fmt(gold)+' ouro previsto';
         if($('#saleState'))$('#saleState').textContent=sales.reason286;
         notice('NPC · '+sales.reason286);mods.save();
       }
@@ -3855,6 +3862,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const items=new Map(state.items.map(x=>[x.id,x]));
         if(items.size!==state.items.length)return;
         const now=Date.now(),rows=[],refs=new Map();
+        const limit=()=>limit287(hudStock(),healPlan().low,escapeStock(),policy.burn??15);
+        const cap=limit();
+        if(!cap)return;
+        const within=()=>Date.now()-now<1650&&safe()&&rows.length<=Math.min(cap,limit());
         let orig,page,opened=false,sent=false;
         const status=v=>{sales.reason286=v;if($('#saleState'))$('#saleState').textContent=v;mods.save()};
         tab.click();
@@ -3874,8 +3885,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             .filter(t=>t&&weak286(t,worn(t),sales.threshold)&&t.id!==policy.skip&&!changes.some(x=>x.id===t.id||x.rollback)&&
               !pixKeep286(t,watchBook.slices,now)&&!watchBook.altar270?.study?.pieces?.some(x=>x.id===t.id))
             .sort((a,b)=>(checked286.get(a.id)||0)-(checked286.get(b.id)||0)||a.grade-b.grade||a.power-b.power);
-          for(const t of candidates.slice(0,10)){
-            if(rows.length===5||!safe()||Date.now()-now>1200)break;
+          for(const t of candidates.slice(0,Math.min(30,cap*2))){
+            if(rows.length>=cap||Date.now()-now>=1150||!within())break;
             checked286.set(t.id,now);
             const w=worn(t);
             if(!refs.has(w.id))refs.set(w.id,withFicha(w,box=>wornByPlayer(box)&&
@@ -3903,7 +3914,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           for(const id of checked286.keys())if(!items.has(id))checked286.delete(id);
           if(!rows.length)return status('Sem sobra confirmada nesta página · '+candidates.length+' candidatas');
-          if(!safe()||modal.offsetWidth||q('.selbar')||!mode()?.offsetWidth)return;
+          if(!within()||modal.offsetWidth||q('.selbar')||!mode()?.offsetWidth)return;
           const total=rows.reduce((n,t)=>n+t.npc,0);
           if(!simGate({action:'NPC',item:rows.length+' peças',benefit:'Somente sobras verificadas',credit:total}))return;
           mode().click();opened=true;
@@ -3911,10 +3922,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!q('.selbar')||marked().length||txt(q('.selinfo b'))!=='0 selecionados')return status('Seleção inicial divergente');
           for(const t of rows){
             const tile=[...p.querySelectorAll('.msl[data-a=selt]')].find(b=>b.dataset.id===t.id);
-            if(!tile?.offsetWidth||tile.classList.contains('sel')||!safe())return;
+            if(!tile?.offsetWidth||tile.classList.contains('sel')||!within())return;
             tile.click();
           }
-          const valid=()=>safe()&&selected286(rows,marked(),total)&&!q('.selinfo .warn')&&
+          const valid=()=>within()&&selected286(rows,marked(),total,Math.min(cap,limit()))&&!q('.selinfo .warn')&&
             txt(q('.selinfo b'))===rows.length+(rows.length===1?' selecionado':' selecionados')&&
             txt(q('.selinfo span'))===fmt(total)+' de ouro'&&rows.every(t=>catalog.evaluate(t,state.items).eligible&&
               !pixKeep286(t,watchBook.slices,Date.now()));
@@ -3929,8 +3940,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(txt(cancel)==='Cancelar')cancel.click();
             return status('Lote cancelado · confirmação diferente');
           }
-          sales.pending={at:Date.now(),rows:rows.map(({name,id,grade,npc})=>({name,id,grade,npc}))};
-          status('Aguardando NPC · '+rows.length+' peças · '+fmt(total)+' ouro');
+          sales.pending={at:Date.now(),cap,rows:rows.map(({name,id,grade,npc})=>({name,id,grade,npc}))};
+          status('Aguardando NPC · '+rows.length+(rows.length===1?' peça · ':' peças · ')+fmt(total)+' ouro');
           sent=true;yes.click();stamp=Date.now()-24500;
         }finally{
           if(!sent&&opened&&q('.selbar')&&!modal.offsetWidth)mode()?.click();
