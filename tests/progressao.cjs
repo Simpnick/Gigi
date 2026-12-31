@@ -11,8 +11,9 @@ const c={
   state:{items:[{equipped:true,id:'A',slot:'Arma',power:100}],mapAdvance:{risk:0,limit:150}},
   ai:{revision:1},latest:{hero:215,kills:1000,xp:100000,gold:50000,deaths:0},party:{members:[],valid:true},
   position:'Frente',build:{},Date:{now:()=>now},watch255:{elapsed:0,spent:0,breaks:0,retreats:0,start:now},
-  document:{querySelector:()=>({querySelectorAll:()=>boosts.map(([bk,value])=>({dataset:{bk},querySelector:()=>({textContent:value})}))})}
+  document:{querySelector:q=>q==='#rBoost'?{querySelectorAll:()=>boosts.map(([bk,value])=>({dataset:{bk},querySelector:()=>({textContent:value})}))}:markers[q]}
 };
+const markers={};
 vm.createContext(c);
 vm.runInContext([
   section('function firstBatch275','let wake258'),
@@ -55,6 +56,13 @@ boosts.reverse();assert.equal(observe(1),'enter');
 boosts[0][1]='×1,5';assert.equal(observe(1),'stay');
 for(let i=1;i<=5;i++)observe(30);
 assert.equal(observe(1),'enter');
+for(const [key,value] of [['#rBoost .bfam:not(.off) b','Mortos-vivos'],['#rBoost .bfam:not(.off) b','Feras'],
+  ['#evBar:not([hidden]) b','EVENTO! +50% XP'],['#evBar:not([hidden]) b',null]]){
+  markers[key]=value?{textContent:value}:null;
+  assert.equal(observe(1),'stay');
+  for(let i=1;i<=5;i++)observe(30);
+  assert.equal(observe(1),'enter');
+}
 c.latest.hero++;assert.equal(observe(1),'stay');
 for(let i=1;i<=12;i++)assert.equal(observe(30,{clock:null}),'stay');
 assert.equal(radar.stats().normal.confidence,false);

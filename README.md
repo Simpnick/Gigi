@@ -113,3 +113,7 @@ O painel lê a linha de dano por segundo em “Equipado agora” de cada integra
 O histórico separa as projeções do modo econômico da última leitura normal com horário. O saldo por hora da sessão desconta as compras de poções da Gigi confirmadas por aumento de estoque. O cálculo aguarda 90 segundos e um relógio de sessão compatível. Repor um estoque inicial pode reduzir temporariamente esse saldo. A medida por área considera o consumo observado, por isso os valores podem divergir.
 
 O comando `electron tests/medidas.cjs` testa a leitura de DPS, a restauração do personagem, a diferença entre as taxas e a invalidação após mudança de nível ou reinício do contador.
+
+### Eventos na versão 2.7.7
+
+A troca da família do dia e o início, a mudança ou o fim do evento de XP reiniciam a comparação de caça e dos Ermos. O contador regressivo fica fora da comparação. O bônus da família vale a partir do nível 80 contra inimigos daquela família. As taxas exibidas pelo jogo já incluem os efeitos ativos.

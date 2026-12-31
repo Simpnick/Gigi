@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.6
+// @version      2.7.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.6';
+    host.dataset.version = '2.7.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -10266,8 +10266,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function boostSignature275(){
         const box=document.querySelector('#rBoost');
         if(!box)return null;
-        return [...box.querySelectorAll('.bt[data-bk],.bs[data-bk]')].map(el=>
-          el.dataset.bk+'='+ (el.querySelector('.x,b')?.textContent.trim()||'')).sort().join('|');
+        const parts=[...box.querySelectorAll('.bt[data-bk],.bs[data-bk]')].map(el=>
+          el.dataset.bk+'='+ (el.querySelector('.x,b')?.textContent.trim()||''));
+        // A família identifica o ciclo do mapa. O multiplicador só vale para inimigos dela.
+        const family=document.querySelector('#rBoost .bfam:not(.off) b')?.textContent?.trim();
+        const event=document.querySelector('#evBar:not([hidden]) b')?.textContent?.trim();
+        if(family)parts.push('familia='+family);
+        if(event)parts.push('evento='+event);
+        return parts.sort().join('|');
       }
       function createRadar260(){
         const memo=state.ermos260??={};
