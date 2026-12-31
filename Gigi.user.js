@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.6.8
+// @version      2.6.9
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -247,6 +247,7 @@
           const box = one('#mbody'),
             close = box?.querySelector('[data-a=mclose]');
           if (!close) return;
+          const heading = box.querySelector('h2')?.textContent;
           try {
             box.querySelector('[data-a=tpmore]')?.click();
             const vacant=b.classList.contains('em')&&!box.querySelector('.icard[data-a=ficha]')&&
@@ -278,7 +279,10 @@
               });
             }
           } finally {
-            close.click();
+            // Ver todos recria o conteúdo da ficha, inclusive o botão Voltar.
+            if (close.isConnected) close.click();
+            else if (heading && box.querySelector('h2')?.textContent === heading)
+              box.querySelector('button[data-a=mclose]')?.click();
           }
         }
         for (const g of grid)
@@ -399,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.8';
+    host.dataset.version = '2.6.9';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
