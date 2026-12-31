@@ -105,3 +105,11 @@ Ao mudar de nível, bônus ativos ou equipamento, o radar precisa de outra amost
 O histórico local de progresso guarda até 120 amostras por personagem por duas horas, uma por minuto observado. O ouro líquido da área usa o custo das poções da mesma janela quando há cobertura suficiente. Custos recentes e médias da sessão são campos separados. Uma ficha incompleta deixa o DPS indisponível. Nenhum histórico das contas vai para o repositório.
 
 Para reproduzir os testes de lote, reserva e Ermos, execute `node tests/progressao.cjs` na raiz do repositório.
+
+### DPS e ouro na versão 2.7.6
+
+O painel lê a linha de dano por segundo em “Equipado agora” de cada integrante. O valor é a estimativa do jogo para o confronto, incluindo a formação. A Gigi restaura a seleção da mochila e não troca equipamento nessa leitura. Se não conseguir ler a equipe completa, ainda pode estimar o DPS pelas comparações de fichas disponíveis.
+
+O histórico separa as projeções do modo econômico da última leitura normal com horário. O saldo por hora da sessão desconta as compras de poções da Gigi confirmadas por aumento de estoque. O cálculo aguarda 90 segundos e um relógio de sessão compatível. Repor um estoque inicial pode reduzir temporariamente esse saldo. A medida por área considera o consumo observado, por isso os valores podem divergir.
+
+O comando `electron tests/medidas.cjs` testa a leitura de DPS, a restauração do personagem, a diferença entre as taxas e a invalidação após mudança de nível ou reinício do contador.

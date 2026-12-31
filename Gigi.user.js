@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.5
+// @version      2.7.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.5';
+    host.dataset.version = '2.7.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3331,7 +3331,54 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(tile){pageHint256.set(id,k);return tile}
         }
       }
-      function withFicha(t, fn) {
+      let sheet276=null,nextSheet276=0;
+      function weaponNow276(box,id){
+        const who=()=>box.querySelector('[data-a=fcmp].on')?.dataset.h;
+        const before=who();
+        const pick=h=>box.querySelector('[data-a=fcmp][data-h="'+h+'"]');
+        if(!/^(?:-1|0|1|2)$/.test(id)||(!before&&id!=='-1'))return;
+        try{
+          if(before&&before!==id){
+            const b=pick(id);if(!b?.offsetWidth||b.disabled)return;b.click();
+            if(who()!==id)return;
+          }
+          const table=box.querySelector('.fxp[data-k=cmp] .cmp.fxc');
+          if(table?.querySelector('.cmph')?.textContent.trim()!=='Equipado agora')return;
+          const rows=[...table.querySelectorAll('tr')].filter(r=>r.cells[0]?.textContent.trim()==='Dano por segundo');
+          if(rows.length!==1||rows[0].cells.length!==2)return;
+          return cardDamageNumber(rows[0].cells[1].textContent)?.value;
+        }finally{
+          if(before&&who()!==before)pick(before)?.click();
+        }
+      }
+      function measureWeapons276(items,squad){
+        const now=Date.now(),p=document.querySelector('#panel');
+        if(now<nextSheet276||!p||!squad?.valid||!player()||policy.pending||policy.wait||
+          hudStock()<=escapeStock()+3||!latest?.zone||mapa.inErmos260())return;
+        nextSheet276=now+60000;
+        const people=[{id:'-1',weapon:items.find(x=>x.slot==='Arma'&&x.equipped)},
+          ...squad.members.map(m=>({id:m.id,weapon:m.worn.Arma}))];
+        if(people.some(m=>!m.weapon?.id))return;
+        partyPicker(p,select=>{
+          let sum=0;
+          for(const {id,weapon} of people){
+            if(!player()||!select(id))return;
+            const n=withFicha({...weapon,equipped:true,slot:'Arma'},box=>weaponNow276(box,id),id);
+            if(!Number.isFinite(n)||n<=0)return;
+            sum+=n;
+          }
+          sheet276={at:now,area:latest.zone,level:latest.hero,total:sum,
+            gear:context256(items,squad),boosts:boostSignature275()};
+          host.dataset.sheetDps=String(sum);
+        });
+      }
+      function sheetValue276(at){
+        if(!sheet276||at-sheet276.at>180000||at<sheet276.at||sheet276.area!==latest?.zone||
+          sheet276.level!==latest?.hero||sheet276.boosts!==boostSignature275()||
+          sheet276.gear!==context256(state.items,party))return null;
+        return sheet276.total;
+      }
+      function withFicha(t, fn, owner="-1") {
         const p = document.querySelector('#panel'),
           box = document.querySelector('#mbody'),
           modal = document.querySelector('#modal');
@@ -3342,7 +3389,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         try {
           if (t.equipped) {
             const slot = p.querySelector(
-              '[data-a=tpick][data-h="-1"][data-s=' + names[t.slot] + ']',
+              '[data-a=tpick][data-h="'+owner+'"][data-s=' + names[t.slot] + ']',
             );
             if (!slot?.offsetWidth) return;
             slot.click();
@@ -3411,6 +3458,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function collectCards256(items,squad){
         catalog.update(items);
+        guarded('DPS equipado',()=>measureWeapons276(items,squad));
         const ctx=context256(items,squad), time=Date.now(), waiting=[];
         const ids=new Set(items.map(t=>t.id));
         for(const map of [compare256,pageHint256,verifiedAt])for(const id of map.keys())if(!ids.has(id))map.delete(id);
@@ -4653,13 +4701,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           Number.isInteger(pending.initialHud) &&
           stock > pending.initialHud
         ) {
-          policy.pending = null;
+          paid276(pending);policy.pending = null;
           notice('Reposição confirmada · ' + stock + ' poções');
           guarded('Recuo', mapa.rescue);
           return;
         }
         if ((selectedStock256()??stock) >= healPlan().low || !clearGame()) return;
         if (pending && Date.now() - policy.lastBuy > 60000) {
+          uncertain276=true;
           policy.pending = null;
           policy.lastBuy = Date.now();
           notice('Conferindo estoque no NPC após demora na reposição.');
@@ -7811,8 +7860,34 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const list=JSON.parse(GM_getValue(progressKey275,'[]'));
         if(Array.isArray(list))progress275=list.slice(-119);
       }catch{}
+      let spend276=0,uncertain276=false,normal276=null;
+      function paid276(order){
+        if(policy.lastBuy<watch255.start)return;
+        if(Number.isSafeInteger(order?.paid276)&&order.paid276>0)spend276+=order.paid276;
+        else uncertain276=true;
+      }
+      function ecoRate276(text){
+        const m=text?.trim().match(/^([\d.]+(?:,\d+)?)\s*(mil|mi|bi|tri)?$/);
+        if(!m)return null;
+        const n=Number(m[1].replace(/\./g,'').replace(',','.'))*({mil:1e3,mi:1e6,bi:1e9,tri:1e12}[m[2]]||1);
+        return Number.isFinite(n)?n:null;
+      }
+      function cash276(at,clock,rate){
+        const age=(at-watch255.start)/1000;
+        if(!clock||clock.sec<90||!Number.isFinite(rate)||uncertain276||policy.pending||
+          Math.abs(clock.sec-age)>clock.span+10)return null;
+        return Math.round(rate-spend276*3600/age);
+      }
       function recordProgress275(t,point,team,same,rates){
         const {at,area,kind,eco,pots}=point;
+        if(!eco&&kind&&!backgroundStale()){
+          const clock=huntClock255(document.querySelector('#cSess h4 small')?.textContent||'');
+          if(clock&&Number.isFinite(latest?.gold)&&Number.isFinite(latest?.xp)){
+            normal276={at,xp:latest.xp,gold:latest.gold,kills:latest.kills,blocks:latest.blocks,
+              net:cash276(at,clock,latest.gold),paid:spend276,boosts:boostSignature275(),
+              dps:sheetValue276(at),hero:latest.hero,mine:latest.mine,area};
+          }
+        }
         if(at<nextProgress275)return;
         nextProgress275=at+60000;
         const production=state.workshop.production275;
@@ -7825,10 +7900,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           at,start:watch255.start,area,kind,eco,pots,used:t.used,refills:t.refills,
           fight:t.fight,idle:t.idle,manual:t.manual,gap:t.gap,ecoTime:t.eco,
           hero:latest?.hero,mine:latest?.mine,
-          sessionXP:latest?.xp,sessionGold:latest?.gold,sessionKills:latest?.kills,sessionBlocks:latest?.blocks,
+          sessionXP:eco?null:latest?.xp,sessionGold:eco?null:latest?.gold,sessionKills:eco?null:latest?.kills,sessionBlocks:eco?null:latest?.blocks,
+          forecast:point.forecast,paid:spend276,sessionNet:normal276?.at===at?normal276.net:null,
+          lastNormal:normal276&&at-normal276.at<180000?normal276:null,
           zoneXP:same&&rates.stable?rates.xp:null,zoneNet:reliable?rates.net:null,
           recentCost:e?.ready?e.cost:null,recentSeconds:e?.seconds,
-          dps:team?.measured?Math.round(team.members.reduce((s,x)=>s+x.dps,0)):null,
+          dps:sheetValue276(at)??(team?.measured?Math.round(team.members.reduce((s,x)=>s+x.dps,0)):null),
           boosts:eco?null:boostSignature275(),pass:host.dataset.passState,
           ovens:fresh?production.queue.length+production.free:null,nominal,queued:fresh?production.queued:null
         };
@@ -7846,7 +7923,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const fresh=!backgroundStale()&&!ultra266()&&Number.isSafeInteger(pots);
         const kind=!fresh?null:/lutando/i.test(label)?'fight':/parado/i.test(label)?
           (state.mapAdvance?.manualCamp?'manual':'idle'):null;
-        const point={at,area,kind,eco,pots},t=session273;
+        const point={at,area,kind,eco,pots,forecast:v?.forecast},t=session273;
         step273(t,last273,point);last273=point;
         const el=shadow.querySelector('#progress273');
         if(at-(t.display||0)<10000)return;
@@ -7854,20 +7931,23 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const duration=ms=>Math.floor(ms/60000)+'min '+Math.floor(ms/1000%60)+'s';
         const pct=t.fight+t.idle?Math.round(100*t.fight/(t.fight+t.idle))+'%':'em avaliação';
         const rates=state.hunt255,team=rowStats();
-        const dps=team?.measured?fmt(Math.round(team.members.reduce((s,x)=>s+x.dps,0))):'aguardando ficha da equipe';
+        const sheetDps=sheetValue276(at);
+        const dps=sheetDps?fmt(sheetDps):team?.measured?fmt(Math.round(team.members.reduce((s,x)=>s+x.dps,0))):'aguardando ficha da equipe';
         const same=rates&&at>=rates.at&&at-rates.at<600000&&rates.zone&&rates.zone===latest?.zone&&
           rates.context275===JSON.stringify([latest?.hero,boostSignature275()]);
         recordProgress275(t,point,team,same,rates);
         if(!el)return;
         const xp=same&&rates.stable?'≈ '+fmt(rates.xp):'em avaliação';
         const net=same&&rates.confidence?'≈ '+fmt(rates.net):'em avaliação';
-        const blocks=Number.isFinite(latest?.blocks)?fmt(latest.blocks):'em avaliação';
+        const blocks=eco?(Number.isFinite(v.forecast.blocksMinute)?'projeção '+fmt(v.forecast.blocksMinute*60):'em avaliação'):Number.isFinite(latest?.blocks)?fmt(latest.blocks):'em avaliação';
+        const cash=eco?null:cash276(at,huntClock255(document.querySelector('#cSess h4 small')?.textContent||''),latest?.gold);
         el.textContent=[
           'Caça '+duration(t.fight)+' · parada '+duration(t.idle)+' · atividade '+pct,
           'Pausa manual '+duration(t.manual)+' · sem medição '+duration(t.gap)+' · econômico '+duration(t.eco),
           'Poções consumidas (mínimo observado) '+fmt(t.used)+' · aumentos de estoque '+t.refills,
           'Última janela desta área · XP/h '+xp+' · ouro/h após poções '+net,
-          'DPS da equipe pela ficha '+dps+' · blocos/h da sessão do jogo '+blocks,
+          'Reposições confirmadas '+fmt(spend276)+' ouro'+(cash!=null?' · sessão após compras de poções ≈ '+fmt(cash)+' ouro/h':''),
+          'DPS da equipe pela ficha '+dps+' · blocos/h '+blocks,
           production275(state.workshop.production275,at)
         ].join('\n');
         host.dataset.huntSeconds=String(Math.floor(t.fight/1000));
@@ -9040,7 +9120,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const value=(a,b)=>mapa.goldRange(a+(b||''))?.low;
         const life=hp?100*value(hp[1],hp[2])/value(hp[3],hp[4]):NaN;
         const up=rows['De pé']?.match(/(\d+)\s+de\s+(\d+)/);
-        return {life,pots:number(rows['Poções']),up:!rows['De pé']||!!up&&up[1]===up[2],
+        return {life,forecast:{xp:ecoRate276(rows['XP por hora']),gold:ecoRate276(rows['Ouro por hora']),
+          killsMinute:ecoRate276(rows['Abates por minuto']),blocksMinute:ecoRate276(rows['Blocos por minuto']),
+          mineXP:ecoRate276(rows['XP de mineração por hora'])},pots:number(rows['Poções']),up:!rows['De pé']||!!up&&up[1]===up[2],
           hero:lv(rows['Nível']),mine:lv(rows['Mineração']),area:rows['Área'],fight:rows['Situação'],
           loot:!!document.querySelector('#ecoBody [data-a=pick]'),alert:!!document.querySelector('#ecoBody .ecoa .bad,#ecoBody .ecoa .rr')};
       }
@@ -11834,7 +11916,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           )
             return;
           if (!debit('Poções', total)) return;
-          policy.pending = { name, have, n, initialHud: hudStock() };
+          policy.pending = { name, have, n, initialHud: hudStock(), paid276:total };
           policy.spent = potionSpent();
           lastBlock = '';
           policy.lastBuy = Date.now();
@@ -11851,10 +11933,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if (policy.pending) {
           const { name, have, n } = policy.pending;
           if ((inv.consumables[name] || 0) > have) {
-            notice('Estoque aumentado · ' + name);
+            paid276(policy.pending);notice('Estoque aumentado · ' + name);
             policy.pending = null;
             mods.save();
           } else if (Date.now() - policy.lastBuy > 60000) {
+            uncertain276=true;
             policy.pending = null;
             policy.lastBuy = Date.now();
             notice('Compra não confirmada. Nova leitura do NPC antes de tentar novamente.');
