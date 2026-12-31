@@ -142,3 +142,10 @@ c.healKinds256=[['P','p',10,3500],['G','g',25,30000]];
 const heal=prep=>c.chooseHeal256([{peak:3,min:65,drop:3}],41000,8000,50,10,prep);
 assert.equal(heal(false).name,'P');assert.equal(heal(true).name,'G');assert.equal(heal(true).trigger,70);
 console.log('Ferro, patamares, preços e cura preventiva OK');
+
+vm.runInContext(section('function lowerGold','function quantity'),c);
+for(const [input,expected] of [['999 mil',999000],['1 mi',1000000],['1,01 mi',1010000],
+ ['32,4 mi',32400000],['1.500',1500],['1 bi',1000000000],['',0],['1..2',0],['sem saldo',0],['0',0]]){
+ assert.equal(c.lowerGold(input),expected,input);
+}
+console.log('Saldo abreviado, mudança de escala e dados inválidos OK');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.0
+// @version      2.8.1
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.0';
+    host.dataset.version = '2.8.1';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -5379,7 +5379,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const stock=state.oficina?.stock?.Ferro;
           const iron=iron280(watchBook.altar270,Date.now(),stock?.bars);
           if(altar.enabled&&iron?.missing>0&&stock.ore>0){
-            const d=needs.Ferro??={count:0,weight:20,label:'Preparar ferro para o altar'};
+            const d=needs.Ferro??={count:0,weight:60,label:'Preparar ferro para o altar'};
             d.count=Math.max(d.count,iron.goal);
           }
           return needs;
@@ -10432,8 +10432,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!er&&(p.hp<55||hit))stableAfter=now+10000;
           if(!er&&now<stableAfter)return stay('Aguardando a equipe estabilizar.');
           const funded=[fin.gold,fin.reserve,o.unit].every(finite)&&o.unit>0&&fin.gold-fin.reserve>=o.unit*Math.max(6,o.minimum);
-          if(!funded||econ.paused||econ.ready&&econ.net<=0)
-            return er?leave('Proteger a reserva e a reposição de poções.'):stay('Sem margem para testar os Ermos.');
+          if(!funded||econ.paused||econ.ready&&econ.net<=0){
+            if(!er)return stay('Sem margem para testar os Ermos.');
+            const why=!funded?'Saldo livre insuficiente para o lote de cura.':'Renda da sessão não cobre as poções.';
+            memo.lastBudget={at:now,gold:fin.gold,reserve:fin.reserve,unit:o.unit,income:fin.income,cost:econ.cost,net:econ.net};
+            return leave(why);
+          }
           const seconds=(now-anchor.at)/1000;
           if(seconds>=150&&[p.xp,p.kills,p.gold].every(finite)){
             const delta=huntDelta255(anchor,p);
@@ -11908,11 +11912,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           .match(/^([\d.]+)(?:,(\d+))?\s*(mil|mi|bi)?$/);
         if (!m) return 0;
         const scale = { mil: 1e3, mi: 1e6, bi: 1e9 }[m[3]] || 1;
-        const n = Number(m[1].replace(/\./g, '') + '.' + (m[2] || '0'));
-        return Math.max(
-          0,
-          Math.floor(n * scale - (scale === 1 ? 0 : scale / 10 ** (m[2]?.length || 0))),
-        );
+        // O jogo trunca a parte fracionária e oculta zeros finais.
+        // "1 mi" já é o piso, não há outra unidade inteira a descontar.
+        const decimals=m[2]||'';
+        if(decimals.length>2||!/^\d+$|^\d{1,3}(?:\.\d{3})+$/.test(m[1]))return 0;
+        const value=Number(m[1].replaceAll('.',''))*scale+
+          Math.floor(Number(decimals)*scale/10**decimals.length);
+        return Number.isSafeInteger(value)?value:0;
       }
       function quantity(have, gold, c) {
         const cost = prices[c.type];
