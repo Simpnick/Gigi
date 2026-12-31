@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.6.7
+// @version      2.6.8
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.6.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -273,6 +273,7 @@
 
                 power: number(power[1]),
                 grade: grade ? Number(grade[1].replace(',', '.')) : null,
+                shiny268: /Brilhante|✨/.test(txt), relic268: /Relíquia/.test(txt),
                 rare: /Brilhante|Relíquia|Forja (IV|V)\b|★|\+\d/.test(txt),
               });
             }
@@ -398,7 +399,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.6.7';
+    host.dataset.version = '2.6.8';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -4206,7 +4207,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         tools.append(makeButton('Últimas ações',()=>openRule('log')));
         const study=makeButton('Ranking',()=>more('Equipamento',buildCard));study.id='study255';
         study.style.cssText='display:block;max-width:100%;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c5ed98;font-size:15px;margin:5px 0';
-        dashboard.append(stats,links,ecoCard266(),ermosCard260(),study,summary,hint,$('#quick'),tools);
+        dashboard.append(stats,links,ecoCard266(),watchCard(),ermosCard260(),study,summary,hint,$('#quick'),tools);
         for(const d of [level,tips]){d.querySelector('summary').hidden=true;d.open=true}
         first.remove();auto.remove();
         for(const el of [level,tips,buildCard,simulator,income,lab]){el.hidden=true;root.append(el)}
@@ -7302,6 +7303,185 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
 
       // Guardar somente preços, quantidades e horários. Uma foto substitui a anterior na mesma janela.
+      // Um recorte por vez. Nunca somar vendas de janelas sobrepostas.
+      const watchKey = 'gigi:radar268:' + encodeURIComponent(account);
+      const watchCats = ['arma','arm','picareta','amuleto','s'];
+      let watchBook = {next:0, slices:{}, trend:[]}, watchDue = Date.now()+8000;
+      try {
+        const prev = JSON.parse(GM_getValue(watchKey,''));
+        if(prev?.slices && Array.isArray(prev.trend) && Number.isInteger(prev.next)) watchBook=prev;
+      } catch {}
+      function watchRead(p, cat, cur, history) {
+        const text = el => el?.textContent?.trim() || '';
+        const count = text(p.querySelector(history?'.hs-cnt b':'.mc-cnt')).match(/[\d.]+/);
+        if(!count)return;
+        const total=Number(count[0].replace(/\./g,'')), rows=[];
+        const icon=p.querySelector('.mc-wal .nw img')?.src;
+        const cards=p.querySelectorAll(history?'.hs-row':'.mc-card');
+        if(total && !cards.length)return;
+        let skipped=0;
+        for(const card of cards){
+          const q=s=>card.querySelector(s);
+          if(history ? card.matches('.me') || [...card.querySelectorAll('.hs-who .nt')].some(n=>text(n)===account)
+                     : !q('[data-a=mkbuy]') || q('[data-a=mkbuy]').disabled || text(q('.mc-sel .nt'))===account)continue;
+          const tag=q(history?'.hs-p b .nw':'.mc-pr .nw'), raw=text(tag);
+          const name=text(q(history?'.hs-it b':'.mc-nm'));
+          const info=text(q(history?'.hs-it small':'.mc-n'));
+          const qty=Number((info.match(/×\s*([\d.]+)/)?.[1]||'1').replace(/\./g,''));
+          const grade=Number(text(q('.mc-n')).match(/N\s*(\d+[,.]?\d*)/)?.[1].replace(',','.'))||0;
+          const bright=card.matches('.shine') || info.includes('✨');
+          const forge=text(q('.mc-bd')).match(/Forja\s+[IVX]+/)?.[0]||'';
+          const relic=/Relíquia/.test(text(q('.mc-bd'))) || info.includes('∞');
+          const valid=cur==='brl'?tag?.matches('.brl')&&/^R\$\s*[\d.]+,\d\d$/.test(raw):
+            icon && tag?.querySelector('img')?.src===icon && /^[\d.]+$/.test(raw);
+          const amount=Number(raw.replace(/\D/g,''));
+          if(!valid||!name||!Number.isSafeInteger(amount)||amount<=0||!(qty>0)){skipped++;continue}
+          const price=history?amount/qty:amount;
+          const age=history?info.split('·')[0].trim():'';
+          rows.push({name,price,qty,grade,bright,forge,relic,age});
+        }
+        return {total,rows,partial:cards.length!==total||skipped>0};
+      }
+      function watchScan(cat,cur) {
+        const p=document.querySelector('#panel'), tab=document.querySelector('.tab[data-a=tab][data-k=rmt]');
+        if(!tab||!p||!clearGame())return;
+        const before=document.activeElement;
+        const q=s=>p.querySelector(s);
+        const sub='button[data-a=sub][data-g=rm]';
+        const undo=[];
+        function select(selector,k){
+          const current=q(selector+'.on')?.dataset.k;
+          if(current===k)return true;
+          const target=q(selector+'[data-k="'+k+'"]');
+          if(current==null||!target||target.disabled||!player())return false;
+          undo.push(()=>[...p.querySelectorAll(selector)].find(x=>x.dataset.k===current)?.click());
+          target.click();
+          return q(selector+'.on')?.dataset.k===k;
+        }
+        tab.click();
+        try{
+          if(!q(sub)||!['vit','prec','reg','meus'].includes(q(sub+'.on')?.dataset.k))return;
+          if(!select(sub,'vit')||q('#mq')?.value?.trim())return;
+          if(!select('button[data-a=rmcat]',cat)||!select('button[data-a=rmcur]',cur))return;
+          const asks=watchRead(p,cat,cur,false);
+          if(!asks||!select(sub,'prec'))return;
+          const hf='button[data-a=hsf][data-f=';
+          if(!select(hf+'v]','g')||[...p.querySelectorAll('[data-ch=hfq],[data-ch=hft],[data-ch=hfn],[data-ch=hfd]')].some(x=>x.value))return;
+          if(!select(hf+'k]',cat)||!select(hf+'c]',cur))return;
+          const sales=watchRead(p,cat,cur,true);
+          if(sales)return {at:Date.now(),cat,cur,asks,sales};
+        }finally{
+          if(player()&&document.querySelector('.tab[data-k=rmt][aria-pressed=true],#panel .mc-top')){
+            try{while(undo.length)undo.pop()()}
+            finally{document.querySelector('.side [data-a=pclose]')?.click();before?.focus?.({preventScroll:true})}
+          }
+        }
+      }
+      function watchReport(now){
+        const tips=[], summary=[];
+        for(const cur of ['ouro','brl']){
+          const all=Object.values(watchBook.slices).filter(x=>x.cur===cur);
+          const fresh=all.filter(x=>now-x.at<1800000);
+          const count=k=>fresh.reduce((n,x)=>n+x[k].rows.length,0);
+          const label=cur==='ouro'?'Ouro':'Pix';
+          summary.push(label+' · '+fresh.length+'/5 · '+count('asks')+' ofertas · '+count('sales')+' vendas'+
+            (fresh.some(x=>x.asks.partial||x.sales.partial)?' · parcial':''));
+          const money=n=>cur==='ouro'?n.toLocaleString('pt-BR')+' ouro':(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+          for(const t of state.items||[]){
+            if(t.equipped||t.manualLock||t.shiny268||t.relic268||!(t.grade>=3.5||t.forge==='Forja V'))continue;
+            const cat=({Arma:'arma',Picareta:'picareta',Amuleto:'amuleto'})[t.slot]||'arm';
+            const s=fresh.find(x=>x.cat===cat);
+            if(!s||!t.grade||!t.forge)continue;
+            const similar=r=>r.name===t.name&&!r.bright&&!r.relic&&r.grade>0&&Math.abs(r.grade-t.grade)<=0.151;
+            const offers=s.asks.rows.filter(r=>similar(r)&&r.forge===t.forge);
+            if(!offers.length)continue;
+            const deals=s.sales.rows.filter(similar).map(r=>r.price).sort((a,b)=>a-b);
+            const low=Math.min(...offers.map(r=>r.price)), mid=Math.floor(deals.length/2);
+            const median=deals.length?Math.round((deals[mid]+deals[deals.length-1-mid])/2):0;
+            const price=Math.max(low-1,cur==='brl'?500:1);
+            const usable=deals.length>=3&&!s.asks.partial&&!s.sales.partial&&price>=median*.9&&price<=median*1.2;
+            tips.push({usable,line:t.name+' · N '+t.grade+' · '+t.forge+' · '+offers.length+' ofertas desde '+money(low)+
+              ' · '+deals.length+' vendas por nota'+(median?' · mediana '+money(median):'')+
+              (usable?' · referência '+money(price):' · revisar')});
+          }
+        }
+        return [...summary,...[...new Set(tips.sort((a,b)=>Number(b.usable)-Number(a.usable)).map(x=>x.line))].slice(0,8)];
+      }
+      function watchPaint(){
+        const now=Date.now(), lines=watchReport(now);
+        const detail=shadow.querySelector('#high268');
+        if(detail){
+          const high=[];
+          for(const cur of ['ouro','brl']){
+            const candidates=[];
+            for(const sample of Object.values(watchBook.slices)){
+              if(sample.cur!==cur||sample.cat==='s'||now-sample.at>=1800000)continue;
+              const money=n=>cur==='ouro'?n.toLocaleString('pt-BR')+' ouro':(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+              for(const r of sample.sales.rows){
+                const similar=a=>a.name===r.name&&a.bright===r.bright&&a.grade&&r.grade&&Math.abs(a.grade-r.grade)<=0.151;
+                const offers=sample.asks.rows.filter(similar);
+                const tags=(r.bright?' ✨':'')+(r.grade?' N '+r.grade:'');
+                candidates.push({price:r.price,line:r.name+tags+' · '+money(r.price)+' · '+r.age+
+                  (offers.length?' · '+offers.length+' ofertas desde '+money(Math.min(...offers.map(a=>a.price))):' · sem comparação na amostra')});
+              }
+            }
+            high.push(...candidates.sort((a,b)=>b.price-a.price).slice(0,4).map(x=>x.line));
+          }
+          detail.textContent=high.join('\n')||'Aguardando vendas de equipamentos.';
+        }
+        const box=shadow.querySelector('#watch268');
+        if(box)box.textContent=lines.join('\n')+'\n'+(watchBook.last?'Última leitura '+new Date(watchBook.last).toLocaleTimeString('pt-BR'):'Aguardando leitura')+
+          (lines.length===2?' · Sem peça comparável na mochila':' · Valores brutos. Confira os atributos.');
+        host.dataset.radar=watchBook.trend.length?'ativo':'aguardando';
+        for(const cur of ['ouro','brl']){
+          const slices=Object.values(watchBook.slices).filter(x=>x.cur===cur&&now-x.at<1800000);
+          host.dataset[cur+'268']=String(slices.length);
+          host.dataset[cur+'Ofertas']=String(slices.reduce((n,x)=>n+x.asks.rows.length,0));
+          host.dataset[cur+'Vendas']=String(slices.reduce((n,x)=>n+x.sales.rows.length,0));
+        }
+      }
+      function watchCard(){
+        const box=document.createElement('section');box.className='card';
+        box.innerHTML='<strong>Radar de mercado · somente leitura</strong><p id="watch268" style="white-space:pre-line;line-height:1.55"></p><small>5 categorias por moeda · amostra dos últimos 30 min · vendas sem confirmação de forja</small><details><summary>Maiores vendas de equipamentos por moeda</summary><p id="high268" style="white-space:pre-line;line-height:1.5"></p></details>';
+        queueMicrotask(watchPaint);
+        return box;
+      }
+      function watchTick(){
+        const now=Date.now();
+        if(now<watchDue||now-lastMove<5000||!clearGame()||backgroundStale()||policy.pending||policy.wait||
+           sales.pending||altar.pending||ownedFormation||ai.trial||ai.upgrading||bank.trial||state.workshop.craftPending||
+           ['retreat','return'].includes(state.mapAdvance?.retreatState?.phase)||mapa.inErmos260())return;
+        if(/lutando/i.test(document.querySelector('#rFight')?.textContent||'')){
+          const v=mapa.vitals260();
+          if(!v||now-v.at>4000||v.down||!(v.percent>=65)||v.risk||!(hudStock()>escapeStock()+2))return;
+        }
+        watchDue=now+35000;
+        const i=watchBook.next%10,cat=watchCats[Math.floor(i/2)],cur=i%2?'brl':'ouro';
+        watchBook.next=(i+1)%10;
+        const sample=watchScan(cat,cur);
+        host.dataset.watchStep=cat+'-'+cur+(sample?'-ok':'-pendente');
+        if(sample){
+          watchBook.slices[cat+cur]=sample;
+          watchBook.last=sample.at;
+          // Guardar resumos por leitura, sem nomes de compradores ou vendedores.
+          const top=part=>{
+            const groups=new Map();
+            for(const r of part.rows){
+              const k=JSON.stringify([r.name,r.grade,r.bright,r.forge,r.relic]);
+              const a=groups.get(k)||[k,0,r.price,0];
+              a[1]++;a[2]=Math.min(a[2],r.price);a[3]+=r.price;groups.set(k,a);
+            }
+            return [...groups.values()];
+          };
+          watchBook.trend.push([sample.at,cat,cur,top(sample.asks),top(sample.sales)]);
+          watchBook.trend=watchBook.trend.filter(x=>now-x[0]<604800000).slice(-360);
+          while(JSON.stringify(watchBook.trend).length>550000)watchBook.trend.splice(0,20);
+          GM_setValue(watchKey,JSON.stringify(watchBook));
+        }
+        watchPaint();
+      }
+
+
       function readOffers(panel, icon, own, blocked, now = Date.now()) {
         const q = s => panel.querySelector(s);
         const text = el => el?.textContent?.trim() || '';
@@ -11388,6 +11568,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         lastTick259=now;
         if(paused266())return;
         guarded('Leitura e automação',tick);
+        guarded('Radar de mercado',watchTick);
         guarded('Modo econômico',enterEco266);
       }
       function synced259(){

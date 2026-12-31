@@ -69,3 +69,11 @@ Para usar um valor fixo, desmarque **Ajustar reserva ao meu progresso** e inform
 A conversão em reais é uma estimativa com base nos materiais encontrados nas duas moedas. Confira a tarifa do Pix e a liquidez. Ofertas não garantem vendas. O ciclo de ferro usa apenas ouro do jogo.
 
 Projeto independente. Confira as regras do jogo antes de usar.
+
+## Radar de mercado
+
+No painel inicial, abra **Radar de mercado** para ver as amostras de ouro e Pix e as maiores vendas. O radar consulta a vitrine e o histórico global por categoria durante períodos livres no modo normal. As leituras ficam separadas por personagem. A alternância econômica, a interação manual, os filtros de pesquisa e a segurança da caça podem adiar a coleta.
+
+A tela considera leituras feitas nos últimos 30 minutos. A idade da venda vem do jogo. Os números contam linhas visíveis e podem cobrir apenas parte da loja. A Gigi mantém a última amostra por categoria e moeda e até 360 resumos recentes limitados por tamanho. Janelas sobrepostas não são somadas.
+
+Para sugerir preço bruto, o radar busca concorrentes pelo nome, pela forja e pela nota aproximada da peça na mochila. O histórico não confirma a forja. A referência exige três vendas comparáveis, amostras completas e preço próximo da mediana. Confira os atributos e as taxas antes de decidir. O radar não compra, publica, edita nem cancela anúncios. As demais automações mantêm seus próprios ajustes.
