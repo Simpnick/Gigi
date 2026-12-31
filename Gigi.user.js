@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.8.4
+// @version      2.8.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.8.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.8.4';
+    host.dataset.version = '2.8.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -4443,7 +4443,24 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             .join('\n\n') || 'Sem outras decisões nesta sessão.';
         if (log.textContent !== str) log.textContent = str;
       }
+      function capital285(b,buffer,healing,hour,day){
+        if(b.settling||![b.gold,b.reserve,buffer,healing,hour,day].every(v=>Number.isSafeInteger(v)&&v>=0))return 0;
+        const free=b.gold-b.reserve-Math.max(1000000,4*buffer,2*healing);
+        return Math.max(0,Math.min(free,Math.floor(free/100)-hour,Math.floor(free*0.03)-day));
+      }
+      function diamond285(b){
+        const w=state.workshop;
+        if(!w?.adaptive284||!w.forge||!bank.enabled||bank.mode==='manual'||!policy.buy||!healingType()||
+           policy.wait||policy.pending||w.craftPending||!(hudStock()>=healPlan().low))return 0;
+        const now=Date.now(),hour=now-3600000;
+        const sum=rows=>rows.reduce((n,r)=>n+r.cost,0);
+        const recent=bank.ledger.filter(r=>r.kind==='Forja'&&r.time>hour);
+        const older=(bank.diamond285||[]).filter(r=>r.time<=hour&&r.time>now-86400000);
+        return capital285(b,healingBuffer(),potionSpent(),sum(recent),sum(older)+sum(recent));
+      }
+
       function simGate({
+        diamond=false,
         action,
         item,
         gold = 0,
@@ -4459,7 +4476,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             Number.isSafeInteger(gold) && gold >= 0 && Number.isSafeInteger(credit) && credit >= 0;
         const limit = healing
           ? potionFunds(b)
-          : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer()));
+          : diamond&&action==='Forja' ? diamond285(b) : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer()));
         const guard = (v) => Number.isSafeInteger(v) && v >= 0;
         let stop = reason || '';
         if (!player()) stop = 'Personagem mudou.';
@@ -4557,6 +4574,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           last?.balance != null &&
           now - last.time < 30000 &&
           gold > last.balance - last.cost;
+        const pendingDiamond=settling&&last.kind==='Forja'&&last.diamond===true?last.cost:0;
         const pickSpent = bank.ledger.reduce(
           (sum, e) => sum + (e.kind === 'Picareta' && e.time > now - 3600000 ? e.cost : 0),
           0,
@@ -4570,6 +4588,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           plan,
           pickSpent,
           settling,
+          pendingDiamond,
           confirmedPotion:!!(settling&&last.kind==='Poções'&&last.confirmed&&gold-last.cost>=reserve+healingBuffer()),
           economy,
           available: settling
@@ -4789,11 +4808,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         );
       }
       function potionFunds(b) {
-        const surplus = Math.max(0, b.gold - b.reserve);
+        const surplus = Math.max(0, b.gold - b.reserve - (b.pendingDiamond||0));
         const limit = dynamicHeal()
           ? Math.min(policy.cap, prices[purchase256()] * healPlan().goal)
           : Math.min(policy.cap, policy.budget - potionSpent());
-        return b.settling&&!b.confirmedPotion
+        return b.settling&&!b.confirmedPotion&&!b.pendingDiamond
           ? 0
           : Math.max(
               0,
@@ -4837,7 +4856,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         replenish();
       }
 
-      function debit(kind, cost) {
+      function debit(kind, cost, diamond=false) {
         const b = finances();
         if (
           !Number.isSafeInteger(cost) ||
@@ -4845,12 +4864,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           cost >
             (kind === 'Poções'
               ? potionFunds(b)
-              : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer())))
+              : diamond&&kind==='Forja' ? diamond285(b) : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer())))
         )
           return false;
         if (kind === 'Picareta' && !bank.pick) return false;
         bank.ledger = bank.ledger.filter((e) => e.time > Date.now() - 3600000);
-        bank.ledger.push({ time: Date.now(), kind, cost, balance: b.gold });
+        const time=Date.now();
+        bank.ledger.push({ time, kind, cost, balance: b.gold,diamond });
+        if(diamond){
+          bank.diamond285=(bank.diamond285||[]).filter(r=>r.time>time-86400000);
+          bank.diamond285.push({time,cost});
+        }
         mods.save();
         return true;
       }
@@ -4876,7 +4900,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         numberTiles(node,[['Ouro estimado',fmt(b.gold)],['Reserva',fmt(b.reserve)],['Para poções',fmt(Math.min(funds,Math.max(0,goal-(stock??0))*cost))],['Livre para melhorias',fmt(free)]]);
         const more = $('#bankDetails');
         more.replaceChildren();
-        numberTiles(more,[['Gasto em 1 hora',fmt(b.spent)],['Limite por hora',fmt(b.limit)]]);
+        numberTiles(more,[['Gasto em 1 hora',fmt(b.spent)],['Limite por hora',fmt(b.limit)],['Diamante disponível',fmt(diamond285(b))]]);
         const plan = b.plan;
         $('#reserveInfo').textContent = plan.stage + ' · ' + (plan.manual
           ? 'Reserva fixa. Sugestão automática de ' + fmt(plan.suggested) + ' ouro.'
@@ -5765,10 +5789,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               'Intervalo entre tentativas · nova avaliação em até ' + (seconds + 30) + ' s.',
             );
           const funds = finances(),
-            budget = Math.min(
+            ordinary = Math.min(
               funds.available,
               Math.max(0, funds.gold - funds.reserve - healingBuffer()),
             );
+          const capital=diamond285(funds);
+          const budget=Math.max(ordinary,capital);
+          c.funds285={at:Date.now(),capital,ordinary,gold:funds.gold,reserve:funds.reserve};
           const shortage = (name, fee) =>
             name +
             ' · ' +
@@ -5859,7 +5886,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!target) return wait('Sem material superior liberado. ' + locked);
           const label = weaponName(target) + ' de ' + mats[ceiling];
           const feeHint = [0, 1510, 3300, 7970][ceiling];
-          if (funds.economy?.paused)
+          if (funds.economy?.paused&&!capital)
             return wait('Caça sem margem após as poções. Gastos opcionais pausados.');
           if (!budget)
             return wait(
@@ -5927,7 +5954,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                   if(!Number.isSafeInteger(have)||!Number.isSafeInteger(qty)||qty<1||have<qty)return fail('Falta '+mat+' ('+amount+').');
                   materials.push({name:mat,have,qty});
                 }
-                if(fee>budget)return fail('Faltam '+fmt(fee-budget)+' de ouro livre.');
+                if(funds.economy?.paused||fee>ordinary)return fail('Sem margem para a equipe.');
                 const btn=p.querySelector('button[data-a=craft][data-n="1"]');
                 if(!ok(btn)||btn.innerText.trim()!=='Forjar'||active('fc')!=='')return fail('Forja indisponível.');
                 return {t,kind,i,name,fee,type,btn,stock:materials[0].name,before:materials[0].have,qty:materials[0].qty,
@@ -5954,7 +5981,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 missing.push(recipe[3] + ' ' + recipe[1] + '/' + recipe[2]);
               if (recipe[5] && num(recipe[4]) < num(recipe[5]))
                 missing.push('Tábuas ' + recipe[4] + '/' + recipe[5]);
-              if (fee > budget) missing.push(shortage('Ouro', fee));
+              const diamond=metal==='Diamante'&&c.adaptive284===true&&bank.enabled&&bank.mode!=='manual';
+              const usable=diamond?capital:funds.economy?.paused?0:ordinary;
+              if(fee>usable)missing.push('Custo '+fmt(fee)+' ouro · livre '+fmt(usable)+'.');
               if (missing.length) return fail(missing.join(' · '));
               if (!text.includes('No lugar de\n' + t.name + '\n→\n' + name + '\n'))
                 return fail('comparação com ' + t.name + ' indisponível.');
@@ -5998,7 +6027,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 const pix=market284(now);
                 if(chance<c.chance||gain+1e-10<minimum){
                   trial=series284({p:Math.min(chance/100,craftModel(name,stat,t,chance/100).chance),
-                    fee,budget,bars:num(recipe[1]),cost:num(recipe[2]),rate,used,fragile:fragile&&t.slot!=='Arma',gain,pix,
+                    fee,budget:usable,bars:num(recipe[1]),cost:num(recipe[2]),rate,used,fragile:fragile&&t.slot!=='Arma',gain,pix,
                     boards:recipe[5]?Math.floor(num(recipe[4])/num(recipe[5])):Infinity});
                   if(!trial)return fail('chance '+chance+'% · série sem margem ou limite diário por espaço ('+used+' usadas).');
                 }else if(num(recipe[1])-num(recipe[2])<524)return fail('reserva para a próxima armadura.');
@@ -6025,10 +6054,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               )
                 return fail('botão Forjar indisponível.');
               return {
-                trial,
+                trial,diamond,
                 attempts: Math.min(
                   trial?.count??Infinity,
-                  Math.floor(budget / fee),
+                  Math.floor(usable / fee),
                   Math.floor(num(recipe[1]) / num(recipe[2])),
                   recipe[5] ? Math.floor(num(recipe[4]) / num(recipe[5])) : Infinity,
                 ),
@@ -6088,7 +6117,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 check = inspect(t, kind, i);
               if (
                 !check ||
-                check.fee !== best.fee || check.chance!==best.chance || !!check.trial!==!!best.trial ||
+                check.fee !== best.fee || check.diamond!==best.diamond ||
+                (check.chance!==best.chance&&(!check.diamond||Math.abs(check.chance-best.chance)>5)) ||
                 check.name !== best.name ||
                 !player() ||
                 !c.forge ||
@@ -6101,7 +6131,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 return wait('Prévia ou materiais mudaram. Aguardando nova leitura.');
               if (
                 !simGate({
-                  action: 'Forja',
+                  action: 'Forja',diamond:check.diamond,
                   item: check.name,
                   gold: check.fee,
                   materials: check.projection.materials,
@@ -6109,7 +6139,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 })
               )
                 return wait('Aguardando margem para a forja. Consulte a simulação.');
-              if (!debit('Forja', check.fee))
+              if (!debit('Forja', check.fee,check.diamond))
                 return wait('Saldo, receita ou seleção mudou. Reavaliando no próximo ciclo.');
               c.craftAt = Date.now();
               if(check.trial){

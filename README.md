@@ -150,3 +150,9 @@ Em Início, abra o comparativo no radar de mercado. Cada perfil salva três peso
 Em Oficina, Forja, ative Diamante adaptativo por personagem. Para o herói, a Gigi pode testar peças de diamante com pelo menos 35% de chance, mesmo abaixo da regra normal. Uma peça típica até 20% inferior pode gerar uma tentativa de melhoria. A peça equipada continua como referência. A estimativa acumulada supõe tentativas independentes e não garante ganho.
 
 A regra excepcional limita as tentativas por espaço em 24 horas a 2 com demanda Pix recorrente ou mercado incerto, 3 com estoque limitado ou 5 com sobra ou reposição suficiente. O objetivo de chance acumulada é 82%, 78% para defesa em situação frágil ou 90% com proteção de mercado. Reserva 524 lingotes de diamante e respeita poções, orçamento por hora e intervalo entre tentativas. As ofertas de mercado permanecem desligadas.
+
+### Orçamento de diamante 2.8.5
+
+Com a banca automática e Diamante adaptativo ativos, a forja do herói usa o saldo acumulado. A Gigi desconta a reserva da conta e separa para cura o maior valor entre 1 milhão de ouro, quatro reposições e duas vezes a despesa em poções da última hora. O teto é 1% do restante em uma hora e 3% em 24 horas. As forjas recentes também contam no limite da hora. A verba é exclusiva para diamante e não se soma ao orçamento normal. O modo manual preserva a regra anterior.
+
+A compra de poções tem prioridade. Se o saldo ainda não refletir o débito do diamante, a Gigi desconta o custo da peça antes de calcular quanto pode gastar em poções. A segunda prévia precisa continuar elegível, com a mesma receita, custo e materiais. A variação tolerada é de até cinco pontos percentuais na chance de melhoria.

@@ -207,3 +207,26 @@ assert.equal(c.supply284({production275:{at:now,queue:[{metal:'Diamante',seconds
 assert.equal(score({name:'Lingote de Ferro',valuable:true,sales:null}).decision,'Altar');
 assert.equal(score({name:'Lingote de Ferro',valuable:true}).decision,'Pix');
 console.log('Diamante adaptativo, limite, proteção do Pix e desempate do ferro OK');
+const b285={gold:33000000,reserve:500000,settling:false,available:0};
+Object.assign(c,{Date,bank:{enabled:true,mode:'auto',ledger:[]},state:{workshop:{forge:true,adaptive284:true}},
+  prices:{P:40},purchase256:()=>'P',dynamicHeal:()=>true,policy:{buy:true,cap:10000},healingType:()=>true,healPlan:()=>({low:15,goal:25}),hudStock:()=>26,
+  potionSpent:()=>76010,healingBuffer:()=>1000,finances:()=>b285,mods:{save(){}},
+  simLog:[],syncClock:{last:0},fmt:String,player:()=>true});
+vm.runInContext(section('function capital285','function reservePlan')+section('function debit(kind','function bankDisplay'),c);
+assert.equal(c.diamond285(b285),315000);assert.equal(c.diamond285({...b285,gold:42100000}),406000);
+assert.equal(c.diamond285({...b285,gold:1500000}),0);
+assert.equal(c.diamond285({...b285,settling:true}),0);
+assert.equal(c.capital285(b285,1000,1000000,10000,0),295000);
+assert.equal(c.capital285(b285,1000,0,0,945000),0);
+assert.equal(c.capital285(b285,1000,0,315000,0),0);
+assert.equal(c.simGate({action:'Forja',item:'Peitoral de Diamante',gold:39920,diamond:true}),true);
+assert.equal(c.simGate({action:'Forja',item:'Peitoral de Ouro',gold:39920}),false);
+assert(!c.debit('Forja',39920));
+assert(c.debit('Forja',39920,true));
+assert.equal(c.diamond285(b285),275080);
+assert.equal(c.potionFunds({...b285,settling:true,pendingDiamond:39920}),1000);
+assert.equal(c.potionFunds({...b285,settling:true,pendingDiamond:39920,gold:540000}),80);
+c.bank.mode='manual';assert(!c.diamond285(b285));c.bank.mode='auto';
+c.policy.pending={};assert(!c.diamond285(b285));c.policy.pending=null;
+c.hudStock=()=>14;assert(!c.debit('Forja',39920,true));
+console.log('Capital das duas contas, limites móveis, simulação, débito, poções e modo manual OK');
