@@ -87,3 +87,11 @@ O histórico local de materiais guarda até 1.800 registros por personagem duran
 A seção de altares simula o bônus de mineração pelo material mais barato que completa a barra ou pelo primeiro elegível se faltar estoque, com reserva sugerida de 500 lingotes. Não oferece lingotes nem resgata o bônus. A automação anterior do altar de equipamentos continua com seu ajuste próprio.
 
 A abertura de baús gratuitos vem ligada. Se o Viewer suspender as animações, a Gigi espera a aba voltar a desenhar antes de iniciar a roleta. A Gigi abre os baús conhecidos da mochila e os disponíveis no cofre, guarda o resultado e mostra o último prêmio. Desative a opção no radar se quiser acumular baús. Não compra baús ou chaves. Os equipamentos recebidos seguem as regras de inventário já configuradas.
+
+### Passe diário e progresso na versão 2.7.3
+
+A opção **Resgatar o passe diário** vem ligada por personagem. Ela usa o botão do prêmio diário quando o jogo indica que está disponível e confirma o resultado em uma nova leitura. Funciona com a trilha gratuita e com o Premium já ativo. Não compra o passe nem ativa bônus guardados. Para preservar a sequência, mantenha o jogo aberto e sincronizado todos os dias. A conferência aguarda o modo normal, a saúde da equipe, a reposição e o fim de pausas manuais.
+
+O painel separa caça, parada, pausa manual e intervalos sem medição desde a abertura da Gigi. A atividade divide a caça pela soma da caça e das paradas observadas. O tempo econômico pode coincidir com esses períodos. O consumo de poções é um mínimo observado. As taxas estimadas da área dependem da precisão dos contadores do jogo. O DPS exige fichas de toda a equipe.
+
+Para testar sem uma conta, execute `electron tests/passe.cjs` com Electron 45. O teste intercepta a página em uma sessão isolada e simula o relógio de Brasília.

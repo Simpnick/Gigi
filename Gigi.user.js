@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.7.2
+// @version      2.7.3
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.7.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.7.2';
+    host.dataset.version = '2.7.3';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -7691,10 +7691,128 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           host.dataset[cur+'Vendas']=String(slices.reduce((n,x)=>n+x.sales.rows.length,0));
         }
       }
+      // O relógio só agenda a consulta. A autorização do resgate vem da tela do jogo.
+      let passDue273=Date.now()+12000;
+      const passDay273=t=>Math.floor((t-10800000)/86400000);
+      function passPaint273(){
+        const el=shadow.querySelector('#pass273'),p=watchBook.pass273;
+        const enabled=watchBook.autoPass273!==false;
+        host.dataset.passState=enabled?(p?.day===passDay273(Date.now())?p.status:'waiting'):'off';
+        if(el)el.textContent=!enabled?'Resgate automático desligado.':host.dataset.passState==='waiting'?
+          'Aguardando conferência do passe.':p.text;
+      }
+      function passTick273(){
+        const now=Date.now(),day=passDay273(now),cfg=state.mapAdvance;
+        if(now<passDue273||watchBook.autoPass273===false)return;
+        passPaint273();
+        const prior=watchBook.pass273;
+        if(prior?.day===day&&prior.status==='done'){
+          passDue273=(day+1)*86400000+10815000;return;
+        }
+        if(!clearGame()||backgroundStale()||now-lastMove<5000||pending270||policy.pending||policy.wait||
+          sales.pending||altar.pending||state.partnerWait||ownedFormation||ai.trial||ai.upgrading||bank.trial||
+          state.workshop.craftPending||state.workshop.smeltPending||cfg?.manualCamp||cfg?.pending||
+          ['retreat','return'].includes(cfg?.retreatState?.phase)||mapa.inErmos260())return;
+        const fight=document.querySelector('#rFight')?.textContent||'';
+        if(/lutando/i.test(fight)){
+          const v=mapa.vitals260();
+          if(!v||now-v.at>4000||v.down||v.risk||!(v.percent>=70)||!(hudStock()>escapeStock()+4))return;
+        }else if(document.querySelector('#hud .tl b')?.textContent.trim()!=='Acampamento'||!/parado/i.test(fight))return;
+        const tab=document.querySelector('.tab[data-a=tab][data-k=passe]'),panel=document.querySelector('#panel');
+        if(!tab?.offsetWidth||tab.disabled||!panel)return;
+        const before=document.activeElement;
+        passDue273=now+120000;
+        const record=(status,text,attempt=prior?.attempt)=>{
+          watchBook.pass273={day,status,text,attempt};
+          GM_setValue(watchKey,JSON.stringify(watchBook));passPaint273();
+        };
+        try{
+          tab.click();
+          const head=panel.querySelector('.pbhd'),btn=head?.querySelector('.pbcta button[data-a=pbclaim]');
+          if(!player()||tab.getAttribute('aria-pressed')!=='true'||!btn?.offsetWidth||
+            head.querySelector('h2')?.textContent.trim()!=='Passe de Batalha')return;
+          const label=btn.textContent.trim(),tier=head.querySelector('.pbpon')?'Premium':'Grátis';
+          if(btn.disabled&&label==='Resgatado hoje'){
+            record('done',tier+' · resgatado hoje. Próxima conferência após 0h de Brasília.');
+            return;
+          }
+          const n=Number(head.querySelector('.pbpl b')?.textContent.trim().match(/^Dia (\d{1,2})\s*de 30$/)?.[1]);
+          if(!n||n>30||btn.disabled||label!=='Resgatar o dia '+n||
+            head.querySelector('.pbpl .ok')?.textContent.trim()!=='resgate disponível'||
+            document.querySelector('#modal')?.offsetWidth||passDay273(Date.now())!==day)return;
+          if(prior?.attempt&&now-prior.attempt<300000){
+            passDue273=prior.attempt+300000;return;
+          }
+          record('pending',tier+' · dia '+n+' solicitado. Aguardando confirmação.',now);
+          passDue273=now+10000;
+          btn.click();
+        }finally{
+          if(player()&&tab.getAttribute('aria-pressed')==='true'&&panel.querySelector('.pbhd')){
+            document.querySelector('.side [data-a=pclose]')?.click();
+            before?.focus?.({preventScroll:true});
+          }
+        }
+        return true;
+      }
+      // Métricas de sessão. Lacunas do Viewer e transições não são tempo parado.
+      const session273={fight:0,idle:0,manual:0,gap:0,used:0,refills:0,eco:0};
+      let last273=null,statsAt273=0;
+      function step273(t,a,b){
+        if(!a||b.at<=a.at)return;
+        const ms=b.at-a.at;
+        if(ms>8000||!a.kind||a.kind!==b.kind){t.gap+=ms;return}
+        t[b.kind]+=ms;
+        if(a.eco&&b.eco)t.eco+=ms;
+        if(a.kind!=='fight'||a.area!==b.area||!Number.isSafeInteger(a.pots)||!Number.isSafeInteger(b.pots))return;
+        if(b.pots>a.pots)t.refills++;
+        else t.used+=a.pots-b.pots;
+      }
+      function monitor273(){
+        const at=Date.now();
+        if(at-statsAt273<950)return;
+        statsAt273=at;
+        const eco=economic266(),v=eco?readEco266():null;
+        const label=eco?v.fight:document.querySelector('#rFight')?.textContent;
+        const area=eco?v.area:document.querySelector('#hud .tl b')?.textContent;
+        const pots=eco?v.pots:hudStock();
+        const fresh=!backgroundStale()&&!ultra266()&&Number.isSafeInteger(pots);
+        const kind=!fresh?null:/lutando/i.test(label)?'fight':/parado/i.test(label)?
+          (state.mapAdvance?.manualCamp?'manual':'idle'):null;
+        const point={at,area,kind,eco,pots},t=session273;
+        step273(t,last273,point);last273=point;
+        const el=shadow.querySelector('#progress273');
+        if(!el||at-(t.display||0)<10000)return;
+        t.display=at;
+        const duration=ms=>Math.floor(ms/60000)+'min '+Math.floor(ms/1000%60)+'s';
+        const pct=t.fight+t.idle?Math.round(100*t.fight/(t.fight+t.idle))+'%':'em avaliação';
+        const rates=state.hunt255,team=rowStats();
+        const dps=team?.measured?fmt(Math.round(team.members.reduce((s,x)=>s+x.dps,0))):'aguardando ficha da equipe';
+        const same=rates&&at-rates.at<600000&&rates.zone&&rates.zone===latest?.zone;
+        const xp=same&&rates.stable?'≈ '+fmt(rates.xp):'em avaliação';
+        const net=same&&rates.confidence?'≈ '+fmt(rates.net):'em avaliação';
+        const blocks=Number.isFinite(latest?.blocks)?fmt(latest.blocks):'em avaliação';
+        el.textContent=[
+          'Caça '+duration(t.fight)+' · parada '+duration(t.idle)+' · atividade '+pct,
+          'Pausa manual '+duration(t.manual)+' · sem medição '+duration(t.gap)+' · econômico '+duration(t.eco),
+          'Poções consumidas (mínimo observado) '+fmt(t.used)+' · aumentos de estoque '+t.refills,
+          'Última janela desta área · XP/h '+xp+' · ouro/h após poções '+net,
+          'DPS da equipe pela ficha '+dps+' · blocos/h da sessão do jogo '+blocks
+        ].join('\n');
+        host.dataset.huntSeconds=String(Math.floor(t.fight/1000));
+        host.dataset.idleSeconds=String(Math.floor(t.idle/1000));
+      }
       function watchCard(){
         const box=document.createElement('section');box.className='card';
         box.innerHTML='<strong>Radar de mercado · somente leitura</strong><p id="watch268" style="white-space:pre-line;line-height:1.55"></p><small>5 categorias por moeda · amostra dos últimos 30 min · vendas sem confirmação de forja</small><details><summary>Maiores vendas de equipamentos por moeda</summary><p id="high268" style="white-space:pre-line;line-height:1.5"></p></details>';
         box.insertAdjacentHTML('beforeend','<div style="white-space:pre-line;line-height:1.55"><h3>Demanda recorrente · 24 h</h3><p id="gold270"></p><h3>Pix · 7 dias observados</h3><p id="pix270"></p><details><summary>Todos os materiais em ouro</summary><p id="history270"></p></details><small id="coverage270"></small><h3>Altares · simulação</h3><p id="mining270">Aguardando mochila</p><label><input type="checkbox" id="open270"> Abrir baús gratuitos da mochila</label><p id="chests270"></p></div>');
+        box.insertAdjacentHTML('beforeend','<label><input type="checkbox" id="daily273"> Resgatar o passe diário sem comprar Premium</label><p id="pass273"></p><h3>Progresso desde a abertura da Gigi</h3><p id="progress273" style="white-space:pre-line;line-height:1.55">Medindo a sessão…</p>');
+        const daily=box.querySelector('#daily273');
+        daily.checked=watchBook.autoPass273!==false;
+        daily.onchange=()=>{
+          watchBook.autoPass273=daily.checked;passDue273=0;
+          GM_setValue(watchKey,JSON.stringify(watchBook));passPaint273();
+        };
+        queueMicrotask(passPaint273);
         const toggle=box.querySelector('#open270');
         toggle.checked=watchBook.autoChest270!==false;
         toggle.onchange=()=>{watchBook.autoChest270=toggle.checked;bagDue270=0;GM_setValue(watchKey,JSON.stringify(watchBook))};
@@ -11825,9 +11943,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const now=performance.now();
         if(now-lastTick259<2450)return;
         lastTick259=now;
+        guarded('Sessão',monitor273);
         if(paused266())return;
         if(pending270){guarded('Resultado do baú',finish270);return}
         guarded('Leitura e automação',tick);
+        if(guarded('Passe diário',passTick273))return;
         guarded('Altar e baús',inspect270);
         if(pending270)return;
         guarded('Radar de mercado',watchTick);
