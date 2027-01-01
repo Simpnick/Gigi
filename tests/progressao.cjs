@@ -299,3 +299,40 @@ for(const row of Object.values(old289.stats)){row.crit=0;row.res=-1}
 assert.deepEqual(Array.from(pick289([],[],old289)),['hero','partner']);
 assert.equal(c.replacements289(low289,[],[],new Set()),null);
 console.log('Amuletos por personagem, alternativas únicas, empates, atributos e referências OK');
+const d290={metric:'Dano por segundo',reference:'w',includesPosition:true,estimate:150,delta:10,uncertainty:2};
+const w290={id:'w'};
+assert(c.beats290('Arma',d290,{...d290,delta:15},w290,'Atrás'));
+for(const patch of [{delta:12},{reference:'z'},{estimate:0},{includesPosition:false},{delta:NaN}]){
+  assert(!c.beats290('Arma',d290,{...d290,delta:15,...patch},w290,'Frente'));
+}
+assert(!c.score290('Arma',d290,w290,''));
+assert(!c.score290('Botas',d290,w290,'Atrás'));
+assert.equal(c.distinct290([['b'],['b']]),null);
+assert.deepEqual(Array.from(c.distinct290([['b','a'],['b']])),['a','b']);
+const test290={...c,armorSlot:s=>s==='Botas',state:{},party:{valid:true,members:[]},teamKeeps:()=>true,
+  position:'Frente',worn:()=>w290,rows:[],reserved:new Set(),within:()=>false,skip:()=>{}};
+vm.runInNewContext(section('function readComparison','let emptyPick260')+
+  section('const plans290','function ensureReserve')+';this.pool=pool290;',test290);
+const t290={slot:'Botas',id:'t',name:'Botas de Ouro',grade:2,power:100};
+const card290={querySelectorAll:s=>s==='tr'?[{cells:['Tempo até cair','10,5 s','−0,5 s'].map(textContent=>({textContent}))}]:
+  [{textContent:'Botas de Diamante'},{textContent:t290.name}]};
+test290.readComparison(t290,{querySelector:()=>card290},[{...w290,equipped:true,slot:'Botas',name:'Botas de Diamante'}]);
+assert.equal(t290.comparison.delta,-.5);
+const b290={...t290,id:'b',power:110};
+const m290={worn:{Botas:{id:'p'}},options:{Botas:[t290,b290]},defense:{t:{...t290.comparison,reference:'p',delta:1}}};
+test290.party.members.push(m290);
+test290.state.items=[];
+assert(!test290.compareGear290(t290));
+test290.pool.set('b',b290);
+m290.defense.b={...m290.defense.t,delta:2};
+assert(test290.compareGear290(t290));
+assert(test290.reserved.has('b'));
+test290.rows.push(b290);
+assert(!test290.gearProof290(t290));
+test290.rows.pop();
+test290.state.teamProtected=['t'];
+assert(!test290.gearProof290(t290));
+test290.state.teamProtected=[];
+m290.worn.Botas.id='changed';
+assert(!test290.gearProof290(t290));
+console.log('Equipe, posição, reservas únicas, bloqueios e troca de referência OK');

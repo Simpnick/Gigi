@@ -168,3 +168,7 @@ Confere a identificação e o valor do lote antes da venda definitiva. Dá prior
 A limpeza compara as fichas de ataque, chance de crítico e resistência para o herói e cada companheiro. Só libera um amuleto quando cada personagem possui uma opção que não perde em nenhum desses atributos e melhora pelo menos um. As opções precisam ser distintas e permanecem fora do lote. Na escolha entre alternativas melhores, a frente prioriza resistência e a retaguarda prioriza ataque.
 
 O histórico serve para localizar fichas. A Gigi verifica novamente as alternativas no ciclo da venda. Empates, vantagens únicas, leituras incompletas, peças protegidas, possíveis ofertas ao altar e oportunidades no Pix permanecem guardados. Pode haver mais de um amuleto útil por personagem. A venda é exclusiva ao NPC.
+
+### Equipamentos por personagem na 2.9.0
+
+A limpeza compara DPS na posição atual e tempo de sobrevivência. Uma peça inferior para o herói pode sair mesmo com poder alto para o companheiro se a ficha comprovar perda para ele ou houver uma reserva superior distinta. Empates, leituras incompletas e peças da formação continuam protegidos. A Gigi reconfere Pix, altar, seleção, preço e poções antes de aceitar o lote no NPC. O histórico local das últimas 16 verificações inclui os identificadores das peças candidatas e selecionadas.
