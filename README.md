@@ -212,3 +212,7 @@ Teste local com `node tests/formacao.cjs`.
 No Viewer sincronizado, a Gigi também verifica a formação em abas ocultas. Após 30 segundos com vida mínima de 78% e baixo consumo, pode deslocar um combatente de longo alcance para trás mantendo dois na frente. Para deixar um só na frente, exige 60 segundos com pelo menos 85% de vida, até duas poções por minuto, fichas completas e resistência projetada de 35 segundos ou mais. Uma compra pendente interrompe a troca.
 
 Nos Ermos 1, a ausência de uma amostra comparável de XP deixa de encerrar a caça se houver margem para cura, saldo líquido recente positivo e automação de poções ativa. Permanecem os recuos por risco, queda de vida, falta de estoque e prejuízo confirmado.
+
+## 2.9.8 — Estabilidade das filas
+
+Uma leitura incompleta não desfaz uma formação ofensiva por si só. Com dois combatentes à distância, a Gigi pode testar uma frente única após um minuto de estabilidade da dupla da frente. Exige fichas completas, vida mínima de 95% no momento da troca, até uma poção por minuto, reserva para cura, ausência de quedas rápidas e pelo menos quatro segundos de resistência projetada para a nova formação. O limite anterior de 35 segundos continua valendo fora desse teste. Em caso de risco a equipe pode voltar a dividir os ataques.
