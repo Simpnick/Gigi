@@ -192,3 +192,11 @@ A Gigi usa a última análise da mochila para decidir quais fichas reler primeir
 Quando o combate está parado e há estoque suficiente, a Gigi pode retomar a última rota comum mesmo que o botão de explicação persista ou o aviso não identifique a área. Confere se a equipe está recuperada e exige risco baixo no mapa. Preserva a pausa manual. Uma compra sem confirmação após 60 segundos volta para conferência mesmo quando a contagem de poções já subiu. Registra a entrada no acampamento e a volta ao combate.
 
 O teste isolado em Electron é executado com `electron tests/acampamento.cjs`. Ele simula pausa manual, falta de poções, vida incompleta, compra pendente e recuo de uma área de risco alto para outra de risco baixo.
+
+### Equipe, mineração e refino na 2.9.5
+
+O painel da equipe indica o total de personagens e as peças de coleção dos parceiros. Para ocupar uma vaga gratuita, abra Herói, escolha Recrutar em Vaga livre e defina nome e visual. A Gigi inclui o parceiro na próxima leitura. Não compra vagas.
+
+Com a opção adaptativa e a picareta automática ligadas, a Gigi avalia a receita de esmeralda a partir de mineração 500. Para preços em milhares, reserva o teto da faixa exibida. Exige pelo menos 50% de chance na prévia, rendimento típico até 10% abaixo do atual e estoque para manter 524 lingotes e 10 tábuas. Faz uma tentativa por vez, no máximo três em 24 horas, até 320 mil de ouro no total e respeitando a reserva de poções. Não usa catalisador. A forja pode quebrar ou resultar em uma peça inferior.
+
+Ao trocar uma picareta já equipada em um parceiro, exige rendimento maior sem perder acesso a minérios. O refino automático +1 do herói mantém a nota, consome 500 lingotes do metal e inclui a peça na ★ Coleção. A estrela protege a peça e não equivale a um ponto de atributo. A análise usa o histórico recente das fichas para evitar que sobras inferiores bloqueiem o refino. Preserva peças especiais, a reserva de lingotes e a prioridade das poções.

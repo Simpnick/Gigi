@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.4
+// @version      2.9.5
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.4';
+    host.dataset.version = '2.9.5';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3587,7 +3587,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
           }else waiting.push(t);
         }
-        const score=t=>t.firstFit?1e9:t.equipped?1e8:t.power;
+        const score=t=>t.firstFit?1e9:t.id&&bank.trial?.name===t.name&&!bank.trial.ids.includes(t.id)?5e8:t.equipped?1e8:t.power;
         waiting.sort((a,b)=>score(b)-score(a));
         pendingCards256={items,squad,ctx,waiting,at:time};
         nextCards256=time+1100;
@@ -3607,7 +3607,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           for(const k of ['comparison','charm','attack','attackDiff'])if(t[k]!=null)hero[k]=t[k];
           for(const m of squad?.members||[]){
             const data=team[m.id]={};
-            for(const k of ['dps','defense','charms'])if(m[k]?.[t.id])data[k]=m[k][t.id];
+            for(const k of ['dps','defense','charms','yields'])if(m[k]?.[t.id])data[k]=m[k][t.id];
           }
           compare256.set(t.id,{ctx,power:t.power,grade:t.grade,name:t.name,slot:t.slot,
             equipped:t.equipped,at:time,ok:!!info?.verified,hero,team});
@@ -4784,6 +4784,33 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const free=b.gold-b.reserve-Math.max(1000000,4*buffer,2*healing);
         return Math.max(0,Math.min(free,Math.floor(free/100)-hour,Math.floor(free*0.03)-day));
       }
+      function pickFee295(price){
+        if(/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(price))return Number(price.replaceAll('.',''));
+        const m=price.match(/^(\d{1,3})(?:,(\d{1,2}))?\s+mil$/i);
+        if(!m||!Number(m[1]))return NaN;
+        // Teto da faixa truncada. Nunca reservar menos que o preço cobrado.
+        return Number(m[1])*1000+Number((m[2]||'').padEnd(3,'0'))+1000/10**(m[2]?.length||0)-1;
+      }
+      function pickRoom295(b,spent,buffer,heal){
+        if(!Number.isSafeInteger(spent)||spent<0||b.settling||b.economy?.paused)return 0;
+        return Math.max(0,Math.min(320000-spent,capital285(b,buffer,heal,spent,spent)));
+      }
+      function pickBudget295(b){
+        if(!bank.enabled||bank.mode==='manual'||!bank.pick||!policy.buy||!healingType()||
+           policy.pending||policy.wait||!(hudStock()>=healPlan().low))return 0;
+        const spent=(bank.emerald295||[]).filter(x=>Date.now()-x.at<86400000).reduce((n,x)=>n+x.fee,0);
+        return pickRoom295(b,spent,healingBuffer(),potionSpent());
+      }
+      function trial295({fee,budget,prob,gain,have,wood,used}){
+        return Number.isSafeInteger(fee)&&fee>0&&fee<=budget&&Number.isFinite(prob)&&prob>=50&&prob<=100&&
+          Number.isFinite(gain)&&gain>=-.10&&Number.isSafeInteger(have)&&have>=527&&
+          Number.isSafeInteger(wood)&&wood>=12&&Number.isInteger(used)&&used>=0&&used<3;
+      }
+      function stable295(t,list,now,since,used){
+        return !!(t?.equipped&&t.id&&t.verified&&!t.manualLock&&!t.rare&&Number.isFinite(t.grade)&&
+          t.grade>=2&&!used&&since>0&&now-since>=300000&&!list.some(x=>x.slot===t.slot&&!x.equipped&&
+            (x.power>=t.power||x.comparison?.reference===t.id&&x.comparison.delta>=0)));
+      }
       function diamond285(b){
         const w=state.workshop;
         if(!w?.adaptive284||!w.forge||!bank.enabled||bank.mode==='manual'||!policy.buy||!healingType()||
@@ -4796,7 +4823,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
 
       function simGate({
-        diamond=false,
+        emerald=false,diamond=false,
         action,
         item,
         gold = 0,
@@ -4812,7 +4839,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             Number.isSafeInteger(gold) && gold >= 0 && Number.isSafeInteger(credit) && credit >= 0;
         const limit = healing
           ? potionFunds(b)
-          : diamond&&action==='Forja' ? diamond285(b) : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer()));
+          : emerald&&action==='Picareta' ? pickBudget295(b) : diamond&&action==='Forja' ? diamond285(b) : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer()));
         const guard = (v) => Number.isSafeInteger(v) && v >= 0;
         let stop = reason || '';
         if (!player()) stop = 'Personagem mudou.';
@@ -5193,7 +5220,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         replenish();
       }
 
-      function debit(kind, cost, diamond=false) {
+      function debit(kind, cost, diamond=false, emerald=false) {
         const b = finances();
         if (
           !Number.isSafeInteger(cost) ||
@@ -5201,13 +5228,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           cost >
             (kind === 'Poções'
               ? potionFunds(b)
-              : diamond&&kind==='Forja' ? diamond285(b) : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer())))
+              : emerald&&kind==='Picareta' ? pickBudget295(b) : diamond&&kind==='Forja' ? diamond285(b) : Math.min(b.available, Math.max(0, b.gold - b.reserve - healingBuffer())))
         )
           return false;
         if (kind === 'Picareta' && !bank.pick) return false;
         bank.ledger = bank.ledger.filter((e) => e.time > Date.now() - 3600000);
         const time=Date.now();
         bank.ledger.push({ time, kind, cost, balance: b.gold,diamond });
+        if(emerald&&kind==='Picareta'){
+          bank.emerald295=(bank.emerald295||[]).filter(e=>time-e.at<86400000);
+          bank.emerald295.push({at:time,fee:cost});
+        }
         if(diamond){
           bank.diamond285=(bank.diamond285||[]).filter(r=>r.time>time-86400000);
           bank.diamond285.push({time,cost});
@@ -6604,6 +6635,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!policy.equip) return waitPick('Ative Equipar para usar a nova picareta.');
           if (!empty&&(!tPick?.id || !tPick.name || state.items.filter(t => t.equipped && t.slot === 'Picareta').length !== 1))
             return waitPick('Aguardando leitura da picareta equipada.');
+          if (tPick.manualLock)return waitPick('Picareta bloqueada manualmente.');
           if (changes.some(i => i.slot === 'Picareta') || state.items.some(i=>i.usablePick260&&(empty||pickTier260(i)>pickTier260(tPick)&&pickTier260(tPick)<goalTier)))
             return waitPick('Aguardando troca pela picareta da mochila.');
           if (Date.now() - (bank.lastPick || 0) < 90000)
@@ -6627,7 +6659,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               (next > 1 && ore ? ' · ' + fmt(ore) + ' minérios aguardando fundição.' : '.'));
           }
           const f = finances();
-          const budget = Math.min(f.available, Math.max(0, f.gold - f.reserve - healingBuffer()));
+          const adaptive=next===6&&mats[next]==='Esmeralda'&&state.workshop.adaptive284===true;
+          const budget = adaptive?pickBudget295(f):Math.min(f.available, Math.max(0, f.gold - f.reserve - healingBuffer()));
           if (f.settling || f.economy?.paused || !Number.isSafeInteger(budget) || budget <= 0)
             return waitPick(f.settling ? 'Aguardando atualização do saldo.' :
               'Sem ouro livre após cura, reserva e limite por hora.');
@@ -6656,7 +6689,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const t = tPick, tier = idx;
               if (!select('ft','picareta')) return waitPick('Aguardando acesso à receita de picareta.');
               const candidateAt = (i) => {
-                if (!eligible(i) || !select('fti', i) || !select('fc', '')) return null;
+                if ((adaptive&&i!==next) || !eligible(i) || !select('fti', i) || !select('fc', '')) return null;
                 const metal = mats[i], name = 'Picareta de ' + metal;
                 const bench = p.querySelector('.fgbench'), preview = p.querySelector('.fgprev');
                 if (!bench || !preview || p.querySelectorAll('.fgbench').length !== 1 ||
@@ -6677,7 +6710,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 if (raw.split('/').length !== 2 || wood.split('/').length !== 2 ||
                     exact(qty) !== (i===0?5:3) || exact(count) !== (i===0?5:2) || exact(have) !== pickStock(i) ||
                     exact(planks) !== boards) return null;
-                const fee = exact(price);
+                const fee = adaptive&&i===next?pickFee295(price):exact(price);
                 if (!Number.isSafeInteger(fee) || fee <= 0) {
                   bank.reason = name + ' · aguardando preço exato em ouro.';
                   return null;
@@ -6697,7 +6730,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                     get('fti')?.dataset.i !== String(i) || bank.trial || !bank.pick ||
                     !policy.equip || t.id !== tPick.id || t.slot !== 'Picareta') return null;
                 const r = [null, have, qty, pickPart(i), planks, count, price, name];
-                if(empty||tier<goalTier){
+                if(empty||tier<goalTier&&!adaptive){
                   const materials=[{name:pickPart(i),have:pickStock(i),qty:i===0?5:3}];
                   if(i!==0)materials.push({name:'Tábua',have:boards,qty:2});
                   const coverage=goalTier<0?i:Math.min(i,goalTier);
@@ -6711,15 +6744,23 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 if (row?.length !== 4 || !['Rendimento da mina','Rendimento'].includes(row[0]) ||
                     !/^\d+(?:,\d+)?%$/.test(row[3])) return null;
                 const prob = Number(row[3].slice(0,-1).replace(',', '.'));
-                if (!Number.isFinite(prob) || prob < c.chance || prob > 100) {
-                  bank.reason = name + ' · chance ' + row[3] + ', mínimo ' + c.chance + '%.';
-                  return null;
+                const typical=exact(row[1]),signed=row[2].replace(/\s/g,'').replace('−','-');
+                const delta=(signed.startsWith('-')?-1:1)*exact(signed.replace(/^[+▲-]/,''));
+                if(!(typical>0&&typical>delta))return null;
+                const gain=delta/(typical-delta);
+                if(adaptive){
+                  const used=(bank.emerald295||[]).filter(e=>Date.now()-e.at<86400000).length;
+                  if(!trial295({fee,budget,prob,gain,have:pickStock(i),wood:boards,used})){
+                    bank.reason=name+' · chance '+row[3]+' · típica '+fmt(gain*100)+'% · tentativas '+used+'/3 · reserva protegida.';
+                    return null;
+                  }
+                  const projection=forgeProjection(r,fee,prob,gain,1,'Rendimento da mina',t,{count:1,cumulative:prob/100},true);
+                  if(!projection)return null;
+                  projection.materials[1].keep=10;
+                  return {i,fee,r,btn,projection};
                 }
-                const typical = exact(row[1]), delta = exact(row[2].replace(/^(?:\+|▲)\s*/, ''));
-                if (!(delta > 0 && typical > delta)) return null;
-                const gain = delta / (typical - delta);
-                if (gain + 1e-10 < 0.02) {
-                  if(pick)bank.reason=r[7]+' · ganho típico +'+fmt(gain*100)+'% ('+fmt(delta)+' de rendimento). Mínimo 2%. Mantendo '+t.name+'.';
+                if (!Number.isFinite(prob) || prob < c.chance || prob > 100 || gain<.02) {
+                  bank.reason=name+' · chance '+row[3]+' · mínimo '+c.chance+'% e ganho típico de 2%.';
                   return null;
                 }
                 const projection = forgeProjection(
@@ -6748,7 +6789,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 !checked.btn.isConnected ||
                 !player() ||
                 q('#modal')?.offsetWidth ||
-                checked.fee !== best.fee || checked.i !== best.i || checked.r[7] !== best.r[7] ||
+                checked.projection.model?.base!==best.projection.model?.base||checked.projection.gain!==best.projection.gain||checked.fee !== best.fee || checked.i !== best.i || checked.r[7] !== best.r[7] ||
                 !bank.pick || !policy.equip || policy.pending || policy.wait ||
                 finances().economy?.paused || finances().settling ||
                 JSON.stringify(checked.projection.materials) !==
@@ -6758,7 +6799,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               const { r, i, fee, btn, projection } = checked;
               if (
                 !simGate({
-                  action: 'Picareta',
+                  action: 'Picareta',emerald:adaptive,
                   item: r[7],
                   gold: fee,
                   materials: projection.materials,
@@ -6766,7 +6807,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 })
               )
                 return false;
-              if (!debit('Picareta', fee)) return waitPick('Conferindo saldo antes de forjar.');
+              if (!debit('Picareta', fee,false,adaptive)) return waitPick('Conferindo saldo antes de forjar.');
               bank.trial = {
                 prediction:checked.coverage==null?craftTicket(projection,t):null,
                 name: r[7],
@@ -7358,6 +7399,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             !clearGame()
           )
             return false;
+          if (policy.pending||state.partnerWait||!(hudStock()>=healPlan().low))return msg(rule,'Aguardando reposição ou troca.');
           if (plan?.hold) return msg(rule, 'Poupando para o próximo material.');
           if (Date.now() - (ai.upgradeAt || 0) < 180000) return false;
           if (enchant && !(state.supplies?.['Pedra de Encantamento'] > 0))
@@ -7391,6 +7433,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               Date.now() - (ai.wornSince?.[t.id] || Date.now()) < 300000
             )
               return false;
+            if(!enchant&&t.slot!=='Amuleto'){
+              const evidence=(sales.details292||[]).filter(x=>Date.now()-x.at<600000);
+              if(state.items.some(x=>!x.equipped&&x.slot===t.slot&&preserve(x)&&
+                !(x.comparison?.reference===t.id&&x.comparison.delta<0)&&
+                !evidence.some(row=>row.id===x.id&&row.checks?.some(z=>z.owner===account&&z.worn===t.name&&Number.isFinite(z.delta)&&z.delta<0))))return false;
+              return stable295(t,state.items,Date.now(),ai.wornSince?.[t.id],ai.used?.['refine:'+t.id]);
+            }
             return !state.items.some((x) => x.slot === t.slot && !x.equipped && preserve(x));
           });
           if (!candidates.length)
@@ -7785,7 +7834,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 ...gearNames.filter((x) => x !== 'Picareta'),
               ]) +
               field('chance', 'Chance mínima de melhoria (%)', 1, 100) +
-              '<label><input type="checkbox" name="adaptive284" '+(c.adaptive284?'checked':'')+'> Diamante adaptativo</label>'+
+              '<label><input type="checkbox" name="adaptive284" '+(c.adaptive284?'checked':'')+'> Diamante e picareta de esmeralda adaptativos</label><p>Esmeralda · até 3 tentativas e 320 mil de ouro em 24 h, chance mínima de 50%, sem catalisador. Preserva o ouro das poções.</p>'+
               '<p>Permite até 5 tentativas abaixo da regra normal por espaço em 24 h, com 524 lingotes reservados. A chance acumulada supõe tentativas independentes. Uma peça por vez. Intervalo mínimo de 2 minutos, sem catalisador. Usa o saldo livre da banca. Compara dano, resistência ou tempo até cair. A prévia não garante a melhoria.</p>',
             refine:
               '<label><input type="checkbox" name="autoRefine" ' +
@@ -12249,6 +12298,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       function partnerGain(m,t){
         const old=m.worn[t.slot];
         if(!Object.hasOwn(m.worn,t.slot)||!m.options[t.slot]?.some(x=>x.id===t.id&&t.power===x.power&&t.name===x.name))return NaN;
+        if(t.slot==='Picareta'&&old){
+          const row=m.yields?.[t.id],tier=x=>pickMats260.findIndex(v=>x.name==='Picareta de '+v);
+          if(tier(old)<0||tier(t)<tier(old)||row?.reference!==old.id||row.metric!=='Rendimento da mina'||
+            !Number.isFinite(row.estimate)||row.estimate<=row.delta||row.estimate<=0)return NaN;
+          return row.delta;
+        }
         if(t.slot==='Amuleto'&&old)return charmGain(m.charms?.[t.id],old);
         if(armorSlot(t.slot)&&old){
           const c=m.defense?.[t.id];
@@ -12290,12 +12345,15 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const el=$('#partnerInfo');if(!el)return;
         el.replaceChildren();
         if(!party?.valid){el.textContent='Lendo a equipe. Venda e Altar aguardam a conferência.';return}
-        if(!party.members.length){el.textContent='Só o herói principal na equipe.';return}
+        const size=1+party.members.length,summary=document.createElement('p');
+        summary.textContent='Equipe '+size+'/4 · '+(size>=3?'Terceira vaga ocupada.':'Confira Herói → Equipe → Vaga livre → Recrutar. Escolha o nome e o visual.')+' ★ Coleção protege a peça. Refino +1 melhora um atributo e mantém a nota.';
+        el.append(summary);
+        if(!party.members.length)return;
         for(const m of party.members){
           const h=document.createElement('h3');h.textContent=m.name+' · '+(m.line||'posição pendente')+' · '+Object.values(m.worn).filter(Boolean).length+'/7';el.append(h);
           for(const [slot,it] of Object.entries(m.worn)){
             const row=document.createElement('div');row.className='quick';
-            const label=document.createElement('span');label.textContent=it?.name||slot;
+            const label=document.createElement('span');label.textContent=it?(it.star?'★ ':'')+it.name:slot;
             if(slot==='Arma'&&it&&m.dps){
               const sample=Object.values(m.dps)[0];
               if(sample)label.textContent+=' · ≈ '+fmt(sample.estimate-sample.delta)+' dano/s';
