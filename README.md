@@ -172,3 +172,7 @@ O histórico serve para localizar fichas. A Gigi verifica novamente as alternati
 ### Equipamentos por personagem na 2.9.0
 
 A limpeza compara DPS na posição atual e tempo de sobrevivência. Uma peça inferior para o herói pode sair mesmo com poder alto para o companheiro se a ficha comprovar perda para ele ou houver uma reserva superior distinta. Empates, leituras incompletas e peças da formação continuam protegidos. A Gigi reconfere Pix, altar, seleção, preço e poções antes de aceitar o lote no NPC. O histórico local das últimas 16 verificações inclui os identificadores das peças candidatas e selecionadas.
+
+### Armas inferiores na 2.9.1
+
+O lote do NPC dispensa uma segunda arma na mochila quando a candidata perde em DPS para a equipada de cada personagem na posição atual. A Gigi relê as fichas no ciclo da venda e confere as referências antes da confirmação. Empate, ganho para alguém, posição desconhecida ou comparação incompleta impedem a venda. Continuam valendo os filtros de poder, nota, peças especiais, formação, altar, Pix e estoque de poções.

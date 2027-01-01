@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.0
+// @version      2.9.1
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.0';
+    host.dataset.version = '2.9.1';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3248,8 +3248,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!price(worn[0].power) || !price(t.power)) return invalid('Aguardando Poder');
           const delta = t.power - worn[0].power;
           const keep = (reason) => ({ eligible: false, reason, delta });
-          if (t.slot === 'Arma' && weaponName(t) !== weaponName(worn[0]) && !spareWeapon(t,items))
-            return keep('Alternativa para a formação');
+          if (t.slot === 'Arma' && proof?.(t)!==true)
+            return keep('Aguardando DPS da equipe no lote NPC');
           if (preserve(t)) return keep('Em análise de build');
           if (t.comparison?.delta >= 0) return keep(t.comparison.delta ? 'Melhora ' + t.comparison.metric : 'Empate na ficha');
           if (!validGrade(t.grade)) return keep('Aguardando nota');
@@ -3405,21 +3405,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       const verifiedAt = new Map();
       // Uma peça só sai se a equipe inteira perder dano e houver uma reserva melhor do mesmo tipo.
-      function spareWeapon(t,items){
-        if(t.slot!=='Arma'||!party?.valid||!position||!t.verified||t.manualLock||t.locked||
-          t.protected||t.rare||t.enchanted||t.refined||t.rune||holdGear()||ai.trial||
-          policy.skip===t.id||changes.some(x=>x.id===t.id||x.rollback))return false;
-        const worn=items.find(x=>x.slot==='Arma'&&x.equipped);
-        const weaker=(c,w)=>!!w&&c?.metric==='Dano por segundo'&&c.reference===w.id&&
-          c.includesPosition&&Number.isFinite(c.delta)&&c.delta<0&&c.estimate>0&&w.power>t.power;
-        if(!weaker(t.comparison,worn)||party.members.some(m=>!m.line||!weaker(m.dps?.[t.id],m.worn.Arma)))return false;
-        return items.some(b=>b!==t&&b.id&&b.id!==t.id&&b.slot==='Arma'&&b.equipped===false&&
-          b.verified&&weaponName(b)===weaponName(t)&&b.power>t.power&&b.grade>=t.grade&&
-          b.comparison?.reference===worn.id&&b.comparison.includesPosition&&
-          b.comparison.metric==='Dano por segundo'&&b.comparison.delta>t.comparison.delta&&
-          party.members.every(m=>m.dps?.[b.id]?.reference===m.worn.Arma.id&&
-            m.dps[b.id].includesPosition&&m.dps[b.id].delta>m.dps[t.id].delta));
-      }
       function bagPage(p){
         return p.querySelector('.mopg [data-a=mpg][aria-pressed=true]')?.dataset.k;
       }
@@ -3867,14 +3852,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       const checked286=new Map();
       function enough286(stock,low,escape){return Number.isSafeInteger(stock)&&stock>=Math.max(low,escape+3)}
-      function reserve288(t,b,excluded){
-        return t.slot==='Arma'&&b.slot==='Arma'&&b.id&&b.id!==t.id&&!excluded.has(b.id)&&
-          b.equipped===false&&weaponName(b)===weaponName(t)&&b.grade>=t.grade&&b.power>t.power;
-      }
-      function better288(a,b,w){
-        const valid=c=>w?.id&&c?.reference===w.id&&c.metric==='Dano por segundo'&&c.includesPosition&&
-          Number.isFinite(c.delta)&&Number.isFinite(c.estimate)&&c.estimate>0;
-        return !!(valid(a)&&valid(b)&&a.delta<0&&b.delta-a.delta>Math.max(0,b.uncertainty||0));
+      function inferior291(t,w,line,squad){
+        if(!squad?.valid||!Array.isArray(squad.members)||t?.slot!=='Arma'||!t.id||t.equipped!==false||
+           !w?.equipped||w.slot!=='Arma'||!(score290('Arma',t.comparison,w,line)?.delta<0))return false;
+        const equipped=new Set([w.id,t.id]);
+        if(equipped.size!==2)return false;
+        return squad.members.every(m=>{
+          const other=m.worn?.Arma;
+          if(!other?.id||equipped.has(other.id)||m.bestWeapon===t.id||
+             !m.options?.Arma?.some(x=>x.id===t.id&&x.name===t.name&&x.power===t.power))return false;
+          equipped.add(other.id);
+          return score290('Arma',m.dps?.[t.id],other,m.line)?.delta<0;
+        });
       }
       // Uma ficha só é comparável com outra medida contra o mesmo amuleto equipado.
       function dominates289(a,b){
@@ -3946,12 +3935,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const worn=t=>state.items.find(x=>x.equipped&&x.slot===t.slot);
         const items=new Map(state.items.map(x=>[x.id,x]));
         if(items.size!==state.items.length)return;
-        const now=Date.now(),rows=[],refs=new Map(),reserved=new Set(),reviewed=new Map();
+        const now=Date.now(),rows=[],refs=new Map(),reserved=new Set();
         const reasons={};
         const skip=k=>{reasons[k]=(reasons[k]||0)+1};
-        const compared=(t,b,w)=>better288(t.comparison,b.comparison,w)&&party.members.every(m=>
-          m.line&&m.options.Arma?.some(x=>x.id===b.id&&x.name===b.name&&x.power===b.power)&&
-          better288(m.dps?.[t.id],m.dps?.[b.id],m.worn.Arma));
         const owners=[{id:'-1',worn:state.items.find(x=>x.slot==='Amuleto'&&x.equipped)?.id,front:position==='Frente'},
           ...party.members.map(m=>({id:m.id,worn:m.worn.Amuleto?.id,front:m.line==='Frente'}))];
         const freshCharms=new Map(),proofs=new Map(),review=[];
@@ -4037,7 +4023,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(c.delta<0)return [w.id];
           if(c.delta===0)return [];
           return [...pool290.values()].filter(b=>b.slot===t.slot&&b.power>t.power&&b.grade>=t.grade&&
-            (t.slot!=='Arma'||weaponName(b)===weaponName(t))&&fit290(m,b)&&
+            fit290(m,b)&&
             !rows.some(x=>x.id===b.id)&&beats290(t.slot,c,stat290(m,b),w,m.line))
             .sort((a,b)=>stat290(m,b).delta-stat290(m,a).delta).map(b=>b.id);
         });
@@ -4053,7 +4039,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         function compareGear290(t){
           if(!teamKeeps(t))return true;
           const slot=t.slot;
-          if(slot!=='Arma'&&!armorSlot(slot)){skip('reserva da equipe');return false}
+          if(!armorSlot(slot)){skip('reserva da equipe');return false}
           if(!party.members.length||party.members.some(m=>!fit290(m,t)||!stat290(m,t))){
             skip('ficha de equipe incompleta');return false;
           }
@@ -4062,7 +4048,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!plan){
             const choices=state.items.filter(b=>b.slot===slot&&b.id&&b.id!==t.id&&b.equipped===false&&
               b.power>t.power&&b.grade>=t.grade&&!b.locked&&!b.manualLock&&!pool290.has(b.id)&&
-              !rows.some(r=>r.id===b.id)&&(slot!=='Arma'||weaponName(b)===weaponName(t)))
+              !rows.some(r=>r.id===b.id))
               .sort((a,b)=>b.power-a.power);
             for(const b of choices.slice(0,4)){
               if(!within()||Date.now()-now>=1050)break;
@@ -4083,36 +4069,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!gearProof290(t)){skip('reserva da formação');return false}
           return true;
         }
-        const proof290=t=>t.slot==='Amuleto'?proofValid(t):gearProof290(t);
-
-        function ensureReserve(t,w){
-          if(t.slot!=='Arma'||weaponName(t)===weaponName(w))return true;
-          const exclude=new Set(rows.map(r=>r.id));
-          const options=state.items.filter(b=>reserve288(t,b,exclude))
-            .sort((a,b)=>Number(reserved.has(b.id))-Number(reserved.has(a.id))||b.power-a.power);
-          for(const b of options.slice(0,3)){
-            if(!within()||Date.now()-now>=1150)break;
-            if(!reviewed.has(b.id)){
-              const ok=withFicha(b,box=>{
-                const copy={...b,comparison:null};
-                if(box.querySelector('[data-a=lock]')?.dataset.id!==b.id)return false;
-                for(const m of party.members)if(m.dps)delete m.dps[b.id];
-                readComparison(copy,box,state.items);
-                readTeamDps(box,copy,party,state.items);
-                const sell=box.querySelector('button[data-a=ftab][data-k=vd]');
-                if(txt(sell)!=='Vender')return false;
-                if(sell.getAttribute('aria-selected')!=='true')sell.click();
-                const info=detailsFor(b,box);
-                if(!info.verified||!copy.comparison)return false;
-                b.comparison=copy.comparison;catalog.enrich(b,info);
-                return true;
-              });
-              reviewed.set(b.id,!!ok);
-            }
-            if(reviewed.get(b.id)&&compared(t,b,w)){reserved.add(b.id);return true}
-          }
-          return false;
+        function proof290(t){
+          if(t.slot==='Arma')return !state.teamProtected?.includes(t.id)&&
+            !(state.partnerBlocked?.[t.id]>Date.now())&&!state.partnerWait&&!state.armorSwap&&
+            !holdGear()&&!ai.trial&&policy.skip!==t.id&&!changes.some(x=>x.id===t.id||x.rollback)&&
+            weak286(t,worn(t),sales.threshold)&&inferior291(t,worn(t),position,party);
+          return t.slot==='Amuleto'?proofValid(t):gearProof290(t);
         }
+
         const limit=()=>limit287(hudStock(),healPlan().low,escapeStock(),policy.burn??15);
         const cap=limit();
         if(!cap)return;
@@ -4170,15 +4134,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             });
             if(!fresh){skip(why);continue}
             if(t.slot==='Amuleto'){review.push(t);continue}
-            if(!compareGear290(t))continue;
-            if(!ensureReserve(t,w)){skip('sem reserva de DPS confirmada');continue}
+            if(t.slot==='Arma'){
+              if(!proof290(t)){skip('DPS sem perda comprovada em toda a equipe ou arma protegida');continue}
+            }else if(!compareGear290(t))continue;
             const verdict=catalog.evaluate(t,state.items,proof290);
             if(verdict.eligible)rows.push(t);else skip(verdict.reason);
           }
           compareCharms();
           for(const id of checked286.keys())if(!items.has(id))checked286.delete(id);
           const audit={at:now,page:bagPage(p),candidates:candidates.length,approved:rows.length,reasons,
-            ids:candidates.map(t=>t.id),selected:rows.map(t=>t.id),comparedTeam:rows.filter(t=>plans290.has(t.id)).length};
+            ids:candidates.map(t=>t.id),selected:rows.map(t=>t.id),comparedTeam:rows.filter(t=>t.slot==='Arma'||plans290.has(t.id)).length};
           sales.audit288=[audit,...(sales.audit288||[])].slice(0,16);
           const reason=Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0];
           if(!rows.length){

@@ -269,17 +269,6 @@ c.state.items=[lots286[0]];c.settle286({at:Date.now()-50000,rows:lots286});asser
 console.log('Lotes NPC, proteção de itens, Pix, poções, divergência e confirmação parcial OK');
 
 c.weaponName=t=>t.name.split(' de ')[0];
-const weak288={id:'a',name:'Lança de Ferro',grade:1,slot:'Arma',power:500};
-const alt288={id:'b',name:'Lança de Ouro',grade:2,slot:'Arma',power:600,equipped:false};
-assert(c.reserve288(weak288,alt288,new Set()));
-assert(!c.reserve288(weak288,alt288,new Set(['b'])));
-assert(!c.reserve288(weak288,{...alt288,name:'Maça de Ouro'},new Set()));
-const dps288={metric:'Dano por segundo',estimate:500,delta:-100,includesPosition:true,reference:'w'};
-assert(c.better288(dps288,{...dps288,delta:-50},{id:'w'}));
-for(const x of [{delta:-100},{reference:'x'},{includesPosition:false},{delta:-99,uncertainty:2},{estimate:0}])
- assert(!c.better288(dps288,{...dps288,delta:-50,...x},{id:'w'}));
-assert(!c.better288(dps288,undefined,{id:'w'}));
-console.log('Reserva de DPS, exclusão do lote, empate e referência divergente OK');
 const owners289=[{id:'-1',worn:'hero',front:true},{id:'0',worn:'partner',front:false}];
 const am289=(id,a,b)=>({id,power:100,stats:{'-1':{reference:'hero',attack:a,crit:1,res:1},'0':{reference:'partner',attack:b,crit:1,res:1}}});
 const low289=am289('sell',-40,-30),both289=am289('both',20,30),second289=am289('second',5,-50);
@@ -312,7 +301,7 @@ assert.deepEqual(Array.from(c.distinct290([['b','a'],['b']])),['a','b']);
 const test290={...c,armorSlot:s=>s==='Botas',state:{},party:{valid:true,members:[]},teamKeeps:()=>true,
   position:'Frente',worn:()=>w290,rows:[],reserved:new Set(),within:()=>false,skip:()=>{}};
 vm.runInNewContext(section('function readComparison','let emptyPick260')+
-  section('const plans290','function ensureReserve')+';this.pool=pool290;',test290);
+  section('const plans290','const limit=()=>limit287')+';this.pool=pool290;',test290);
 const t290={slot:'Botas',id:'t',name:'Botas de Ouro',grade:2,power:100};
 const card290={querySelectorAll:s=>s==='tr'?[{cells:['Tempo até cair','10,5 s','−0,5 s'].map(textContent=>({textContent}))}]:
   [{textContent:'Botas de Diamante'},{textContent:t290.name}]};
@@ -336,3 +325,27 @@ test290.state.teamProtected=[];
 m290.worn.Botas.id='changed';
 assert(!test290.gearProof290(t290));
 console.log('Equipe, posição, reservas únicas, bloqueios e troca de referência OK');
+const axe291={id:'a',name:'Machado de Ouro',power:500,slot:'Arma',equipped:false,
+  grade:2,forge:'Forja II',rare:false,comparison:{...d290,delta:-8}};
+const bow291={id:'w',name:'Arco de Diamante',power:700,slot:'Arma',equipped:true};
+const member291={line:'Frente',worn:{Arma:{id:'p',name:'Maça de Ouro'}},options:{Arma:[axe291]},
+  dps:{a:{...d290,reference:'p',delta:-2}}};
+const check291=(m=member291,x=axe291)=>c.inferior291(x,bow291,'Atrás',{valid:true,members:[m]});
+assert(check291());
+assert(c.inferior291(axe291,bow291,'Atrás',{valid:true,members:[]}));
+assert(!c.inferior291(axe291,bow291,'Atrás',{valid:false,members:[]}));
+for(const patch of [{line:''},{worn:{}},{bestWeapon:'a'},{options:{}},{dps:{}},{worn:{Arma:{id:'w'}}}])
+  assert(!check291({...member291,...patch}));
+for(const patch of [{delta:0},{delta:1},{delta:NaN},{includesPosition:false},{reference:'old'}]){
+  assert(!check291({...member291,dps:{a:{...member291.dps.a,...patch}}}));
+  assert(!check291(member291,{...axe291,comparison:{...axe291.comparison,...patch}}));
+}
+const batch291={...c,party:{valid:true,members:[member291]},state:{},worn:()=>bow291,position:'Atrás',
+  holdGear:()=>false,ai:{},policy:{},changes:[],sales:{threshold:3.5}};
+vm.runInNewContext(section('function proof290','const limit=()=>limit287'),batch291);
+assert(batch291.proof290(axe291));
+for(const patch of [{manualLock:true},{rare:true},{protected:true},{grade:3.5},{shiny268:true}])
+  assert(!batch291.proof290({...axe291,...patch}));
+batch291.state.teamProtected=['a'];
+assert(!batch291.proof290(axe291));
+console.log('Arma inferior sem reserva, DPS de cada posição, empate, troca e proteção OK');
