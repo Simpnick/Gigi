@@ -186,3 +186,9 @@ A Gigi compara o rendimento das picaretas mesmo quando o poder bruto é maior. S
 ### Armas por DPS na 2.9.3
 
 A Gigi usa a última análise da mochila para decidir quais fichas reler primeiro. Em cada visita confere até seis armas, alternando as demais nas visitas seguintes. A escolha usa o ganho de DPS mostrado pelo jogo para a posição de cada personagem. A mesma arma só pode ser atribuída a uma pessoa. A troca de uma maça pode reduzir resistência. A prioridade agora é dano, mesmo com ganho abaixo de 15%. A proteção de poções e os bloqueios manuais continuam ativos.
+
+### Recuperação do acampamento na 2.9.4
+
+Quando o combate está parado e há estoque suficiente, a Gigi pode retomar a última rota comum mesmo que o botão de explicação persista ou o aviso não identifique a área. Confere se a equipe está recuperada e exige risco baixo no mapa. Preserva a pausa manual. Uma compra sem confirmação após 60 segundos volta para conferência mesmo quando a contagem de poções já subiu. Registra a entrada no acampamento e a volta ao combate.
+
+O teste isolado em Electron é executado com `electron tests/acampamento.cjs`. Ele simula pausa manual, falta de poções, vida incompleta, compra pendente e recuo de uma área de risco alto para outra de risco baixo.

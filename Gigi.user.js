@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.3
+// @version      2.9.4
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.4 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.3';
+    host.dataset.version = '2.9.4';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -5181,7 +5181,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           guarded('Recuo', mapa.rescue);
           return;
         }
-        if ((selectedStock256()??stock) >= healPlan().low || !clearGame()) return;
+        if (!clearGame()) return;
         if (pending && Date.now() - policy.lastBuy > 60000) {
           uncertain276=true;
           policy.pending = null;
@@ -5189,6 +5189,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           notice('Conferindo estoque no NPC após demora na reposição.');
           return;
         }
+        if ((selectedStock256()??stock) >= healPlan().low) return;
         replenish();
       }
 
@@ -10132,19 +10133,22 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         );
         let nextReasonCheck = 0, campSince265 = 0;
         function startCamp265(hud, stock, now){
-          // Primeira rota comum. Não confundir parada manual ou derrota com primeira entrada.
-          if(!cfg.enabled || !cfg.rescue || cfg.pending || cfg.manualCamp || now<cfg.until ||
-             policy.pending || policy.wait || backgroundStale() || now-lastMove<1800 ||
-             !clearGame() || !player() || now-(lineupCfg.lastWipe||0)<600000 ||
-             !q('.tab[data-k=mapa]')?.offsetWidth)return;
+          if(!cfg.enabled||!cfg.rescue||cfg.manualCamp||!player())return;
+          const wait=reason=>rescueStatus('Acampamento · '+reason);
+          if(policy.pending||!Number.isSafeInteger(stock)||stock<safeReturnStock())return wait('aguardando reposição de poções');
+          if(backgroundStale())return wait('aguardando sincronização');
+          if(policy.wait||now-lastMove<1800||!clearGame())return wait('aguardando interface livre');
+          if(!q('.tab[data-k=mapa]')?.offsetWidth)return wait('aguardando mapa');
           if(!campSince265)campSince265=now;
-          if(now-campSince265<4000)return;
-          if(stock<safeReturnStock())return rescueStatus('Aguardando estoque seguro para voltar.');
+          if(now-campSince265<4000)return wait('confirmando parada');
+          if(cfg.pending&&now-campSince265>=10000)cfg.pending=null;
+          if(cfg.pending)return wait('aguardando confirmação do mapa');
+          if(cfg.manualAt&&now-cfg.manualAt<600000&&now<cfg.until)return wait('rota manual recente');
           const profile=q('.prof'), level=profile&&heroLevel(profile);
-          if(!Number.isSafeInteger(level)||level<1)return;
+          if(!Number.isSafeInteger(level)||level<1)return wait('nível não confirmado');
           const prior=[cfg.lastHunt,cfg.lastArea].find(x=>levels.includes(x));
           const cap=Math.min(cfg.limit,level,prior||Math.max(1,Math.floor(level*2/3)),
-            now<cfg.saferUntil?125:Infinity);
+            (now<cfg.saferUntil||now-(lineupCfg.lastWipe||0)<600000)?125:Infinity);
           const area=levels.filter(x=>x<=cap).at(-1);
           if(!area)return;
           cfg.retreatState=retreatState={phase:'rest',area,at:now,arrived:now,restMs:250,start265:true};
@@ -10169,8 +10173,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (cfg.manualCamp || (cfg.manualAt && cfg.manualCamp == null &&
               !(cfg.lastHuntAt > cfg.manualAt))) return rescueStatus('Pausa manual preservada.');
           const why = hud.querySelector('button[data-a=why]');
-          if(!why)return startCamp265(hud,stock,now);
-          if (!why.offsetWidth || why.disabled || why.innerText.trim() !== 'Por que parei?') return;
+          // O botão de explicação pode persistir depois da compra ou ficar oculto.
+          if(!why||(!q('#modal')?.offsetWidth&&stock>=safeReturnStock()&&
+              (hud.querySelector('.tl b')?.textContent.trim()==='Acampamento'||!why.offsetWidth||why.disabled||now<nextReasonCheck)))
+            return startCamp265(hud,stock,now);
+          if (!why.offsetWidth || why.disabled || why.innerText.trim() !== 'Por que parei?') return startCamp265(hud,stock,now);
           if (now - lastMove < 1800 || !player() || backgroundStale()) return;
           // O aviso do estoque bloqueia o Mercado. Só fechar o motivo confirmado pelo jogo.
           const opened = !q('#modal')?.offsetWidth;
@@ -10188,7 +10195,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const route = shortage && defeatRoute(body.innerText || '');
           if (!player()) return;
           close.click();
-          if (!route || !player()) return rescueStatus('Aguardando uma rota comum confirmada.');
+          if(!player())return;
+          if(!route){
+            if(shortage)cfg.saferUntil=Math.max(cfg.saferUntil||0,now+1800000);
+            return startCamp265(hud,stock,now);
+          }
           cfg.saferUntil = Math.max(cfg.saferUntil || 0, now + 1800000);
           cfg.inErmos260 = false;
           exit260 = '';
@@ -10445,7 +10456,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             text.includes('· ' + regionAt(idx)) &&
             !/Ermos|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(text)) &&
             /Combate\s*lutando/i.test(fight);
-          const title = hud.querySelector('.tl b')?.textContent.trim();
+          const title = hud.querySelector('.tl b')?.textContent.trim()||hud.querySelector('.tl')?.innerText?.trim().split('\n')[0];
           const empty = title === 'Sem poções';
           const camp =
             (empty || title === 'Acampamento') &&
@@ -10477,13 +10488,18 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             }
           }
           if(!camp)campSince265=0;
+          if(camp&&(!cfg.camp294||cfg.camp294.left)){
+            cfg.camp294={at:Date.now()};save();
+          }else if(hunt&&cfg.camp294&&!cfg.camp294.left){
+            cfg.camp294.left=Date.now();save();
+          }
           if((retreatState.start265&&!cfg.enabled)||((retreatState.start265||retreatState.afterStop)&&cfg.manualCamp)){
             cfg.retreatState=retreatState={phase:'idle'};save();return;
           }
           if(camp&&cfg.inErmos260&&!cfg.manualCamp&&retreatState.phase==='idle'&&exit260){cfg.retreatState=retreatState={phase:'rest',area:route260(true),at:Date.now(),arrived:Date.now(),restMs:250,safer:true};exit260='';save()}
-          if (camp && (retreatState.phase === 'idle' || (empty && !retreatState.afterStop)))
+          if (camp && (retreatState.phase === 'idle' || (empty && !retreatState.afterStop && !retreatState.start265)))
             restoreAfterStock(hud, hudStock());
-          if (camp && (empty || policy.pending || cfg.manualCamp)) return;
+          if (camp && ((empty&&!(hudStock()>=safeReturnStock())) || policy.pending || cfg.manualCamp)) return;
           if (!hunt && retreatState.phase === 'idle') return;
           let health = mapLife(bar),
             potions = num(bar.textContent.match(/Poções:\s*([\d.]+)/)?.[1]);
