@@ -7,7 +7,7 @@ const {area296,ready296,pressure296,planRows}=ctx;
 for(const [name,hud,ok] of [['Ermos','ErmosNv 150 · Drops raros',true],['Ermos I','Ermos I',true],['Ermos 1','Ermos 1',true],['Ermos 2','Nv 150 ·',false],['Ermos','Nv 250 ·',false],['','Arena Nv 175 ·',false],['','Nv 175 · Dunas',true]])assert.equal(area296(name,hud),ok);
 assert(ready296(20,20,20,10,false));
 for(const args of [[19,19,20,10,false],[30,8,15,10,false],[30,30,15,10,true],[null,null,15,10,false]])assert(!ready296(...args));
-for(let t=0;t<=60000;t+=10000)assert.equal(pressure296(t,'a',92,2,15,21,false),t===60000);
+for(let t=0;t<=60000;t+=10000)assert.equal(pressure296(t,'a',92,2,15,21,false),t>=30000);
 assert(!pressure296(61000,'a',72,2,15,21,false));
 assert(!pressure296(62000,'a',98,9,15,21,false));
 assert(!pressure296(63000,'b',98,0,15,21,false));
@@ -39,9 +39,19 @@ Object.assign(ctx,{Date:{now:()=>now},document:{hidden:false,querySelectorAll:()
   inspectFormation:(b,visit)=>{if(drain)stock=12;visit({querySelector:()=>control});return true},
   inspectRows:()=>({...shape('31'),aim:'foco'}),simGate:ok,lineupText:()=>{},mods:{save(){}},stamp:0});
 el.forEach((m,i)=>Object.assign(m,{name:'Hero'+i,line:'Frente'}));
-vm.runInNewContext(src.slice(src.indexOf('function observeRows296('),src.indexOf('function effectiveGear(')),ctx);
+vm.runInNewContext(src.slice(src.indexOf('function rowsAvailable297('),src.indexOf('function effectiveGear(')),ctx);
 for(let i=0;i<7;i++){ctx.observeRows296();now+=10000}
 drain=true;ctx.lineupTick();assert.equal(clicks,0);
 stock=25;drain=false;ctx.lineupTick();assert.equal(clicks,1);
 assert(ctx.lineupCfg.pending);
 console.log('OK Ermos 150, troca e interrupção por reposição');
+
+ctx.lineupCfg.pending=null;ctx.document.hidden=true;ctx.canProbe278=()=>false;
+now+=20000;ctx.observeRows296();ctx.lineupTick();assert.equal(clicks,1);
+ctx.canProbe278=()=>true;
+for(let i=0;i<7;i++){ctx.observeRows296();now+=10000}
+ctx.policy.pending={};ctx.lineupTick();assert.equal(clicks,1);
+ctx.policy.pending=null;ctx.lineupTick();assert.equal(clicks,2);
+assert(ctx.lineupCfg.check297.hidden&&ctx.lineupCfg.check297.strong);
+assert.equal(ctx.lineupCfg.lastPlan296.attack,true);
+console.log('OK Viewer em segundo plano, sincronização e prioridade de cura');

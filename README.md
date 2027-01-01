@@ -206,3 +206,9 @@ Ao trocar uma picareta já equipada em um parceiro, exige rendimento maior sem p
 Em caçadas comuns e nos Ermos 1, a Gigi compara o dano por posição após 60 segundos com todos a pelo menos 85% de vida, consumo baixo e estoque suficiente. Só considera reduzir a frente para um personagem com fichas completas de dano e resistência e pelo menos 35 segundos de resistência projetada. Esse valor é uma estimativa. Com dados parciais mantém pelo menos dois na frente ao avançar. Aumento de risco ou consumo favorece a defesa. A reposição tem prioridade e o estoque é conferido de novo antes da troca. Nos Ermos o alvo permanece como estava.
 
 Teste local com `node tests/formacao.cjs`.
+
+## 2.9.7 — Formação em segundo plano e prioridade dos Ermos 1
+
+No Viewer sincronizado, a Gigi também verifica a formação em abas ocultas. Após 30 segundos com vida mínima de 78% e baixo consumo, pode deslocar um combatente de longo alcance para trás mantendo dois na frente. Para deixar um só na frente, exige 60 segundos com pelo menos 85% de vida, até duas poções por minuto, fichas completas e resistência projetada de 35 segundos ou mais. Uma compra pendente interrompe a troca.
+
+Nos Ermos 1, a ausência de uma amostra comparável de XP deixa de encerrar a caça se houver margem para cura, saldo líquido recente positivo e automação de poções ativa. Permanecem os recuos por risco, queda de vida, falta de estoque e prejuízo confirmado.

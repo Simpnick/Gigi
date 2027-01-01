@@ -419,3 +419,17 @@ const equippedPick295={...mate292,worn:{Picareta:{id:'second',name:'Picareta de 
 assert.equal(c.partnerGain(equippedPick295,tool292),-4);
 assert(Number.isNaN(c.partnerGain({...equippedPick295,worn:{Picareta:{id:'second',name:'Picareta de Diamante'}}},tool292)));
 console.log('Esmeralda, preço truncado, poções, limites diários, parceiros e refino OK');
+
+{
+ const z={...opt,active:true,ermos:true,area:'Ermos',viewer:true,hidden:true,priority297:true,autoHeal297:true};
+ Object.assign(c,{Date:{now:()=>now},document:{querySelector:()=>null},latest:{hero:300,kills:1000,xp:100000,gold:50000,deaths:0},state:{ermos260:{until:now+60000,pauseReason:'Teste encerrado. Sem referência precisa para prolongar os Ermos.'},items:[],mapAdvance:{risk:0,limit:205}},watch255:{start:now,retreats:0},party:{members:[]}});
+ const r=c.createRadar260(),start=now;
+ for(let i=0;i<=40;i++){
+   const d=r.observe(z);assert.equal(d.action,'stay',d.reason);assert.match(d.reason,/prioridade ativa/);now+=30000;
+ }
+ assert.equal(r.observe({...z,visit:{start,seconds:1230,cost:3100,gold:[2500,3000]}}).action,'leave');
+ for(const danger of [{hp:42},{stock:5},{risk:2},{finance:{...z.finance,economy:{ready:true,net:-1}}}]){
+   c.state.ermos260={};assert.equal(c.createRadar260().observe({...z,...danger}).action,'leave');
+ }
+ console.log('OK Ermos 1 por 20 minutos sem referência, recuo por vida, custo, estoque e risco');
+}

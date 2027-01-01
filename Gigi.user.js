@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.6
+// @version      2.9.7
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.7 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.6';
+    host.dataset.version = '2.9.7';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -11071,7 +11071,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function createRadar260(){
         const memo=state.ermos260??={};
-        let anchor,prev,baseline,entered=0,stableAfter=0,choice={action:'stay',reason:'Medindo a caça atual.'};
+        // Descartar apenas a pausa estatística da versão anterior, nunca o recuo do mapa.
+        if(memo.pauseReason==='Teste encerrado. Sem referência precisa para prolongar os Ermos.'){
+          memo.until=0;memo.pauseReason='';
+        }
+        let paidUntil297=0,anchor,prev,baseline,entered=0,stableAfter=0,choice={action:'stay',reason:'Medindo a caça atual.'};
         const minute=60000,finite=Number.isFinite;
         const curve=(level,rows)=>{
           const i=rows.findIndex(r=>r[0]>=level);
@@ -11175,6 +11179,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             Number.isSafeInteger(p.left)&&p.left>=0&&Number.isSafeInteger(anchor.left)&&anchor.left>p.left&&
             finite(p.sec)&&finite(anchor.sec)&&p.sec>=anchor.sec&&Math.abs(p.sec-anchor.sec-seconds)<=Math.max(p.span,anchor.span)+5&&
             econ.ready&&econ.seconds>=90&&econ.net>econ.cost&&fin.gold-fin.reserve>=o.unit*Math.max(50,3*o.minimum);
+          const priority=o.viewer&&o.priority297===true;
+          if(priority&&econ.ready&&econ.net>0)paidUntil297=now+120000;
           if(!er){
             if(o.hidden&&!o.viewer)return stay('Aguardando aba visível ou Viewer sincronizado.');
             if(!party?.valid||!equipped.some(t=>t.slot==='Arma'&&t.power>0)||!position||ai.trial||build?.role==='Sobrevivência')
@@ -11183,9 +11189,23 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(o.hp<90||o.stock<Math.max(o.minimum+4,12))return stay('Teste exige 90% de vida e poções de sobra.');
             if(!econ.ready||!(econ.net>0)||(fin.settling&&!fin.confirmedPotion)||(!measured&&!probe))
               return stay('Medindo o rendimento seguro na caça comum.');
-            if(fresh(test)&&test.at>(home?.at||0)&&test.score!=null&&test.score<1.06)return stay('A caça comum ainda rende mais.');
+            if(!priority&&fresh(test)&&test.at>(home?.at||0)&&test.score!=null&&test.score<1.06)return stay('A caça comum ainda rende mais.');
             baseline=probe?{at:now,signature,xp:(anchor.left-p.left)*3600/seconds}:null;
             return decide('enter',probe?'Teste curto dos Ermos 1 com XP observado.':'Comparar os Ermos com a caça atual.');
+          }
+          // A sessão precisa pagar a cura. A comparação com a área anterior é secundária.
+          if(o.priority297&&/^Ermos(?: (?:1|I))?$/i.test(o.area)){
+            if(!priority||!o.autoHeal297||now>paidUntil297||fin.gold-fin.reserve<o.unit*Math.max(50,3*o.minimum)){
+              if(now-entered<180000||o.restock297&&o.stock>o.minimum+2&&now-entered<240000)return stay('Conferindo sincronização e reposição nos Ermos.');
+              return leave('Sem confirmação recente de sincronização, saldo ou cura automática.');
+            }
+            const v=o.visit;
+            const current=v&&v.start>=entered-10000&&v.seconds>=150&&
+              Math.abs(v.start+v.seconds*1000-now)<10000;
+            if((current&&finite(v.cost)&&finite(v.gold?.[1])&&v.cost>0&&v.gold[1]<=v.cost)||
+               fresh(test)&&test.area===o.area&&test.at>=entered&&test.confidence&&test.net<=0)
+              return leave('Poções consumindo o ganho dos Ermos.');
+            return stay('Ermos 1 · prioridade ativa. Monitorando vida, poções e saldo da sessão.');
           }
           if((!fresh(home)||!home.confidence)&&now-entered>=180000){
             const v=o.visit;
@@ -11309,7 +11329,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(viewer&&active&&!er&&!stale&&risk===0&&!cfg.manualCamp&&now<watch255.start+240000)
           eco266.next=Math.max(eco266.next,watch255.start+240000);
         const finance=finances();
-        const choice=radar260.observe({ermos:er,area,active,viewer,clock:huntClock255(document.querySelector('#cSess h4 small')?.textContent||''),
+        const choice=radar260.observe({ermos:er,area,active,viewer,priority297:!!viewer278(),
+          restock297:!!policy.pending,autoHeal297:!!(er&&policy.buy&&nativeCheck('autopot')?.checked&&potionFunds(finance)>=unit),clock:huntClock255(document.querySelector('#cSess h4 small')?.textContent||''),
           hp,stock,minimum,finance,unit,visit:er&&visit263?state.lastErmos263:null,risk:er&&risk<0?0:risk,stale,rareGold:rareGold260(p,now),hidden:document.hidden});
         if(lastMode260!==er){lastMode260=er;lastDecision260=0}
         status260=choice?.reason||radar260.summary();
@@ -11730,18 +11751,20 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           policy.pending||policy.wait||state.mapAdvance.pending||state.mapAdvance.ermosSent260||
           state.mapAdvance.manualCamp||state.workshop?.craftPending||bank.trial||ai.upgrading);
       }
-      let sample296;
+      let sample296,nextRows297=0;
       function pressure296(now,zone,hp,burn,low,stock,risky){
         const old=sample296;
-        const safe=!risky&&hp>=85&&Number.isFinite(burn)&&burn>=0&&burn<=Math.max(2,low/3)&&stock>=low;
+        const safe=!risky&&hp>=78&&Number.isFinite(burn)&&burn>=0&&burn<=Math.max(2,low/3)&&stock>=low;
         const same=old&&old.zone===zone&&now>=old.at&&now-old.at<=15000;
         sample296={zone,at:now,since:safe?(same?old.since??now:now):null};
-        return safe&&now-sample296.since>=60000;
+        sample296.strong=safe&&hp>=85&&burn<=2?(same?old.strong??now:now):null;
+        return safe&&now-sample296.since>=30000;
       }
-      function planRows(layout,team,careful,emergency=false,attack=false){
+      function planRows(layout,team,careful,emergency=false,attack=false,strong=true){
         // A linha única exige resistência medida. Com índices relativos, manter dois na frente.
         const advance=attack&&!emergency;
-        const viable=(s,n)=>!advance||n>=2||team.every(t=>t.lifeMeasured&&t.dpsMeasured)&&s>=35;
+        const single=strong&&team.every(t=>t.lifeMeasured&&t.dpsMeasured);
+        const viable=(s,n)=>n>=2||advance&&single&&s>=35;
         const count=team.length;
         if(count<2||count>4||!team.every(t=>[t.front,t.back,t.life].every(n=>Number.isFinite(n)&&n>0)))return;
         const key=f=>f.k+'|'+f.seats.join(',');
@@ -11812,6 +11835,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(!best?.steps.length)return;
         const gain=best.damage/origin.damage-1, guard=best.safety/origin.safety-1;
         if(gain<.005&&guard<.08)return;
+        if(gain<0&&!emergency&&origin.safety>=35&&team.every(t=>t.life>=12))return;
         if(best.steps.length>1){
           // A primeira ação precisa melhorar o resultado por si ou preparar uma troca sem piorá-lo.
           const step=score(best.steps[0]);
@@ -12205,11 +12229,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const label=$('#lineupState');
         if(label&&label.textContent!==message)label.textContent=message;
       }
+      function rowsAvailable297(){
+        return !document.hidden||canProbe278();
+      }
       function observeRows296(){
         const hud=document.querySelector('#hud .tl')?.textContent||'';
         const fight=document.querySelector('#rFight')?.textContent||'';
         const bars=[...document.querySelectorAll('#hpw .htm > i')];
-        if(!lineupCfg.enabled||document.hidden||!party?.valid||bars.length!==party.members.length+1||
+        if(!lineupCfg.enabled||!rowsAvailable297()||!party?.valid||bars.length!==party.members.length+1||
           !/Combate\s*lutando/i.test(fight)||!area296(mapa.ermosName263(),hud)||!supplies296()){
           sample296=null;return;
         }
@@ -12218,7 +12245,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function lineupTick(){
         const now=Date.now(),cfg=lineupCfg,map=state.mapAdvance;
-        if(!cfg.enabled||!player()||!clearGame()||document.hidden||holdGear()||state.partnerWait||
+        if(!cfg.enabled||!player()||!clearGame()||!rowsAvailable297()||holdGear()||state.partnerWait||
           state.armorSwap||ai.trial||policy.wait||policy.pending||sales.pending||altar.pending||
           map.pending||map.manualCamp||map.retreatState?.phase&&map.retreatState.phase!=='idle'||
           now-actionAt<4000||now-lastMove<1800)return false;
@@ -12247,8 +12274,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           i.classList.contains('dn')?0:parseFloat(i.querySelector('b')?.style.height)));
         const attack=pressure296(now,hud,minHp(),policy.burn,healPlan().low,selectedStock256(),
           danger||finances().economy?.paused||/risco\s*:?\s*(alto|médio)/i.test(f)||team.some(m=>m.lifeMeasured&&m.life<12));
-        const plan=layout=>planRows(layout,team,careful,danger,attack);
-        const aim=layout=>!wild&&learnAim255(layout,team,danger,careful,now);
+        const strong=attack&&sample296.strong!=null&&now-sample296.strong>=60000;
+        cfg.check297={at:now,hidden:document.hidden,hud,attack,strong,danger,hp:minHp(),burn:policy.burn,
+          measured:stats.measured,resistance:stats.resistance};
+        const plan=layout=>planRows(layout,team,careful,danger,attack,strong);
+        const aim=layout=>!document.hidden&&!wild&&learnAim255(layout,team,danger,careful,now);
         if(ownedFormation)return true;
         if(!cfg.pending&&!cfg.aimPending&&now-formationSeen<=120000){
           const cached=inspectRows(document.querySelector('#fpan'),team,true);
@@ -12264,12 +12294,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const started=inspectFormation(button,panel=>{action=applyRow(panel)});
         return !!started&&(action!==false||!!ownedFormation);
         function applyRow(panel){
-          if(!cfg.enabled||document.hidden||Date.now()-now>1500||Date.now()-lastMove<1800||
+          if(!cfg.enabled||!rowsAvailable297()||Date.now()-now>1500||Date.now()-lastMove<1800||
              !/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent||'')||
              (map.retreatState?.phase&&map.retreatState.phase!=='idle'))return false;
           if(zone()!==hud||mapa.ermosName263()!==wild||!supplies296()||
              document.querySelector('#hud .tl .warn')||document.querySelectorAll('#hpw .htm > i').length!==team.length||
-             !(minHp()>=(attack?85:Math.max(52,(map.hpLimit||22)+10))))return false;
+             !(minHp()>=(strong?85:attack?78:Math.max(52,(map.hpLimit||22)+10))))return false;
           const layout=inspectRows(panel,team);
           if(!layout||formationInput!==owner||!player()){
             lineupText('Aguardando confirmação das posições pelo jogo.');return false;
@@ -12322,7 +12352,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             'Dano estimado +'+(gain*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':
             gain>=.005?'Melhor aproveitamento das armas':'Menor risco estimado';
           if(!simGate({action:'Formação',item:detail,benefit})||owner!==formationInput||!player()||!cfg.enabled)return false;
-          if(!supplies296()||zone()!==hud||attack&&/risco\s*:?\s*(alto|médio)/i.test(document.querySelector('#rFight')?.textContent||''))return false;
+          if(!rowsAvailable297()||!supplies296()||zone()!==hud||attack&&/risco\s*:?\s*(alto|médio)/i.test(document.querySelector('#rFight')?.textContent||''))return false;
           cfg.lastPlan296={at:now,hud,attack,gain,detail,measured:stats.measured,burn:policy.burn};
           cfg.pending={expected:JSON.stringify([step.k,step.seats,layout.aim,names]),at:now,detail,more};
           actionAt=now;stamp=now-23000;formationSeen=0;
@@ -13092,6 +13122,11 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const idle = Date.now() - lastMove > 1800;
         guarded('Estabilidade da formação',observeRows296);
         if(guarded('Escolha dos Ermos',()=>decide260(idle)))return;
+        if(idle&&document.hidden&&lineupCfg.enabled&&stamp&&Date.now()-stamp<45000&&
+           Date.now()>=nextRows297&&rowsAvailable297()&&!ownedFormation){
+          nextRows297=Date.now()+8000;
+          if(guarded('Formação em segundo plano',lineupTick))return;
+        }
         if(idle&&lineupCfg.enabled&&lineupCfg.study!==false&&!holdGear()&&!sales.pending&&!altar.pending&&
            !policy.wait&&!policy.pending&&!ownedFormation&&
            (!state.mapAdvance?.retreatState?.phase||state.mapAdvance.retreatState.phase==='idle')&&
