@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.5
+// @version      2.9.6
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.5 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.6 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.5';
+    host.dataset.version = '2.9.6';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -11717,7 +11717,31 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       let party = null;
       // Até quatro personagens. Uma mudança nativa por vez e sempre com alguém na frente.
-      function planRows(layout,team,careful,emergency=false){
+      function area296(name,hud){
+        if(/Acampamento|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(hud))return false;
+        if(name)return /^Ermos (1|I)$/i.test(name)||name==='Ermos'&&/Nv\.?\s*150\s*·/i.test(hud);
+        return !/Ermos/i.test(hud)&&/Nv\.?\s*[\d.]+\s*·/i.test(hud);
+      }
+      function ready296(stock,selected,low,reserve,busy){
+        return !busy&&Number.isFinite(stock)&&Number.isFinite(selected)&&stock>reserve&&selected>=low&&stock>=low;
+      }
+      function supplies296(){
+        return ready296(hudStock(),selectedStock256(),healPlan().low,escapeStock(),
+          policy.pending||policy.wait||state.mapAdvance.pending||state.mapAdvance.ermosSent260||
+          state.mapAdvance.manualCamp||state.workshop?.craftPending||bank.trial||ai.upgrading);
+      }
+      let sample296;
+      function pressure296(now,zone,hp,burn,low,stock,risky){
+        const old=sample296;
+        const safe=!risky&&hp>=85&&Number.isFinite(burn)&&burn>=0&&burn<=Math.max(2,low/3)&&stock>=low;
+        const same=old&&old.zone===zone&&now>=old.at&&now-old.at<=15000;
+        sample296={zone,at:now,since:safe?(same?old.since??now:now):null};
+        return safe&&now-sample296.since>=60000;
+      }
+      function planRows(layout,team,careful,emergency=false,attack=false){
+        // A linha única exige resistência medida. Com índices relativos, manter dois na frente.
+        const advance=attack&&!emergency;
+        const viable=(s,n)=>!advance||n>=2||team.every(t=>t.lifeMeasured&&t.dpsMeasured)&&s>=35;
         const count=team.length;
         if(count<2||count>4||!team.every(t=>[t.front,t.back,t.life].every(n=>Number.isFinite(n)&&n>0)))return;
         const key=f=>f.k+'|'+f.seats.join(',');
@@ -11733,7 +11757,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             // A distribuição média não garante que o monstro troque de alvo.
             safety=Math.min(safety,t.life/share);
           }
-          return {damage,safety};
+          return {damage,safety,n};
         };
         const origin=score(layout);
         if(!origin)return;
@@ -11768,7 +11792,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         for(const f of queue){
           function add(k,seats,action){
             const id=key({k,seats}),next=universe.get(id);
-            if(!next||seen.has(id)||next.safety<origin.safety*(careful ? .98 : .90)||
+            if(!next||seen.has(id)||!viable(next.safety,next.n)||next.safety<origin.safety*(advance ? (next.n===1 ? .38 : .74) : careful ? .98 : .90)||
                next.damage<origin.damage*(emergency ? .90 : .995))return;
             seen.add(id);
             next.steps=f.steps.concat({k,seats,action});
@@ -11783,7 +11807,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           for(const k of ['13','22','31'])if(k!==f.k)add(k,f.seats,{shape:k});
         }
         const safest=Math.max(...queue.map(f=>f.safety));
-        const pool=queue.filter(f=>f.safety>=safest*(emergency ? .97 : careful ? .93 : .75));
+        const pool=queue.filter(f=>f.safety>=safest*(emergency ? .97 : advance ? (f.n===1 ? .38 : .74) : careful ? .93 : .75));
         const best=pool.sort((a,b)=>b.damage-a.damage||b.safety-a.safety||b.fit-a.fit||a.steps.length-b.steps.length)[0];
         if(!best?.steps.length)return;
         const gain=best.damage/origin.damage-1, guard=best.safety/origin.safety-1;
@@ -11791,7 +11815,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(best.steps.length>1){
           // A primeira ação precisa melhorar o resultado por si ou preparar uma troca sem piorá-lo.
           const step=score(best.steps[0]);
-          if(step.damage<origin.damage*(emergency ? .90 : .995)||step.safety<origin.safety*.98)return;
+          if(step.damage<origin.damage*(emergency ? .90 : .995)||step.safety<origin.safety*(advance ? .74 : .98))return;
         }
         return {step:best.steps[0],gain,guard,more:best.steps.length>1};
       }
@@ -12181,6 +12205,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const label=$('#lineupState');
         if(label&&label.textContent!==message)label.textContent=message;
       }
+      function observeRows296(){
+        const hud=document.querySelector('#hud .tl')?.textContent||'';
+        const fight=document.querySelector('#rFight')?.textContent||'';
+        const bars=[...document.querySelectorAll('#hpw .htm > i')];
+        if(!lineupCfg.enabled||document.hidden||!party?.valid||bars.length!==party.members.length+1||
+          !/Combate\s*lutando/i.test(fight)||!area296(mapa.ermosName263(),hud)||!supplies296()){
+          sample296=null;return;
+        }
+        const hp=Math.min(...bars.map(i=>i.classList.contains('dn')?0:parseFloat(i.querySelector('b')?.style.height)));
+        pressure296(Date.now(),hud,hp,policy.burn,healPlan().low,selectedStock256(),/risco\s*:?\s*(alto|médio)/i.test(fight));
+      }
       function lineupTick(){
         const now=Date.now(),cfg=lineupCfg,map=state.mapAdvance;
         if(!cfg.enabled||!player()||!clearGame()||document.hidden||holdGear()||state.partnerWait||
@@ -12191,9 +12226,10 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(syncClock.last&&(performance.now()-syncClock.last>45000||syncClock.status>=400))return false;
         if(!party?.valid||!party.members.length){lineupText('Aguardando uma equipe com dois ou mais heróis.');return false}
         const f=document.querySelector('#rFight')?.textContent||'';
-        const hud=document.querySelector('#hud')?.textContent||'';
-        if(!/Combate\s*lutando/i.test(f)||!/Nv\s*[\d.]+\s*·/.test(hud)||
-          /Ermos|Arena|Lenda|Chefe|Dark|Raid|Guardião/i.test(hud))return false;
+        const zone=()=>document.querySelector('#hud .tl')?.textContent||'';
+        const hud=zone(),wild=mapa.ermosName263();
+        if(!/Combate\s*lutando/i.test(f)||!area296(wild,hud)||!supplies296()||
+          document.querySelector('#hud .tl .warn'))return false;
         const stats=rowStats();
         if(!stats){lineupText('Aguardando leitura das armas e posições.');return false}
         const team=stats.members;
@@ -12203,17 +12239,23 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           !(hudStock()>escapeStock())){
           lineupText('Esperando a equipe se recuperar e repor poções.');return false;
         }
-        const danger=now-cfg.lastWipe<600000||now<map.saferUntil||
-          map.lowLifeTrips?.some(x=>now-x.at<600000)||/risco alto/i.test(f);
+        const danger=lives.some(i=>parseFloat(i.querySelector('b')?.style.height)<75)||now-cfg.lastWipe<600000||now<map.saferUntil||
+          map.lowLifeTrips?.some(x=>now-x.at<600000)||/risco\s*:?\s*alto/i.test(f)||policy.burn>Math.max(2,healPlan().low/3);
         const careful=danger||!/risco baixo/i.test(f)||finances().economy?.paused||
           !stats.resistance||!stats.measured||team.some(m=>m.life<12);
+        const minHp=()=>Math.min(...[...document.querySelectorAll('#hpw .htm > i')].map(i=>
+          i.classList.contains('dn')?0:parseFloat(i.querySelector('b')?.style.height)));
+        const attack=pressure296(now,hud,minHp(),policy.burn,healPlan().low,selectedStock256(),
+          danger||finances().economy?.paused||/risco\s*:?\s*(alto|médio)/i.test(f)||team.some(m=>m.lifeMeasured&&m.life<12));
+        const plan=layout=>planRows(layout,team,careful,danger,attack);
+        const aim=layout=>!wild&&learnAim255(layout,team,danger,careful,now);
         if(ownedFormation)return true;
         if(!cfg.pending&&!cfg.aimPending&&now-formationSeen<=120000){
           const cached=inspectRows(document.querySelector('#fpan'),team,true);
           if(cached&&team.every((m,i)=>m.line===(cached.seats.indexOf(i)<+cached.k[0]?'Frente':'Atrás'))&&
-             !planRows(cached,team,careful,danger)&&!learnAim255(cached,team,danger,careful,now)){
+             !plan(cached)&&!aim(cached)){
             cfg.lastAim=cached.aim;
-            lineupText(team.map(t=>t.name+' · '+t.line).join(' / ') + (careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
+            lineupText(team.map(t=>t.name+' · '+t.line).join(' / ') + (attack?' · DPS adaptativo.':careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
             return false;
           }
         }
@@ -12225,6 +12267,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(!cfg.enabled||document.hidden||Date.now()-now>1500||Date.now()-lastMove<1800||
              !/Combate\s*lutando/i.test(document.querySelector('#rFight')?.textContent||'')||
              (map.retreatState?.phase&&map.retreatState.phase!=='idle'))return false;
+          if(zone()!==hud||mapa.ermosName263()!==wild||!supplies296()||
+             document.querySelector('#hud .tl .warn')||document.querySelectorAll('#hpw .htm > i').length!==team.length||
+             !(minHp()>=(attack?85:Math.max(52,(map.hpLimit||22)+10))))return false;
           const layout=inspectRows(panel,team);
           if(!layout||formationInput!==owner||!player()){
             lineupText('Aguardando confirmação das posições pelo jogo.');return false;
@@ -12245,7 +12290,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(current!==sent.expected&&now-sent.at<18000){stamp=now-25500;return true}
             cfg.pending=null;
             const ok=sent.expected===current;
-            cfg.next=now+(ok?(sent.more?15000:180000):300000);
+            cfg.next=now+(ok?(sent.more?15000:30000):300000);
             const text=ok?'Formação confirmada · '+sent.detail:'Troca de posição não confirmada. Nova análise em 5 min.';
             lineupText(text);notice(text);
             formationSeen=0;
@@ -12255,16 +12300,16 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(team.some((m,i)=>m.line!==(layout.seats.indexOf(i)<+layout.k[0]?'Frente':'Atrás'))){
             formationSeen=0;stamp=now-24500;return true;
           }
-          const decision=planRows(layout,team,careful,danger);
+          const decision=plan(layout);
           const describe=r=>{
             const group=ids=>ids.filter(i=>i>=0).map(i=>team[i].name).join(', ')||'—';
             return 'Frente · '+group(r.seats.slice(0,+r.k[0]))+' | Atrás · '+group(r.seats.slice(+r.k[0]));
           };
           if(!decision){
-            const test=learnAim255(layout,team,danger,careful,now);
+            const test=aim(layout);
             if(test&&changeAim255(panel,layout,test,now,owner))return true;
             const base=stats.resistance&&stats.measured?'Fichas da equipe':'Estimativa pelo equipamento';
-            lineupText(describe(layout)+' · '+base+(careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
+            lineupText(describe(layout)+' · '+base+(attack?' · DPS adaptativo.':careful?' · Proteção reforçada.':' · Sem troca vantajosa.'));
             return false;
           }
           const {step,gain,more}=decision,act=step.action;
@@ -12277,6 +12322,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             'Dano estimado +'+(gain*100).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':
             gain>=.005?'Melhor aproveitamento das armas':'Menor risco estimado';
           if(!simGate({action:'Formação',item:detail,benefit})||owner!==formationInput||!player()||!cfg.enabled)return false;
+          if(!supplies296()||zone()!==hud||attack&&/risco\s*:?\s*(alto|médio)/i.test(document.querySelector('#rFight')?.textContent||''))return false;
+          cfg.lastPlan296={at:now,hud,attack,gain,detail,measured:stats.measured,burn:policy.burn};
           cfg.pending={expected:JSON.stringify([step.k,step.seats,layout.aim,names]),at:now,detail,more};
           actionAt=now;stamp=now-23000;formationSeen=0;
           lineupText('Conferindo posições · '+benefit);
@@ -13043,6 +13090,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(backgroundStale()||['retreat','return'].includes(state.mapAdvance?.retreatState?.phase))return;
         }else guarded('Reposição prioritária', priorityHeal);
         const idle = Date.now() - lastMove > 1800;
+        guarded('Estabilidade da formação',observeRows296);
         if(guarded('Escolha dos Ermos',()=>decide260(idle)))return;
         if(idle&&lineupCfg.enabled&&lineupCfg.study!==false&&!holdGear()&&!sales.pending&&!altar.pending&&
            !policy.wait&&!policy.pending&&!ownedFormation&&

@@ -200,3 +200,9 @@ O painel da equipe indica o total de personagens e as peças de coleção dos pa
 Com a opção adaptativa e a picareta automática ligadas, a Gigi avalia a receita de esmeralda a partir de mineração 500. Para preços em milhares, reserva o teto da faixa exibida. Exige pelo menos 50% de chance na prévia, rendimento típico até 10% abaixo do atual e estoque para manter 524 lingotes e 10 tábuas. Faz uma tentativa por vez, no máximo três em 24 horas, até 320 mil de ouro no total e respeitando a reserva de poções. Não usa catalisador. A forja pode quebrar ou resultar em uma peça inferior.
 
 Ao trocar uma picareta já equipada em um parceiro, exige rendimento maior sem perder acesso a minérios. O refino automático +1 do herói mantém a nota, consome 500 lingotes do metal e inclui a peça na ★ Coleção. A estrela protege a peça e não equivale a um ponto de atributo. A análise usa o histórico recente das fichas para evitar que sobras inferiores bloqueiem o refino. Preserva peças especiais, a reserva de lingotes e a prioridade das poções.
+
+## 2.9.6 — Formação adaptativa
+
+Em caçadas comuns e nos Ermos 1, a Gigi compara o dano por posição após 60 segundos com todos a pelo menos 85% de vida, consumo baixo e estoque suficiente. Só considera reduzir a frente para um personagem com fichas completas de dano e resistência e pelo menos 35 segundos de resistência projetada. Esse valor é uma estimativa. Com dados parciais mantém pelo menos dois na frente ao avançar. Aumento de risco ou consumo favorece a defesa. A reposição tem prioridade e o estoque é conferido de novo antes da troca. Nos Ermos o alvo permanece como estava.
+
+Teste local com `node tests/formacao.cjs`.
