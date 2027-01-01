@@ -182,3 +182,7 @@ O lote do NPC dispensa uma segunda arma na mochila quando a candidata perde em D
 Em Vendas ao NPC, abra “Armas e picaretas” para ver a última análise das peças na mochila. A lista mostra o horário, a referência equipada, a variação por personagem quando disponível e o motivo para guardar ou selecionar a peça. Aprovação para o lote ainda depende da confirmação do NPC.
 
 A Gigi compara o rendimento das picaretas mesmo quando o poder bruto é maior. Só libera uma peça se todos os personagens tiverem perda de rendimento comprovada e suas picaretas equipadas cobrirem pelo menos os mesmos minérios. Guarda empates e leituras incompletas. Nota, raridade, bloqueios, Pix, altar e prioridade das poções continuam valendo.
+
+### Armas por DPS na 2.9.3
+
+A Gigi usa a última análise da mochila para decidir quais fichas reler primeiro. Em cada visita confere até seis armas, alternando as demais nas visitas seguintes. A escolha usa o ganho de DPS mostrado pelo jogo para a posição de cada personagem. A mesma arma só pode ser atribuída a uma pessoa. A troca de uma maça pode reduzir resistência. A prioridade agora é dano, mesmo com ganho abaixo de 15%. A proteção de poções e os bloqueios manuais continuam ativos.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.2
+// @version      2.9.3
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.3 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.2';
+    host.dataset.version = '2.9.3';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -3592,6 +3592,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         pendingCards256={items,squad,ctx,waiting,at:time};
         nextCards256=time+1100;
         scanCards256(1);
+        guarded('Comparar armas da equipe',()=>refreshWeapons293(items,squad));
       }
       function scanCards256(max){
         const job=pendingCards256;
@@ -11550,43 +11551,70 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const value=metaFit255(weaponName(t),line);
         return Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
       }
-      function keepMace(owner,next,change){
-        if(weaponName(owner.worn.Arma)!=='Maça'||weaponName(next)==='Maça')return false;
-        if(build?.role==='Sobrevivência')return true;
-        if(owner.line!=='Frente')return false;
-        // A Maça contribui com 12 pontos de resistência. Exigir margem real na caçada.
-        const now=Date.now(),map=state.mapAdvance;
-        if(!map||now-lineupCfg.lastWipe<600000||now<map.saferUntil||map.pending||
-          map.lowLifeTrips?.some(x=>now-x.at<600000)||!ai.baseline||ai.baseline.deaths!==0||
-          now-ai.baseline.at>360000||!(ai.baseline.kills>0)||document.hidden||
-          !/lutando/i.test(document.querySelector('#rFight')?.textContent||'')||
-          /risco (alto|médio)/i.test(document.querySelector('#rFight')?.textContent||'')||
-          !(hudStock()>escapeStock())||finances().economy?.paused)return true;
-        const team=rowStats()?.members,me=team?.[Number(owner.id)+1];
-        const lives=[...document.querySelectorAll('#hpw .htm > i')];
-        if(!me?.lifeMeasured||me.life<45||lives.length!==team.length||
-          lives.some(el=>el.classList.contains('dn')||!(parseFloat(el.querySelector('b')?.style.height)>=75)))return true;
-        // Na primeira passagem de uma permuta ainda estamos apenas lendo as duas fichas.
-        if(!change)return false;
-        return !(change.reference===owner.worn.Arma.id&&change.delta>=(change.estimate-change.delta)*.15);
+      // A leitura de venda só ordena as fichas. Cada troca usa DPS medido novamente nesta visita.
+      const reads293=new Map();
+      function refreshWeapons293(items,squad){
+        if(!policy.equip||!squad?.valid||!squad.members.length||policy.pending||policy.wait||
+          state.partnerWait||sales.pending||altar.pending||holdGear()||ai.trial||!(hudStock()>escapeStock()+3))return;
+        const start=Date.now(),main=items.find(t=>t.slot==='Arma'&&t.equipped);
+        if(!main)return;
+        const bag=items.filter(t=>t.slot==='Arma'&&t.equipped===false&&t.power>0&&t.id&&
+          !t.manualLock&&t.id!==policy.skip&&!(ai.blocked[t.id]>start)&&!(state.partnerBlocked?.[t.id]>start));
+        const ids=new Set(bag.map(t=>t.id));
+        for(const id of reads293.keys())if(!ids.has(id))reads293.delete(id);
+        const hints=new Map((sales.details292||[]).map(x=>[x.id,x]));
+        const first=new Set();
+        for(const m of [{name:account,line:position,worn:{Arma:main}},...squad.members]){
+          const gain=t=>{
+            const prev=reads293.get(t.id),hint=hints.get(t.id);
+            const row=(prev&&(!hint||prev.at>=hint.at)?prev:hint)?.checks?.find(c=>c.owner===m.name&&c.worn===m.worn.Arma?.name);
+            return row?.delta||0;
+          };
+          const best=bag.filter(t=>gain(t)>0).sort((a,b)=>gain(b)-gain(a))[0];
+          if(best)first.add(best);
+        }
+        const oldest=t=>reads293.get(t.id)?.at||0;
+        bag.sort((a,b)=>oldest(a)-oldest(b)||b.power-a.power);
+        const picks=[...new Set([...first,...bag])].slice(0,6);
+        for(const t of picks){
+          if(Date.now()-start>850||!(hudStock()>escapeStock()+3))break;
+          const checks=[];
+          reads293.set(t.id,{at:Date.now(),checks});
+          t.comparison=null;
+          for(const m of squad.members)if(m.dps)delete m.dps[t.id];
+          withFicha(t,box=>{
+            if(box.querySelector('[data-a=lock]')?.dataset.id!==t.id||
+               Number(box.querySelector('.pwc')?.textContent.match(/⚔\s*([\d.]+)/)?.[1]?.replaceAll('.',''))!==t.power)return;
+            readComparison(t,box,items);
+            readTeamDps(box,t,squad,items);
+            checks.push({owner:account,worn:main.name,delta:t.comparison?.delta});
+            for(const m of squad.members)checks.push({owner:m.name,worn:m.worn.Arma?.name,delta:m.dps?.[t.id]?.delta});
+            t.read293=start;
+          });
+        }
+        squad.read293=start;
       }
-
       function damagePlan(list){
         if(!party?.valid||!position||!party.members.length||ai.trial||changes.some(x=>x.rollback))return;
         const main=list.find(t=>t.slot==='Arma'&&t.equipped);
         if(!main)return;
-        const owners=[{id:'-1',worn:{Arma:main},line:position},...party.members];
+        const owners=[{id:'-1',name:account,worn:{Arma:main},line:position},...party.members];
+        const plan=state.weapon293={at:Date.now(),current:owners.map(m=>[m.name,m.line,m.worn.Arma?.name,m.worn.Arma?.id]),read:0,moves:[]};
+        if(!party.read293||Date.now()-party.read293>10000){
+          changes=changes.filter(t=>t.slot!=='Arma');return;
+        }
         const dp=new Map([[0,{score:0,fit:0,filled:0,moves:[]}]]);
         for(const t of list){
           if(t.slot!=='Arma'||t.equipped!==false||!t.power||!t.id||t.manualLock||t.id===policy.skip||
             ai.blocked[t.id]>Date.now()||state.partnerBlocked?.[t.id]>Date.now())continue;
+          if(t.read293!==party.read293)continue;
+          plan.read++;
           const prev=[...dp];
           for(const [i,m] of owners.entries()){
             const w=m.worn.Arma, c=i?m.dps?.[t.id]:t.comparison;
             if(!['Frente','Atrás'].includes(m.line)||!c?.includesPosition||c.metric!=='Dano por segundo'||
               !Number.isFinite(c.delta)||!(c.delta>0)||!Number.isFinite(c.estimate)||!(c.estimate>0)||
-              (w?(c.reference!==w.id||c.estimate<=c.delta||w.manualLock||keepMace(m,t,c)):(w!==null||!c.firstFit||c.reference!==null))||
-              (i&&w?.special&&!w.star)||
+              (w?(c.reference!==w.id||c.estimate<=c.delta||w.manualLock):(w!==null||!c.firstFit||c.reference!==null))||
               (i&&!m.options.Arma.some(x=>x.id===t.id&&x.power===t.power&&x.name===t.name)))continue;
             for(const [mask,r] of prev){
               const dest=mask|(1<<i);
@@ -11602,6 +11630,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         changes=changes.filter(t=>t.slot!=='Arma');
         for(const m of party.members)m.bestWeapon=null;
         for(const {m,t,c} of best.moves){
+          plan.moves.push({owner:m.name,weapon:t.name,id:t.id,delta:c.delta,estimate:c.estimate});
           if(m.id!=='-1'){m.bestWeapon=t.id;continue}
           changes.unshift({...t,reference:main.id,gain:c.delta,metric:c.metric,percent:Math.round(1000*c.delta/(c.estimate-c.delta))/10,reason:'Equipe · +'+fmt(c.delta)+' de dano/s'});
         }
@@ -12235,7 +12264,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const front=m.priorityArmor?.[t.slot]===t.id;
           if(armorSlot(t.slot)&&(!m.line||party.members.some(x=>x!==m&&x.priorityArmor?.[t.slot]===t.id)))continue;
           const old=m.worn[t.slot], gain=partnerGain(m,t);
-          if(!Number.isFinite(gain)||gain<=0||(old?.special&&!(front&&old.star)&&!(t.slot==='Arma'&&old.star&&m.dps?.[t.id]?.delta>0)))continue;
+          if(!Number.isFinite(gain)||gain<=0||(old?.special&&!(front&&old.star)&&!(t.slot==='Arma'&&m.bestWeapon===t.id&&m.dps?.[t.id]?.delta>0)))continue;
           moves.push({front,member:m.id,owner:m.name,line:m.line,slot:t.slot,id:t.id,name:t.name,power:t.power,
             old:old?.id||null,gain,empty:!old});
         }
@@ -12330,7 +12359,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         // A permuta conserva todas as armas e a quantidade de cada tipo da equipe.
         for(let i=0;i<roster.length;i++)for(let j=i+1;j<roster.length;j++){
           const a=roster[i],b=roster[j],x=a.worn.Arma,y=b.worn.Arma;
-          if(!usable(x)||!usable(y)||keepMace(a,y)||keepMace(b,x))continue;
+          if(!usable(x)||!usable(y))continue;
           const key=JSON.stringify(['Arma',latest.zone,state.hero,ids.length,...[a,b].map(m=>[
             m.id,m.line,m.worn.Arma.id,m.worn.Arma.power,m.worn.Amuleto?.id,m.worn.Amuleto?.power])]);
           if(!(checkedPairs.get(key)>now))pairs.push({a,b,key});
@@ -12341,7 +12370,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const valid=(c,m)=>c?.reference===m.worn.Arma.id&&c.metric==='Dano por segundo'&&
           c.includesPosition&&Number.isFinite(c.estimate)&&Number.isFinite(c.delta)&&
           Number.isFinite(c.uncertainty)&&c.uncertainty>=0&&c.estimate>0&&c.estimate>c.delta;
-        if(!valid(first,a)||!valid(second,b)||keepMace(a,b.worn.Arma,first)||keepMace(b,a.worn.Arma,second))return 0;
+        if(!valid(first,a)||!valid(second,b))return 0;
         const net=first.delta+second.delta;
         return net>=1+first.uncertainty+second.uncertainty?net:0;
       }
@@ -12448,7 +12477,9 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const wait=state.partnerWait;
         if(wait){
           const found=party?.members.find(m=>m.id===wait.member&&m.name===wait.owner);
-          if(found?.worn[wait.slot]?.id===wait.id)notice(wait.owner+' equipou '+wait.name+' · '+fmt(wait.power)+' de poder');
+          if(found?.worn[wait.slot]?.id===wait.id){
+            if(wait.slot==='Arma')state.lastWeapon293={at:Date.now(),owner:wait.owner,weapon:wait.name,gain:wait.gain,id:wait.id};
+            notice(wait.owner+' equipou '+wait.name+' · '+fmt(wait.power)+' de poder');}
           else if(Date.now()-wait.at<20000){stamp=Date.now()-24500;return true}
           else{
             (state.partnerBlocked??={})[wait.id]=Date.now()+300000;
@@ -12459,6 +12490,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         if(!policy.equip||!party?.valid||!party.members.length||!clearGame()||holdGear()||
            altar.pending||sales.pending||policy.wait||policy.pending||ai.trial||Date.now()-actionAt<4000)return false;
         const move=projectTeam()[0];
+        if(move?.slot==='Arma'&&(!(hudStock()>escapeStock()+3)||Date.now()-party.read293>10000))return false;
         if(!move||!simGate({action:'Equipar',item:move.name,benefit:move.owner+' · '+move.line+(armorSlot(move.slot)&&!move.empty?' · +'+fmt(move.gain)+' s de sobrevivência':' · ganho '+fmt(move.gain))}))return false;
         const p=document.querySelector('#panel'),tab=document.querySelector('.tab[data-k=mochila]');
         if(!tab?.offsetWidth||!p)return false;
@@ -12485,7 +12517,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               if(picks.length!==1||!item.offsetWidth||item.disabled||!player()||!policy.equip||
                  item.innerText.split('\n')[0].trim()!==move.name||
                  Number(item.innerText.match(/⚔\s*([\d.]+)/)?.[1]?.replace(/\./g,''))!==move.power)return false;
-              if(move.old&&current?.innerText.includes('★')){
+              if(move.old&&(current?.innerText.includes('★')||move.slot==='Arma'&&party.members.find(m=>m.id===move.member)?.worn.Arma?.special)){
                 state.teamProtected=[...new Set([...(state.teamProtected||[]),move.old])];
               }
               state.partnerWait={...move,at:Date.now()};actionAt=Date.now();stamp=Date.now()-24500;mods.save();
@@ -12731,6 +12763,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           policy.equip &&
           !holdGear() &&
           t &&
+          (t.slot!=='Arma'||t.rollback||!t.read293||(Date.now()-t.read293<=10000&&hudStock()>escapeStock()+3))&&
           Date.now() - actionAt > 4000 &&
           simGate({
             action: 'Equipar',

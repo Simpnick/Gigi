@@ -373,3 +373,23 @@ test290.readComparison(sample292,{querySelector:()=>mineCard292},[mine292]);
 assert.equal(sample292.comparison.estimate,1300);
 assert.equal(sample292.comparison.delta,-10);
 console.log('Diagnóstico, rendimento, acesso a minérios, empate e validação da equipe OK');
+const sim293={changes:[],state:{},position:'Frente',account:'Principal',ai:{blocked:{}},policy:{},fmt:String,metaFit:()=>0};
+vm.runInNewContext(section('function damagePlan','function missingTeam'),sim293);
+function choose293(scores,patch={}){
+  const now=Date.now(),main={slot:'Arma',id:'h',equipped:true,name:'Maça de Diamante'};
+  const card=(reference,delta)=>({reference,metric:'Dano por segundo',includesPosition:true,delta,estimate:5000+delta});
+  const bag=scores.map(([hero],i)=>({id:String(i),name:'Arco de Diamante',equipped:false,slot:'Arma',read293:now,
+    power:1100+i,comparison:card('h',hero),...patch}));
+  const m={id:'0',name:'Parceira',line:'Frente',worn:{Arma:{id:'p',name:'Maça de Ouro',special:true}},
+    options:{Arma:bag},dps:Object.fromEntries(scores.map(([,ally],i)=>[i,card('p',ally)]))};
+  sim293.party={read293:now,valid:true,members:[m]};
+  sim293.damagePlan([main,...bag]);
+  return sim293.state.weapon293.moves.map(v=>v.owner+'='+v.id).sort().join(',');
+}
+assert.equal(choose293([[-677,1696],[-949,1470]]),'Parceira=0');
+assert.equal(choose293([[-1291,94]]),'Parceira=0');
+assert.equal(choose293([[100,110],[95,0]]),'Parceira=0,Principal=1');
+assert.equal(choose293([[0,0],[-2,-1]]),'');
+assert.equal(choose293([[100,120]],{manualLock:true}),'');
+assert.equal(choose293([[100,120]],{read293:1}),'');
+console.log('DPS por posição, maça, arma compartilhada, empates e leitura antiga OK');
