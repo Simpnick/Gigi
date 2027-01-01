@@ -349,3 +349,27 @@ for(const patch of [{manualLock:true},{rare:true},{protected:true},{grade:3.5},{
 batch291.state.teamProtected=['a'];
 assert(!batch291.proof290(axe291));
 console.log('Arma inferior sem reserva, DPS de cada posição, empate, troca e proteção OK');
+vm.runInContext(section('const pickMats260','const pickTier260'),c);
+const mine292={id:'mine',slot:'Picareta',equipped:true,name:'Picareta de Diamante',power:1300};
+const yield292={metric:'Rendimento da mina',reference:'mine',estimate:130,delta:-10};
+const tool292={...axe291,name:'Picareta de Ouro',slot:'Picareta',power:1600,comparison:yield292};
+const mate292={name:'Parceira',worn:{Picareta:{id:'second',name:'Picareta de Ouro'}},options:{Picareta:[tool292]},
+  yields:{a:{...yield292,reference:'second',delta:-4}}};
+const check292=(m=mate292,t=tool292)=>c.diagnose292(t,mine292,'',{valid:true,members:[m]});
+assert(c.weak286(tool292,mine292,3.5));
+assert.equal(check292().reason,'');
+assert.equal(check292().checks[1].delta,-4);
+assert.match(check292({...mate292,worn:{Picareta:{id:'second',name:'Picareta de Ferro'}}}).reason,/minérios/);
+for(const patch of [{delta:0},{delta:1},{estimate:NaN},{metric:'Dano por segundo'},{reference:'other'}])
+  assert(check292({...mate292,yields:{a:{...mate292.yields.a,...patch}}}).reason.includes('Parceira'));
+assert(check292({...mate292,yields:{}}).reason.includes('sem comparação'));
+assert(check292({...mate292,worn:{}}).reason.includes('sem equipada'));
+assert(check292(mate292,{...tool292,comparison:{...yield292,delta:0}}).reason.includes('empate'));
+assert(c.diagnose292(axe291,bow291,'Atrás',{valid:true,members:[{...member291,name:'Companheira',line:''}]}).reason.includes('Companheira'));
+const mineCard292={querySelectorAll:s=>s==='tr'?[{cells:['Rendimento da mina','1.300','−10'].map(textContent=>({textContent}))}]:
+  [{textContent:mine292.name},{textContent:tool292.name}]};
+const sample292={...tool292,comparison:null};
+test290.readComparison(sample292,{querySelector:()=>mineCard292},[mine292]);
+assert.equal(sample292.comparison.estimate,1300);
+assert.equal(sample292.comparison.delta,-10);
+console.log('Diagnóstico, rendimento, acesso a minérios, empate e validação da equipe OK');

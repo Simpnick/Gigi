@@ -176,3 +176,9 @@ A limpeza compara DPS na posição atual e tempo de sobrevivência. Uma peça in
 ### Armas inferiores na 2.9.1
 
 O lote do NPC dispensa uma segunda arma na mochila quando a candidata perde em DPS para a equipada de cada personagem na posição atual. A Gigi relê as fichas no ciclo da venda e confere as referências antes da confirmação. Empate, ganho para alguém, posição desconhecida ou comparação incompleta impedem a venda. Continuam valendo os filtros de poder, nota, peças especiais, formação, altar, Pix e estoque de poções.
+
+### Diagnóstico e mineração na 2.9.2
+
+Em Vendas ao NPC, abra “Armas e picaretas” para ver a última análise das peças na mochila. A lista mostra o horário, a referência equipada, a variação por personagem quando disponível e o motivo para guardar ou selecionar a peça. Aprovação para o lote ainda depende da confirmação do NPC.
+
+A Gigi compara o rendimento das picaretas mesmo quando o poder bruto é maior. Só libera uma peça se todos os personagens tiverem perda de rendimento comprovada e suas picaretas equipadas cobrirem pelo menos os mesmos minérios. Guarda empates e leituras incompletas. Nota, raridade, bloqueios, Pix, altar e prioridade das poções continuam valendo.

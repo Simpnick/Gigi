@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.1
+// @version      2.9.2
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.1 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.2 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.1';
+    host.dataset.version = '2.9.2';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -2991,16 +2991,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const c=cardDamage(box,t,w);
           if(c){t.comparison=c;return}
         }
-        if(armorSlot(t.slot)){
+        if(armorSlot(t.slot)||t.slot==='Picareta'){
+          const metric=t.slot==='Picareta'?'Rendimento da mina':'Tempo até cair';
           const table=box.querySelector?.('.fxp[data-k=cmp]:not([hidden]) .cmp.fxc');
           const labels=[...table?.querySelectorAll('.cmph .fxvs .fxit b')||[]].map(b=>b.textContent.trim());
-          const rows=[...table?.querySelectorAll('tr')||[]].filter(r=>r.cells[0]?.textContent.trim()==='Tempo até cair');
+          const rows=[...table?.querySelectorAll('tr')||[]].filter(r=>r.cells[0]?.textContent.trim()===metric);
           if(labels.length===2&&labels[0]===w.name&&labels[1]===t.name&&rows.length===1&&rows[0].cells.length===3){
             const [,value,diff]=[...rows[0].cells].map(c=>c.textContent.trim().replace(/\s/g,'').replace(/s$/,'').replace('−','-'));
             const seconds=x=>/^[+\-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(x)?Number(x.replaceAll('.','').replace(',','.')):NaN;
             const estimate=seconds(value),delta=diff==='—'?0:seconds(diff);
             if(Number.isFinite(estimate)&&Number.isFinite(delta)&&estimate>0&&estimate>delta){
-              t.comparison={metric:'Tempo até cair',estimate,delta,reference:w.id};return;
+              t.comparison={metric,estimate,delta,reference:w.id};return;
             }
           }
         }
@@ -3248,8 +3249,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if (!price(worn[0].power) || !price(t.power)) return invalid('Aguardando Poder');
           const delta = t.power - worn[0].power;
           const keep = (reason) => ({ eligible: false, reason, delta });
-          if (t.slot === 'Arma' && proof?.(t)!==true)
-            return keep('Aguardando DPS da equipe no lote NPC');
+          if (['Arma','Picareta'].includes(t.slot) && proof?.(t)!==true)
+            return keep('Aguardando comparação da equipe no lote NPC');
           if (preserve(t)) return keep('Em análise de build');
           if (t.comparison?.delta >= 0) return keep(t.comparison.delta ? 'Melhora ' + t.comparison.metric : 'Empate na ficha');
           if (!validGrade(t.grade)) return keep('Aguardando nota');
@@ -3262,7 +3263,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             /Brilhante|Rel[ií]quia|Forja\s*(IV|V|4|5)\b|★|\+\d/i.test(t.name)
           )
             return keep('Peça especial ou protegida');
-          if (delta >= 0) return keep(delta ? 'Maior Poder' : 'Mesmo Poder');
+          if (delta >= 0 && t.slot!=='Picareta') return keep(delta ? 'Maior Poder' : 'Mesmo Poder');
           if (!verified(get(t))) return keep('Aguardando ficha do NPC');
           return { eligible: true, reason: 'Abaixo da equipada', delta };
         }
@@ -3710,9 +3711,23 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           '<h2>Vendas ao NPC</h2><label><input type="checkbox" id="saleOn"> Vender peças mais fracas' +
           '</label><label>Guardar a partir da nota<input id="saleLimit" type="number" min="0" max="3.5" ' +
           'step="0.01" required></label><p class="muted">O máximo é 3,50. Só vende abaixo do limite e com ' +
-          'menos Poder que a peça equipada no mesmo espaço. Empates, itens especiais e bloqueados ficam ' +
+          'menos Poder, exceto picaretas, comparadas pelo rendimento e acesso a minérios. Empates, itens especiais e bloqueados ficam ' +
           'guardados.</p><p id="salePreview" class="good"></p><p id="saleState" class="warn"></p><p ' +
           'class="muted">Até 15 peças por lote conforme a margem de poções. A Gigi confere equipe, altar, Pix e preço do NPC. Para amuletos, exige uma opção superior por personagem, sem perder ataque, crítico ou resistência. Venda definitiva. Ao ativar, a Gigi desliga a venda automática do jogo. A coleta segue a mesma regra.</p>';
+        const details=document.createElement('details'),title=document.createElement('summary'),list=document.createElement('div');
+        title.textContent='Armas e picaretas · última análise por peça';
+        list.style.cssText='max-height:300px;overflow:auto;white-space:pre-line';
+        details.append(title,list);sec.append(details);
+        const draw=()=>{
+          if(!details.open)return;
+          list.textContent=(sales.details292||[]).slice().reverse().filter(x=>state.items.some(t=>t.id===x.id&&!t.equipped)).map(x=>
+            x.name+' · '+x.grade+' · #'+x.id.slice(-6)+' · '+new Date(x.at).toLocaleTimeString()+'\n'+x.reason+
+            x.checks.map(c=>'\n'+c.owner+(c.line?' ('+c.line+')':'')+' vs. '+c.worn+' · '+
+              (c.delta==null?'':(c.delta>0?'+':'')+c.delta+(x.name.startsWith('Picareta')?' rendimento':' DPS'))+
+              (c.reason?' '+c.reason:'')).join('')).join('\n\n')||'Aguardando a próxima análise da mochila.';
+        };
+        details.ontoggle=draw;
+        details.id='diag292';
         root.querySelector('#potForm').closest('section').before(sec);
         const on = $('#saleOn'),
           limit = $('#saleLimit');
@@ -3819,7 +3834,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       function weak286(t,w,limit){
         return !!(t?.id&&w?.id&&t.equipped===false&&w.equipped===true&&w.slot===t.slot&&
-          t.power>0&&t.power<w.power&&Number.isFinite(t.grade)&&t.grade>=0&&t.grade<Math.min(3.5,limit)&&
+          t.power>0&&w.power>0&&(t.slot==='Picareta'||t.power<w.power)&&Number.isFinite(t.grade)&&t.grade>=0&&t.grade<Math.min(3.5,limit)&&
           !t.locked&&!t.manualLock&&!t.protected&&t.rare===false&&!t.shiny268&&!t.relic268&&
           !t.refined&&!t.rune&&!t.enchanted&&/^Forja I{1,3}$/.test(t.forge));
       }
@@ -3852,18 +3867,39 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
       }
       const checked286=new Map();
       function enough286(stock,low,escape){return Number.isSafeInteger(stock)&&stock>=Math.max(low,escape+3)}
+      function diagnose292(t,w,line,squad,hero='Herói'){
+        const pick=t?.slot==='Picareta',slot=t?.slot,checks=[];
+        const fail=reason=>({reason,checks});
+        if(!squad?.valid||!Array.isArray(squad.members)||(!pick&&slot!=='Arma')||!t.id||t.equipped!==false||
+          !w?.equipped||w.slot!==slot)return fail('Equipe ou referência incompleta');
+        const seen=new Set([t.id]);
+        const tier=x=>pickMats260.findIndex(m=>x?.name==='Picareta de '+m);
+        for(const m of [null,...squad.members]){
+          const gear=m?m.worn?.[slot]:w,pos=m?m.line:line;
+          const c=m?(pick?m.yields:m.dps)?.[t.id]:t.comparison;
+          const row={owner:m?.name||hero,worn:gear?.name||'—',line:pick?'':pos,delta:null,reason:''};
+          checks.push(row);
+          if(!gear?.id)row.reason='sem equipada';
+          else if(seen.has(gear.id))row.reason='referência repetida';
+          else if(m&&!m.options?.[slot]?.some(x=>x.id===t.id&&x.name===t.name&&x.power===t.power))row.reason='fora das opções';
+          else if(!pick&&m?.bestWeapon===t.id)row.reason='melhor arma da formação';
+          else if(!pick&&!['Frente','Atrás'].includes(pos))row.reason='posição desconhecida';
+          else if(!c)row.reason='ficha sem comparação';
+          else if(c.reference!==gear.id)row.reason='equipamento mudou';
+          else if(pick?(c.metric!=='Rendimento da mina'||!Number.isFinite(c.delta)||!Number.isFinite(c.estimate)||
+            c.estimate<=0||c.estimate<=c.delta):!score290(slot,c,gear,pos))row.reason=pick?'rendimento inválido':'DPS sem posição ou inválido';
+          else{
+            row.delta=c.delta;
+            if(pick&&(tier(t)<0||tier(gear)<0||tier(t)>tier(gear)))row.reason='acesso a minérios';
+            else if(c.delta>=0)row.reason=c.delta?'melhora':'empate';
+          }
+          seen.add(gear?.id);
+        }
+        const block=checks.find(x=>x.reason);
+        return {checks,reason:block?block.owner+' · '+block.reason:''};
+      }
       function inferior291(t,w,line,squad){
-        if(!squad?.valid||!Array.isArray(squad.members)||t?.slot!=='Arma'||!t.id||t.equipped!==false||
-           !w?.equipped||w.slot!=='Arma'||!(score290('Arma',t.comparison,w,line)?.delta<0))return false;
-        const equipped=new Set([w.id,t.id]);
-        if(equipped.size!==2)return false;
-        return squad.members.every(m=>{
-          const other=m.worn?.Arma;
-          if(!other?.id||equipped.has(other.id)||m.bestWeapon===t.id||
-             !m.options?.Arma?.some(x=>x.id===t.id&&x.name===t.name&&x.power===t.power))return false;
-          equipped.add(other.id);
-          return score290('Arma',m.dps?.[t.id],other,m.line)?.delta<0;
-        });
+        return !diagnose292(t,w,line,squad).reason;
       }
       // Uma ficha só é comparável com outra medida contra o mesmo amuleto equipado.
       function dominates289(a,b){
@@ -4070,13 +4106,32 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return true;
         }
         function proof290(t){
-          if(t.slot==='Arma')return !state.teamProtected?.includes(t.id)&&
+          if(t.slot==='Arma'||t.slot==='Picareta')return !state.teamProtected?.includes(t.id)&&
             !(state.partnerBlocked?.[t.id]>Date.now())&&!state.partnerWait&&!state.armorSwap&&
             !holdGear()&&!ai.trial&&policy.skip!==t.id&&!changes.some(x=>x.id===t.id||x.rollback)&&
             weak286(t,worn(t),sales.threshold)&&inferior291(t,worn(t),position,party);
           return t.slot==='Amuleto'?proofValid(t):gearProof290(t);
         }
 
+        const logs292=new Map((sales.details292||[]).filter(x=>items.has(x.id)).map(x=>[x.id,x]));
+        const tracked=t=>t.slot==='Picareta'||t.slot==='Arma';
+        function note292(t,reason,checks=[]){
+          if(!tracked(t))return;
+          logs292.delete(t.id);
+          logs292.set(t.id,{id:t.id,name:t.name,grade:t.grade,at:now,reason,checks});
+        }
+        function filter292(t){
+          if(!t)return false;
+          let why='';
+          if(t.locked||t.manualLock)why='Bloqueada';
+          else if(!weak286(t,worn(t),sales.threshold))why=t.rare||t.protected?'Especial ou protegida':
+            t.grade>=sales.threshold?'Nota protegida':t.slot==='Arma'&&t.power>=worn(t)?.power?'Poder igual ou superior':'Filtro de segurança';
+          else if(t.id===policy.skip||changes.some(x=>x.id===t.id||x.rollback))why='Troca de equipamento';
+          else if(watchBook.altar270?.study?.pieces?.some(x=>x.id===t.id))why='Reserva do altar';
+          else if(pixKeep286(t,watchBook.slices,now))why='Pix ou mercado sem leitura segura';
+          if(why)note292(t,why);
+          return !why;
+        }
         const limit=()=>limit287(hudStock(),healPlan().low,escapeStock(),policy.burn??15);
         const cap=limit();
         if(!cap)return;
@@ -4097,8 +4152,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(page!=null)turnBag(p,String(target));
           sales.page286=target>0?target-1:last;
           const candidates=[...p.querySelectorAll('.msl[data-a=ficha]')].map(b=>items.get(b.dataset.id))
-            .filter(t=>t&&weak286(t,worn(t),sales.threshold)&&t.id!==policy.skip&&!changes.some(x=>x.id===t.id||x.rollback)&&
-              !pixKeep286(t,watchBook.slices,now)&&!watchBook.altar270?.study?.pieces?.some(x=>x.id===t.id))
+            .filter(filter292)
             .sort((a,b)=>(checked286.get(a.id)||0)-(checked286.get(b.id)||0)||a.grade-b.grade||a.power-b.power);
           for(const t of candidates.slice(0,Math.min(30,cap*2))){
             if(rows.length>=cap||Date.now()-now>=1150||!within())break;
@@ -4107,12 +4161,12 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             if(!refs.has(w.id))refs.set(w.id,withFicha(w,box=>wornByPlayer(box)&&
               box.querySelector('[data-a=lock]')?.dataset.id===w.id&&
               Number(txt(box.querySelector('.pwc')).match(/⚔\s*([\d.]+)/)?.[1]?.replaceAll('.',''))===w.power));
-            if(!refs.get(w.id)){skip('equipado não confirmado');continue}
+            if(!refs.get(w.id)){note292(t,'Equipado não confirmado');skip('equipado não confirmado');continue}
             if(reserved.has(t.id)){skip('reserva do lote');continue}
-            let why='ficha indisponível';
+            let why='ficha indisponível',report=null;
             const fresh=withFicha(t,box=>{
               const copy={...t,comparison:null,charm:null};
-              for(const m of party.members)for(const k of ['defense','dps','charms'])if(m[k])delete m[k][t.id];
+              for(const m of party.members)for(const k of ['defense','dps','charms','yields'])if(m[k])delete m[k][t.id];
               readComparison(copy,box,state.items);
               readTeamDps(box,copy,party,state.items);
               if(t.slot==='Amuleto')copy.charm=charmCard(box,t,w);
@@ -4129,21 +4183,33 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
                 why='ficha de amuleto incompleta';
                 return remember(t);
               }
+              if(tracked(t)){
+                report=diagnose292(t,w,position,party,account);
+                why=report.reason;
+                return !why;
+              }
               why=t.comparison?'vantagem ou empate':'sem comparação do herói';
               return t.comparison?.reference===w.id&&t.comparison.delta<0;
             });
-            if(!fresh){skip(why);continue}
+            if(!fresh){note292(t,why,report?.checks);skip(why);continue}
             if(t.slot==='Amuleto'){review.push(t);continue}
-            if(t.slot==='Arma'){
-              if(!proof290(t)){skip('DPS sem perda comprovada em toda a equipe ou arma protegida');continue}
+            if(tracked(t)){
+              if(!proof290(t)){
+                const msg=state.teamProtected?.includes(t.id)?'Reserva da equipe':
+                  state.partnerBlocked?.[t.id]>Date.now()?'Bloqueio temporário':'Troca ou proteção ativa';
+                note292(t,msg,report.checks);skip(msg);continue;
+              }
             }else if(!compareGear290(t))continue;
             const verdict=catalog.evaluate(t,state.items,proof290);
+            note292(t,verdict.eligible?'Aprovada para o lote':verdict.reason,report?.checks);
             if(verdict.eligible)rows.push(t);else skip(verdict.reason);
           }
           compareCharms();
           for(const id of checked286.keys())if(!items.has(id))checked286.delete(id);
           const audit={at:now,page:bagPage(p),candidates:candidates.length,approved:rows.length,reasons,
             ids:candidates.map(t=>t.id),selected:rows.map(t=>t.id),comparedTeam:rows.filter(t=>t.slot==='Arma'||plans290.has(t.id)).length};
+          sales.details292=[...logs292.values()].slice(-400);
+          if($('#diag292')?.open)$('#diag292').ontoggle();
           sales.audit288=[audit,...(sales.audit288||[])].slice(0,16);
           const reason=Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0];
           if(!rows.length){
@@ -11447,7 +11513,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
       }
       function readTeamDps(box,t,squad,items){
-        if(t.equipped||(!armorSlot(t.slot)&&t.slot!=='Arma'&&t.slot!=='Amuleto')||!squad?.valid||!squad.members.length)return;
+        if(t.equipped||(!armorSlot(t.slot)&&t.slot!=='Arma'&&t.slot!=='Amuleto'&&t.slot!=='Picareta')||!squad?.valid||!squad.members.length)return;
         const selected=()=>box.querySelector('[data-a=fcmp].on');
         const pick=id=>box.querySelector('[data-a=fcmp][data-h="'+id+'"]');
         if(selected()?.dataset.h!=='-1')return;
@@ -11473,6 +11539,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             const copy={...t,comparison:null};
             readComparison(copy,box,[{...w,equipped:true,slot:t.slot}]);
             const c=copy.comparison;
+            if(c?.metric==='Rendimento da mina'&&t.slot==='Picareta')(m.yields??={})[t.id]=c;
             if(c?.metric==='Tempo até cair')(m.defense??={})[t.id]=c;
             if(c?.metric==='Dano por segundo'&&c.includesPosition)(m.dps??={})[t.id]=c;
           }
