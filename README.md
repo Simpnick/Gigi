@@ -216,3 +216,7 @@ Nos Ermos 1, a ausência de uma amostra comparável de XP deixa de encerrar a ca
 ## 2.9.8 — Estabilidade das filas
 
 Uma leitura incompleta não desfaz uma formação ofensiva por si só. Com dois combatentes à distância, a Gigi pode testar uma frente única após um minuto de estabilidade da dupla da frente. Exige fichas completas, vida mínima de 95% no momento da troca, até uma poção por minuto, reserva para cura, ausência de quedas rápidas e pelo menos quatro segundos de resistência projetada para a nova formação. O limite anterior de 35 segundos continua valendo fora desse teste. Em caso de risco a equipe pode voltar a dividir os ataques.
+
+## 2.9.9 — Consumo observado
+
+Se a estimativa arredondada ficar em uma poção por minuto, a formação verifica também se o estoque permaneceu igual por pelo menos um minuto. Só dispensa a margem adicional de cinco poções quando esse período foi estável, com dez poções acima do limite de recuo e o mínimo de reposição preservado. O orçamento e a regra de compra permanecem iguais.

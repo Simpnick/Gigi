@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.8
+// @version      2.9.9
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.8 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.8';
+    host.dataset.version = '2.9.9';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -11758,9 +11758,17 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         const old=sample296;
         const safe=!risky&&hp>=78&&Number.isFinite(burn)&&burn>=0&&burn<=Math.max(2,low/3)&&stock>=low;
         const same=old&&old.zone===zone&&now>=old.at&&now-old.at<=15000;
-        sample296={zone,at:now,since:safe?(same?old.since??now:now):null};
+        const unchanged=same&&old.stock===stock&&safe?old.unchanged:now;
+        sample296={zone,at:now,stock,unchanged,since:safe?(same?old.since??now:now):null};
         sample296.strong=safe&&hp>=85&&burn<=2?(same?old.strong??now:now):null;
         return safe&&now-sample296.since>=30000;
+      }
+      // O consumo arredondado pela cura pode permanecer em 1 mesmo após um minuto sem gasto.
+      // Só descontar essa margem na análise de posição; a compra segue seu plano normal.
+      function reserve299(now,stock,low,escape,burn){
+        const flat=sample296&&sample296.stock===stock&&now-sample296.at<=15000&&
+          now-sample296.unchanged>=60000&&sample296.strong!=null&&now-sample296.strong>=60000;
+        return stock>=Math.max(escape+10,low+(flat&&burn===1?0:5*burn));
       }
       function planRows(layout,team,careful,emergency=false,attack=false,strong=true,proven=false){
         // A linha única exige resistência medida. Com índices relativos, manter dois na frente.
@@ -12285,7 +12293,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const proven=strong&&team.length===3&&front.length===2&&front.includes(0)&&
             team[0].front>=team[0].back&&team.slice(1).every(t=>t.back>t.front)&&
             team[0].lifeMeasured&&team[0].life>=3.4&&minHp()>=95&&policy.burn<=1&&
-            selectedStock256()>=Math.max(escapeStock()+10,healPlan().low+5*policy.burn)&&now-(cfg.lastPlan296?.at||0)>=60000&&
+            reserve299(now,selectedStock256(),healPlan().low,escapeStock(),policy.burn)&&now-(cfg.lastPlan296?.at||0)>=60000&&
             mapa.vitals260?.()?.bursts?.every(x=>x<12)===true;
           return planRows(layout,team,careful,danger,attack,strong,proven);
         };

@@ -62,3 +62,21 @@ assert.equal(planRows(shape('22'),staged,true,false,true,true,true).step.k,'13')
 assert.equal(planRows(shape('22'),staged,true,true,true,true,true).step.k,'31');
 assert.equal(planRows(shape('22'),staged.map(t=>({...t,life:2})),true,false,true,true,true),undefined);
 console.log('OK manutenção da dupla, frente única em etapas e recuo');
+for(let i=0;i<=6;i++){
+ const at=500000+i*10000;
+ pressure296(at,'Ermos',100,1,20,20,false);
+ assert.equal(ctx.reserve299(at,20,20,10,1),i===6);
+}
+assert(!ctx.reserve299(560000,20,20,11,1));
+assert(!ctx.reserve299(560000,20,20,10,2));
+pressure296(561000,'Ermos',100,1,20,21,false);
+assert(!ctx.reserve299(561000,21,20,10,1));
+console.log('OK consumo arredondado, reserva crítica e mudança de estoque');
+ctx.lineupCfg.pending=null;ctx.lineupCfg.lastPlan296=null;now=700000;stock=20;
+ctx.mapa.vitals260=()=>({bursts:[0,0,0]});
+ctx.rowStats=()=>({members:staged,measured:true,resistance:true});
+ctx.inspectRows=()=>({...shape('22'),aim:'foco'});
+for(let i=0;i<7;i++){ctx.observeRows296();now+=10000}
+ctx.lineupTick();assert.equal(clicks,3);
+assert.equal(JSON.parse(ctx.lineupCfg.pending.expected)[0],'13');
+console.log('OK arqueiro e grimório atrás com saldo estável de 20');
