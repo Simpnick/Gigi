@@ -23,19 +23,23 @@ if(a==='whunt'){hunts.push(e.target.dataset.i);q('#hud .tl').innerHTML='<b>Golem
 const w=new BrowserWindow({show:false,webPreferences:{session:s,backgroundThrottling:false}});
 await w.loadURL('https://craftidle.io/');
 const run=x=>w.webContents.executeJavaScript(x);
-await run("window.GM_getValue=()=>'';window.GM_setValue=()=>{};window.time=Date.now();Date.now=()=>time;true");
+await run("window.clickHandlers=[];const add=document.addEventListener.bind(document);document.addEventListener=(type,fn,opts)=>{if(type==='click'&&String(fn).includes('clearCampPause2100'))clickHandlers.push(fn);add(type,fn,opts)};window.GM_getValue=()=>'';window.GM_setValue=()=>{};window.time=Date.now();Date.now=()=>time;true");
 const src=fs.readFileSync(path.join(__dirname,'../Gigi.user.js'),'utf8').replace('const mapa = createMapHelper({ state, save: mods.save, notice, clearGame });','const mapa = createMapHelper({ state, save: mods.save, notice, clearGame });window.probe={cfg:state.mapAdvance,rescue:mapa.rescue,policy,priorityHeal};');
 await run(src+';true');
 const result=await run(`(()=>{
 const {cfg,rescue,policy,priorityHeal}=probe;cfg.enabled=true;cfg.rescue=true;cfg.lastHunt=125;const step=()=>{time+=6000;rescue()};
-cfg.manualCamp=true;step();step();if(cfg.retreatState?.phase==='rest')throw Error('pausa manual');
-cfg.manualCamp=false;const bar=document.querySelector('#hpw');const full=bar.textContent;
-bar.textContent=full.replace('55','0');step();step();if(hunts.length)throw Error('sem poção');
+cfg.manualCamp=true;cfg.manualAt=time;cfg.until=time+600000;cfg.message='Rota manual preservada.';
+const bar=document.querySelector('#hpw');const full=bar.textContent;
+bar.textContent=full.replace('55','0');step();step();if(hunts.length)throw Error('sem poção');if(cfg.manualCamp||cfg.until>time)throw Error('pausa antiga não removida');
+const camp=document.createElement('button');camp.dataset.a='camp';
+if(clickHandlers.length!==1)throw Error('listener de acampamento');
+clickHandlers[0]({isTrusted:true,target:camp});
+if(cfg.manualCamp||cfg.until>time)throw Error('novo clique reativou a pausa');
 bar.textContent=full.replace('31.407','25.000');step();step();if(hunts.length)throw Error('vida');
 bar.textContent=full;policy.pending={name:'Poção Média',initialHud:55};policy.lastBuy=time-65000;
 step();if(hunts.length)throw Error('compra em andamento');
 policy.buy=true;priorityHeal();if(policy.pending)throw Error('pendência vencida');
-step();step();step();step();return [hunts,cfg.rescueMessage,cfg.retreatState,cfg.lastHunt];
+for(let i=0;i<5;i++){time+=1000;rescue()}if(cfg.until>time)throw Error('espera após retorno');return [hunts,cfg.rescueMessage,cfg.retreatState,cfg.lastHunt];
 })()`);
 console.log(JSON.stringify(result));assert.deepEqual(result[0],['6']);assert.equal(result[3],110);app.exit(0)
 }).catch(e=>{console.error(e);app.exit(1)})

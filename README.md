@@ -28,7 +28,7 @@ A Gigi volta ao normal ao detectar perigo, estoque baixo, mudança de área, ite
 
 ## Retorno do acampamento
 
-Com Mapa e Recuo ativos, a Gigi pode retomar uma caça comum ao iniciar no acampamento. Se não houver rota anterior, começa a procurar uma área até dois terços do nível do herói. Exige vida cheia, poções suficientes e indicação de risco baixo. Respeita a pausa manual e o limite de área.
+Com Mapa e Recuo ativos, a Gigi pode retomar uma caça comum ao iniciar no acampamento. Se não houver rota anterior, começa a procurar uma área até dois terços do nível do herói. Exige vida cheia, poções suficientes e indicação de risco baixo. Respeita o limite de área. Desde a 2.10.0, clicar em Acampamento também inicia a recuperação automática, sem espera de dez minutos. Para interromper a automação use a pausa da Gigi.
 
 ## Atualizações no Idle Multi-Viewer
 
@@ -189,9 +189,9 @@ A Gigi usa a última análise da mochila para decidir quais fichas reler primeir
 
 ### Recuperação do acampamento na 2.9.4
 
-Quando o combate está parado e há estoque suficiente, a Gigi pode retomar a última rota comum mesmo que o botão de explicação persista ou o aviso não identifique a área. Confere se a equipe está recuperada e exige risco baixo no mapa. Preserva a pausa manual. Uma compra sem confirmação após 60 segundos volta para conferência mesmo quando a contagem de poções já subiu. Registra a entrada no acampamento e a volta ao combate.
+Quando o combate está parado e há estoque suficiente, a Gigi pode retomar a última rota comum mesmo que o botão de explicação persista ou o aviso não identifique a área. Confere se a equipe está recuperada e exige risco baixo no mapa. Uma compra sem confirmação após 60 segundos volta para conferência mesmo quando a contagem de poções já subiu. Registra a entrada no acampamento e a volta ao combate.
 
-O teste isolado em Electron é executado com `electron tests/acampamento.cjs`. Ele simula pausa manual, falta de poções, vida incompleta, compra pendente e recuo de uma área de risco alto para outra de risco baixo.
+O teste isolado em Electron é executado com `electron tests/acampamento.cjs`. Ele testa a remoção da pausa antiga, falta de poções, vida incompleta, compra pendente e recuo de uma área de risco alto para outra de risco baixo.
 
 ### Equipe, mineração e refino na 2.9.5
 

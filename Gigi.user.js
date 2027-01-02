@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Gigi
 // @namespace    local.gigi
-// @version      2.9.9
+// @version      2.10.0
 // @description  Build adaptativa, catálogo local, banca e oficina por personagem
 // @match        https://craftidle.io/*
 // @sandbox      DOM
@@ -78,7 +78,7 @@
       '<path fill="#83e8bb" d="M20 0 38 10V30L20 40 2 30V10Z"/><path fill="#135b53" d="M20 20 38 ' +
       '10V30L20 40Z"/><path fill="#2a9782" d="M20 20 2 10V30L20 40Z"/><path fill="#101c27" d="M9 12 20 ' +
       '6 31 12 20 18Z"/></svg><div><small>ASSISTENTE LOCAL</small><h1>Assistente da Gigi' +
-      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.9.9 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
+      '</h1></div></div><nav></nav></header>\n<main></main><footer>Gigi 2.10.0 · Dados salvos neste navegador</footer>\n</div><button id="toggle" ' +
       'class="primary">◆ Gigi</button>';
     const sheet = shadow.querySelector('.sheet'),
       toggle = shadow.querySelector('#toggle');
@@ -403,7 +403,7 @@
 
     dockGigi(host);
     const mods = {};
-    host.dataset.version = '2.9.9';
+    host.dataset.version = '2.10.0';
     const skin = document.createElement('style');
     skin.textContent = `
 .sheet{background:#1b1815;color:white;border:3px solid #000;border-radius:0;box-shadow:inset 0 0 0 2px #5e5a54,4px 4px #0008;font:15px/1.4 CIDig,"Pixelify Sans",ui-monospace,"Courier New",monospace}
@@ -10073,7 +10073,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           return { first, ready:true, unit, perHour, cost, paused, loss, risk:end.risk, area:end.area };
         }
         // O chamador mede a vida e valida a identidade, a caça comum e a ação visível.
-        // Guardar o estado por personagem. Um acampamento manual nunca inicia a volta.
+        // O acampamento serve para recuperar a equipe, inclusive após um clique manual.
         function emergencyStep(prev, sample = {}) {
           const { now, mode, hp, maxHp, potions, ready, enabled, area } = sample;
           const idle = { phase: 'idle' };
@@ -10150,6 +10150,14 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
         }
 
         cfg.rescue ??= true;
+        function clearCampPause2100(){
+          if(cfg.manualCamp||/^Rota manual preservada/.test(cfg.message||'')){
+            cfg.until=0;
+            cfg.message='Conferindo a rota de retorno.';
+          }
+          cfg.manualCamp=false;
+        }
+        clearCampPause2100();
         if (!Number.isInteger(cfg.hpLimit) || cfg.hpLimit < 5 || cfg.hpLimit > 50) cfg.hpLimit = 22;
         let retreatState = cfg.retreatState || { phase: 'idle' };
         if(retreatState.phase==='rest'){
@@ -10168,11 +10176,13 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               !e.target.closest?.('button[data-a=camp],button[data-a=whunt],button[data-a=hunt],button[data-a=ghunt]')
             )
               return;
-            cfg.lowLifeTrips=[];cfg.saferUntil=0;cfg.ermosSent260=0;exit260="";
+            const camping=!!e.target.closest('button[data-a=camp]');
+            if(!camping){cfg.lowLifeTrips=[];cfg.saferUntil=0}
+            cfg.ermosSent260=0;exit260="";
             samples = [];
             cfg.pending = null;
-            if (cfg.enabled) pause(600000, 'Rota manual preservada.');
-            cfg.manualCamp = !!e.target.closest('button[data-a=camp]');
+            clearCampPause2100();
+            if(camping)rescueStatus('Recuperando a equipe para voltar à caça.');
             cfg.autoStop = false;
             cfg.manualAt = Date.now();
             cfg.retreatState = retreatState = { phase: 'idle' };
@@ -10189,10 +10199,8 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(policy.wait||now-lastMove<1800||!clearGame())return wait('aguardando interface livre');
           if(!q('.tab[data-k=mapa]')?.offsetWidth)return wait('aguardando mapa');
           if(!campSince265)campSince265=now;
-          if(now-campSince265<4000)return wait('confirmando parada');
           if(cfg.pending&&now-campSince265>=10000)cfg.pending=null;
           if(cfg.pending)return wait('aguardando confirmação do mapa');
-          if(cfg.manualAt&&now-cfg.manualAt<600000&&now<cfg.until)return wait('rota manual recente');
           const profile=q('.prof'), level=profile&&heroLevel(profile);
           if(!Number.isSafeInteger(level)||level<1)return wait('nível não confirmado');
           const prior=[cfg.lastHunt,cfg.lastArea].find(x=>levels.includes(x));
@@ -10219,8 +10227,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           const now = Date.now();
           if (!cfg.rescue || !Number.isSafeInteger(stock) || now - lastRecoveryCheck < 1000) return;
           lastRecoveryCheck = now;
-          if (cfg.manualCamp || (cfg.manualAt && cfg.manualCamp == null &&
-              !(cfg.lastHuntAt > cfg.manualAt))) return rescueStatus('Pausa manual preservada.');
           const why = hud.querySelector('button[data-a=why]');
           // O botão de explicação pode persistir depois da compra ou ficar oculto.
           if(!why||(!q('#modal')?.offsetWidth&&stock>=safeReturnStock()&&
@@ -10536,6 +10542,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               );
             }
           }
+          if(camp&&cfg.manualCamp)clearCampPause2100();
           if(!camp)campSince265=0;
           if(camp&&(!cfg.camp294||cfg.camp294.left)){
             cfg.camp294={at:Date.now()};save();
@@ -10548,7 +10555,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           if(camp&&cfg.inErmos260&&!cfg.manualCamp&&retreatState.phase==='idle'&&exit260){cfg.retreatState=retreatState={phase:'rest',area:route260(true),at:Date.now(),arrived:Date.now(),restMs:250,safer:true};exit260='';save()}
           if (camp && (retreatState.phase === 'idle' || (empty && !retreatState.afterStop && !retreatState.start265)))
             restoreAfterStock(hud, hudStock());
-          if (camp && ((empty&&!(hudStock()>=safeReturnStock())) || policy.pending || cfg.manualCamp)) return;
+          if(camp&&(policy.pending||policy.wait||!(hudStock()>=safeReturnStock())))return;
           if (!hunt && retreatState.phase === 'idle') return;
           let health = mapLife(bar),
             potions = num(bar.textContent.match(/Poções:\s*([\d.]+)/)?.[1]);
@@ -10640,7 +10647,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
             lastAttempt = now;
             cfg.pending = null;
             cfg.lastArea = wild?result.state.fallback260:area;
-            cfg.until = now + 600000;
             buttons[0].click();
             if(wild)save();
             notice(result.reason);
@@ -10665,7 +10671,6 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
               rescueStatus(hold || 'Área indisponível. Conferindo a rota.');
             } else {
               cfg.lastArea = levels[index];
-              cfg.until = now + 600000;
             }
             notice(cfg.rescueMessage);
           }
@@ -10794,7 +10799,7 @@ small,.good,summary{color:#afe478}.warn,#import{color:#ffda71}.muted,footer,labe
           }
           if (cfg.lastArea != null && cfg.lastArea !== area) {
             cfg.lastArea = area;
-            return pause(10 * 60000, 'Mudança de área detectada. Rota preservada.');
+            return status('Mudança de área detectada. Conferindo a rota.');
           }
           cfg.lastArea = area;
           if(now<cfg.saferUntil)return status('Proteção da caça · manter área até '+new Date(cfg.saferUntil).toLocaleTimeString('pt-BR'));
